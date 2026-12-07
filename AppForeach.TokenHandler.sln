@@ -7,6 +7,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = ".global", ".global", "{8EC4
 	ProjectSection(SolutionItems) = preProject
 		AGENTS.md = AGENTS.md
 		CLAUDE.md = CLAUDE.md
+		.mcp.json = .mcp.json
 		AppForeach.TokenHandler.slnLaunch = AppForeach.TokenHandler.slnLaunch
 		docker-compose.yml = docker-compose.yml
 		README.md = README.md
