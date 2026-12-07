@@ -9,7 +9,7 @@
 - `samples/` — Poc.Yarp (BFF/YARP proxy), Poc.Api, Poc.InternalApi, Poc.BackgroundWorker (client-credentials, unrelated to the session cache), `poc-frontend` (React)
 - `tests/` — xUnit + Moq for the library and the worker
 
-There is no linter or formatter configured. `.github/copilot-instructions.md` only contains Azure MCP rules and is not relevant here.
+There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) restores, builds in Release and runs all tests on every branch push and on pull requests into `master`.
 
 ## Commands
 
