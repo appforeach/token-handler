@@ -1,19 +1,22 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "enableAllProjectMcpServers": true,
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(dotnet *)",
-      "Bash(npm *)",
-      "Bash(git *)",
-      "Read",
-      "Edit",
-      "Write",
-      "Glob",
-      "Grep"
+      "Bash(dotnet build *)",
+      "Bash(dotnet test *)",
+      "Bash(dotnet restore *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(npm install)",
+      "Bash(npm start)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(dotnet nuget push *)",
+      "Bash(npm publish *)"
     ]
-  },
-  "env": {
-    "DOTNET_ENVIRONMENT": "Development"
   }
 }

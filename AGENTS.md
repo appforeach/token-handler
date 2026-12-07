@@ -1,196 +1,73 @@
 # AGENTS.md
 
-## Project Overview
+## What this repo is
 
-**AppForeach.TokenHandler** is a .NET 9.0 library implementing token exchange and refresh patterns for Keycloak-based OpenID Connect authentication. It provides middleware and services for:
+`AppForeach.TokenHandler` is a .NET 9 library implementing the **token handler (BFF) pattern** on top of Keycloak: the browser only ever holds an opaque `session-id` cookie, while access/refresh tokens live server-side in a cache and are injected as `Authorization: Bearer` on proxied requests. It also does RFC 8693 token exchange (service-to-service) and proactive refresh of expiring tokens.
 
-- Token exchange and refresh flows (RFC 8693)
-- Hybrid token caching (memory + Redis)
-- Background token refresh for expiring tokens
-- BFF (Backend for Frontend) authentication patterns
+- `src/AppForeach.TokenHandler` — the library
+- `src/AppForeach.TokenHandler.BackgroundWorker` — worker host that refreshes tokens nearing expiry
+- `samples/` — Poc.Yarp (BFF/YARP proxy), Poc.Api, Poc.InternalApi, Poc.BackgroundWorker (client-credentials, unrelated to the session cache), `poc-frontend` (React)
+- `tests/` — xUnit + Moq for the library and the worker
 
-The repository contains:
-- **src/AppForeach.TokenHandler** — Core library (NuGet package)
-- **src/AppForeach.TokenHandler.BackgroundWorker** — Background service for automatic token refresh
-- **samples/** — Reference implementations (YARP proxy, Web API, React frontend, background worker)
-- **tests/** — Unit tests for core library and background worker
+There is no linter or formatter configured. `.github/copilot-instructions.md` only contains Azure MCP rules and is not relevant here.
 
-## Build & Development Commands
+## Commands
 
-### Building
-```bash
-# Restore and build solution
-dotnet build
+```powershell
+dotnet build AppForeach.TokenHandler.sln
+dotnet test AppForeach.TokenHandler.sln
 
-# Build specific project
-dotnet build src/AppForeach.TokenHandler/AppForeach.TokenHandler.csproj
+# single test class / method
+dotnet test tests/AppForeach.TokenHandler.Tests --filter "FullyQualifiedName~TokenRefreshServiceTests"
+dotnet test tests/AppForeach.TokenHandler.Tests --filter "FullyQualifiedName~TokenRefreshServiceTests.ShouldRefresh_..."
+
+# coverage (only the coverlet.collector package is referenced, not coverlet.msbuild)
+dotnet test --collect:"XPlat Code Coverage"
 ```
 
-### Running Tests
-```bash
-# Run all tests
-dotnet test
+Running the stack:
 
-# Run tests for TokenHandler library
-dotnet test tests/AppForeach.TokenHandler.Tests/AppForeach.TokenHandler.Tests.csproj
-
-# Run tests for BackgroundWorker
-dotnet test tests/AppForeach.TokenHandler.BackgroundWorker.Tests/AppForeach.TokenHandler.BackgroundWorker.Tests.csproj
-
-# Run with coverage
-dotnet test /p:CollectCoverage=true
+```powershell
+docker-compose up -d keycloak redis postgres   # infra only; or `docker-compose up -d --build` for everything
+dotnet run --project samples/Poc.Api           # http://localhost:5149 (https 7126)
+dotnet run --project samples/Poc.InternalApi   # https://localhost:7200 (http 5200)
+dotnet run --project samples/Poc.Yarp          # http://localhost:5198 (https 7064)
+dotnet run --project src/AppForeach.TokenHandler.BackgroundWorker
+cd samples/poc-frontend; npm install; npm start   # port 3000 (the script is `start`, not `dev`)
 ```
 
-### Running Samples
+Stop the stack with `docker-compose down` (add `-v` to also drop the Postgres/Redis volumes).
 
-**YARP Reverse Proxy (BFF pattern):**
-```bash
-cd samples/Poc.Yarp
-dotnet run  # Runs on port 5198
-```
-
-**Backend API:**
-```bash
-cd samples/Poc.Api
-dotnet run  # Runs on port 8080 (internal)
-```
-
-**Background Worker:**
-```bash
-cd samples/Poc.BackgroundWorker
-dotnet run
-# or
-cd src/AppForeach.TokenHandler.BackgroundWorker
-dotnet run
-```
-
-**Frontend (React + TypeScript):**
-```bash
-cd samples/poc-frontend
-npm install
-npm run dev  # Runs on port 3000
-```
-
-### Docker Setup
-```bash
-# Build and start all services (Keycloak, PostgreSQL, etc.)
-docker-compose build
-docker-compose up -d
-
-# Stop all services
-docker-compose down
-
-# Stop and remove volumes
-docker-compose down -v
-
-# Add Keycloak to hosts file (required for Docker networking):
-# 127.0.0.1 keycloak
-```
-
-Default credentials in .keycloak/realms/poc-realm.json:
-- User: `test` / Password: `test123`
-- Keycloak: http://localhost:8080
+Local prerequisites: Redis on `localhost:6379` is **required** (see below), and the hosts file needs `127.0.0.1 keycloak` when running through docker-compose. Compose Keycloak runs `start-dev --import-realm --features=token-exchange` from `.keycloak/realms/poc-realm.json` (realm `poc`, test user `test` / `test123`, admin `admin` / `admin`). Keycloak is on 8080 and Redis on 6379; in compose the APIs listen on 8080 inside the container and are published as api→5149, internalapi→7200, yarp→5198, frontend→3000.
 
 ## Architecture
 
-### Core Components
+Three DI entry points in `Extensions/ConfigurationExtensions.cs`, each a different deployment role:
 
-**AuthenticationHeaderSubstitutionMiddleware** (`src/AppForeach.TokenHandler/Middleware/`)
-- Intercepts HTTP requests and injects OAuth bearer tokens from cache
-- Handles token refresh if token is near expiration
-- Bridges browser session cookies (session-id) to backend OAuth tokens
+1. **`AddTokenHandler` + `UseTokenHandler`** — the BFF (used by Poc.Yarp). Registers cookie auth plus an OIDC scheme named `"oidc"` (code flow), `TokenHandlerController` (`/TokenHandler/authorize`, `/TokenHandler/logout`), and everything from #2. In `OnTokenValidated` it generates a new GUID session id, stores the token response via `ITokenStorageService`, and sets the `session-id` cookie (HttpOnly, Secure). `UseTokenHandler` adds `AuthenticationHeaderSubstitutionMiddleware`, which resolves the session from the cookie (or from an `Authorization: Bearer <value>` header, whose value is then treated as a session id), refreshes the token inline if `ITokenRefreshService.ShouldRefresh`, and overwrites `Authorization` with the real access token. If the session isn't found the request passes through untouched.
+2. **`AddExpiringTokensRefreshInfrastructure`** — cache + storage + refresh services only (used by the BackgroundWorker host, and by #1). Registers Redis `IDistributedCache` (`InstanceName = "TokenHandler_"`), `HybridCache`, a `"TokenExchange"` named HttpClient, and the singletons `ITokenStorageService`, `ITokenRefreshService`, `IExpiringTokensRefreshService`. The worker loop (`ExpiringTokensRefreshWorker`) polls every `PollingIntervalInMinutes` (default 1 min) and calls `IExpiringTokensRefreshService.HandleAsync`.
+3. **`AddTokenExchangeDelegatingHandler`** — API-side service-to-service exchange (used by Poc.Api): `TokenExchangeDelegatingHandler` is an `HttpClient` message handler that swaps the incoming bearer token for an exchanged one targeting the downstream resource.
 
-**Token Services** (`src/AppForeach.TokenHandler/Services/`)
-- **ITokenStorageService** — Hybrid cache (memory + Redis) for OAuth tokens, keyed by session ID
-- **ITokenRefreshService** — Checks if token needs refresh; calls Keycloak refresh endpoint
-- **ITokenExchangeService** — Token exchange flow (RFC 8693) implementation
-- **IExpiringTokensRefreshService** — Background service for proactive token refresh
+### Token storage (non-obvious)
 
-**Configuration** (`src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs`)
-- `AddTokenHandler()` — Registers full pipeline: auth + middleware + cache
-- `AddExpiringTokensRefreshInfrastructure()` — Configures cache and background worker
-- Requires Keycloak Authority, ClientId, ClientSecret, Realm, optional RedisConnectionString
+`TokenStorageService` writes the token to `HybridCache` under the raw session id **and** maintains a separate JSON set of all session ids in `IDistributedCache` under key `token-handler:sessions`. The index exists because `HybridCache` cannot enumerate keys; the background refresher iterates it. The index update is guarded only by an in-process `SemaphoreSlim` (there is a comment about needing a distributed lock to scale out), so concurrent writers on multiple instances can lose index entries. `HybridCacheExtensions.GetOrDefaultAsync` is a read-only lookup (both cache-write flags disabled). The refresher removes a session from the index when its token is gone from the cache.
 
-### Data Flow
+There is **no in-memory fallback**: `AddStackExchangeRedisCache` is always registered with `RedisConnectionString` (default `localhost:6379`; hosts read it from `Redis:ConnectionString`), and `TokenStorageService` injects `IDistributedCache` directly. To run without Redis you must swap the registration (e.g. `AddDistributedMemoryCache`), which also loses cross-process sharing between the BFF and the worker.
 
-1. **Initial Authentication**: Browser → YARP → Keycloak (OIDC login) → Session stored + bearer token cached
-2. **Subsequent Requests**: Browser (session-id cookie) → Middleware retrieves token from cache → Injects Bearer header → Backend API
-3. **Token Refresh**: If token near expiration, middleware exchanges refresh token for new access token before proxying request
-4. **Proactive Refresh** (Background Worker): Periodically refreshes tokens before expiration (default 1 minute before expiry)
+### Refresh
 
-### Caching Strategy
+`TokenRefreshService.ShouldRefresh` reads the JWT `exp` and refreshes when it is within `RefreshBeforeExpirationInMinutes` (default **5 min**; the worker overrides it from `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes` via `ExpiringTokensRefreshWorkerOptions`; its appsettings.json sets 8 min). `RefreshAsync` posts `grant_type=refresh_token` to `{Authority}/protocol/openid-connect/token` with the client id/secret and keeps the old refresh/id token if Keycloak omits them. It returns `null` on any failure; callers just skip.
 
-- **Memory cache** (HybridCache) for fast in-process token lookup
-- **Redis** (optional, configured via RedisConnectionString) for distributed scenarios
-- Fallback to memory-only if Redis unavailable
-- Session tokens keyed as: `session-id` → `OAuthTokenResponse` (access token, refresh token, expiry)
+### Token exchange
 
-## Key Files & Patterns
+`TokenExchangeService` (RFC 8693) reads client id/secret/authority from the **named `OpenIdConnectOptions` "oidc"** — hosts that don't call `AddTokenHandler` (Poc.Api) must configure that named option themselves. The target audience is derived from the resource URL by a hardcoded heuristic (`localhost:5149` → `api`, `localhost:7200` → `internalapi`, else `api`; marked TODO), and the default scope is `{audience}-audience`. Keycloak must have the `token-exchange` feature enabled and the matching audience client scopes configured; see `samples/Poc.Yarp/TOKEN-EXCHANGE-*.md`, `AUDIENCE-SECURITY-PATTERN.md` and `KEYCLOAK-AUDIENCE-CONFIG.md`. `docs/BACKGROUND-SERVICES-AUTHENTICATION.md` covers the client-credentials worker sample.
 
-| File | Purpose |
-|------|---------|
-| `ConfigurationExtensions.cs` | Extension methods for DI setup; defines auth flow events |
-| `AuthenticationHeaderSubstitutionMiddleware.cs` | Token injection and refresh; core middleware |
-| `TokenStorageService.cs` | HybridCache wrapper for session token storage |
-| `TokenRefreshService.cs` | Decides if refresh needed; calls Keycloak token endpoint |
-| `ExpiringTokensRefreshService.cs` | Background worker that proactively refreshes expiring tokens |
-| `.keycloak/realms/poc-realm.json` | Keycloak realm configuration (users, clients, scopes) |
+### Request flow in the samples
 
-## Development Notes
+Browser → Poc.Yarp (cookie → middleware injects access token → `TokenExchangeTransform` exchanges it for the destination audience) → Poc.Api (JWT bearer validation, audience `api`) → optionally Poc.InternalApi via `TokenExchangeDelegatingHandler` (audience `internalapi`). The README has the full sequence diagram.
 
-### Adding Token Handler to a New Project
+## Configuration gotchas
 
-```csharp
-// Program.cs
-builder.Services.AddTokenHandler(options =>
-{
-    options.Authority = builder.Configuration["Keycloak:Authority"];
-    options.ClientId = builder.Configuration["Keycloak:ClientId"];
-    options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"];
-    options.Realm = builder.Configuration["Keycloak:Realm"];
-});
-
-var app = builder.Build();
-app.UseTokenHandler();  // Register middleware
-```
-
-### Testing Token Flows
-
-- Tests in `tests/AppForeach.TokenHandler.Tests/` mock `ITokenStorageService`, `ITokenRefreshService`, and HTTP calls
-- Use `Moq` for service mocking
-- Background worker tests in `AppForeach.TokenHandler.BackgroundWorker.Tests/`
-
-### Keycloak Configuration
-
-- Realm: `poc` (see `.keycloak/realms/poc-realm.json`)
-- Client: `poc-api` (OpenID Connect type)
-- Scopes: `openid`, `profile`
-- Token endpoint: `{Authority}/protocol/openid-connect/token`
-- Refresh endpoint: Same as token endpoint with `grant_type=refresh_token`
-
-### Redis Integration
-
-- Enabled by default in `ConfigurationExtensions.cs`
-- Configure via `TokenHandlerOptions.RedisConnectionString` (default: `localhost:6379`)
-- Falls back to memory-only cache if Redis unavailable
-- For development without Redis, comment out Redis configuration and use memory cache only
-
-### Naming Conventions
-
-- Cookie name for session ID: `"session-id"` (defined in `ConfigurationExtensions.AuthenticationCookieName`)
-- Bearer token header: `"Authorization"`
-- HttpClient name: `"TokenExchange"`
-
-## Troubleshooting
-
-**"Invalid redirect_uri"** — Ensure YARP redirect URI matches Keycloak client configuration
-**Token refresh fails** — Check Keycloak client has "Direct Access Grants Enabled" and client credentials are correct
-**Redis connection errors** — Verify Redis is running (or disable Redis and use memory cache)
-**Tests fail with "object reference not set"** — Ensure mocks are set up for token storage and refresh services
-
-## References
-
-- Keycloak OpenID Connect: http://localhost:8080/realms/poc/.well-known/openid-configuration
-- RFC 8693 (Token Exchange): https://tools.ietf.org/html/rfc8693
-- YARP Proxy docs: https://microsoft.github.io/reverse-proxy/
-- README.md: Sequence diagrams and usage examples
+- Keycloak clients in the realm: `bff` (what Poc.Yarp uses as `Keycloak:ClientId`), `api`, `internalapi`, `account`. `TokenHandlerOptions.Default` (ClientId `poc-api`, secret `your-client-secret-here`) is only a placeholder fallback used by the worker — real secrets come from `Keycloak:*` configuration.
+- `RequireHttpsMetadata = false` and the permissive dev CORS policy in Poc.Yarp are dev-only settings.
+- Namespace oddity: the refresh service's namespace is `AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh` (folder is `Expiring Tokens Refresh`); the class is `internal`.

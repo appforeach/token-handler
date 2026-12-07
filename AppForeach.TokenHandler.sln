@@ -6,6 +6,7 @@ MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = ".global", ".global", "{8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}"
 	ProjectSection(SolutionItems) = preProject
 		AGENTS.md = AGENTS.md
+		CLAUDE.md = CLAUDE.md
 		AppForeach.TokenHandler.slnLaunch = AppForeach.TokenHandler.slnLaunch
 		docker-compose.yml = docker-compose.yml
 		README.md = README.md
@@ -47,6 +48,11 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AppForeach.TokenHandler.BackgroundWorker", "src\AppForeach.TokenHandler.BackgroundWorker\AppForeach.TokenHandler.BackgroundWorker.csproj", "{CB12088C-0D95-456F-8F5B-13E1BF750EAE}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AppForeach.TokenHandler.BackgroundWorker.Tests", "tests\AppForeach.TokenHandler.BackgroundWorker.Tests\AppForeach.TokenHandler.BackgroundWorker.Tests.csproj", "{EDE69350-EB2F-4484-B578-9881ED4EE918}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = ".github", ".github", "{C1A9FA5E-2526-4D98-BB22-A0041597F50C}"
+	ProjectSection(SolutionItems) = preProject
+		.github\copilot-instructions.md = .github\copilot-instructions.md
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = ".claude", ".claude", "{F2E5A8D0-9F1E-4B8C-A1D2-7E9C5B3F6D1A}"
 	ProjectSection(SolutionItems) = preProject
