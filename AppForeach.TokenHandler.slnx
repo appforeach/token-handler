@@ -14,7 +14,6 @@
     <File Path=".mcp.json" />
     <File Path="AGENTS.md" />
     <File Path="AppForeach.TokenHandler.slnLaunch" />
-    <File Path="CLAUDE.md" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
     <File Path="docker-compose.yml" />
