@@ -42,6 +42,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{9D5DA24B-9D4D-4CBC-A4CD-F0D1790CD240}"
 	ProjectSection(SolutionItems) = preProject
 		docs\BACKGROUND-SERVICES-AUTHENTICATION.md = docs\BACKGROUND-SERVICES-AUTHENTICATION.md
+		docs\GLOSSARY.md = docs\GLOSSARY.md
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Poc.BackgroundWorker", "samples\Poc.BackgroundWorker\Poc.BackgroundWorker.csproj", "{92EA1D0A-90AA-F606-DCD0-C96D43387907}"

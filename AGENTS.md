@@ -11,6 +11,8 @@
 
 There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) restores, builds in Release and runs all tests on every branch push and on pull requests into `master`.
 
+Domain terms (session ID, session index, subject token, audience, refresh window, etc.) are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md); keep it updated when introducing or renaming a concept.
+
 ## Commands
 
 ```powershell
