@@ -31,7 +31,7 @@ Where
 ## Prerequisites
 
 - Docker and Docker Compose
-- .NET 9.0 SDK
+- .NET 10.0 SDK
 - Node.js 16
 
 ## Setup Instructions (TODO: clean up this section)
