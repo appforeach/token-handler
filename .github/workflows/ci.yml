@@ -24,13 +24,13 @@ jobs:
           dotnet-version: 9.0.x
 
       - name: Restore
-        run: dotnet restore AppForeach.TokenHandler.sln
+        run: dotnet restore AppForeach.TokenHandler.slnx
 
       - name: Build
-        run: dotnet build AppForeach.TokenHandler.sln --configuration Release --no-restore
+        run: dotnet build AppForeach.TokenHandler.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test AppForeach.TokenHandler.sln --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
+        run: dotnet test AppForeach.TokenHandler.slnx --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
 
       - name: Upload test results
         if: always()

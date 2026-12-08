@@ -1,5 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props ./
 COPY samples/Poc.Yarp/Poc.Yarp.csproj Poc.Yarp/
 COPY src/AppForeach.TokenHandler ./AppForeach.TokenHandler
 RUN dotnet restore "Poc.Yarp/Poc.Yarp.csproj"
