@@ -68,8 +68,8 @@ services:
 
   api:
     build:
-      context: ./samples/Poc.Api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: samples/Poc.Api/Dockerfile
     ports:
       - "5149:8080"
     environment:
@@ -87,8 +87,8 @@ services:
 
   internalapi:
     build:
-      context: ./samples/Poc.InternalApi
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: samples/Poc.InternalApi/Dockerfile
     ports:
       - "7200:8080"
     environment:

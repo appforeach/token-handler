@@ -1,13 +1,14 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
-COPY Poc.InternalApi.csproj .
-RUN dotnet restore "Poc.InternalApi.csproj"
-COPY . .
+COPY Directory.Build.props Directory.Packages.props ./
+COPY samples/Poc.InternalApi/Poc.InternalApi.csproj Poc.InternalApi/
+RUN dotnet restore "Poc.InternalApi/Poc.InternalApi.csproj"
+COPY samples/Poc.InternalApi/. Poc.InternalApi/
 WORKDIR "/src/Poc.InternalApi"
-RUN dotnet build "../Poc.InternalApi.csproj" -c Release -o /app/build
+RUN dotnet build "Poc.InternalApi.csproj" -c Release -o /app/build
 
 FROM build AS publish
-RUN dotnet publish "../Poc.InternalApi.csproj" -c Release -o /app/publish
+RUN dotnet publish "Poc.InternalApi.csproj" -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
 WORKDIR /app

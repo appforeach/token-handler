@@ -9,6 +9,8 @@
 - `samples/` — Poc.Yarp (BFF/YARP proxy), Poc.Api, Poc.InternalApi, Poc.BackgroundWorker (client-credentials, unrelated to the session cache), `poc-frontend` (React)
 - `tests/` — xUnit + Moq for the library and the worker
 
+Shared MSBuild properties (`TargetFramework`, `Nullable`, `ImplicitUsings`) live in the root `Directory.Build.props`; `tests/Directory.Build.props` adds the common test packages and `using Xunit`. Package versions are managed centrally in `Directory.Packages.props`, so `PackageReference` items in a `.csproj` must not carry a `Version`. The Dockerfiles build from the repo root so these files are in the build context.
+
 There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) restores, builds in Release and runs all tests on every branch push and on pull requests into `master`.
 
 Domain terms (session ID, session index, subject token, audience, refresh window, etc.) are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md); keep it updated when introducing or renaming a concept.
@@ -16,8 +18,8 @@ Domain terms (session ID, session index, subject token, audience, refresh window
 ## Commands
 
 ```powershell
-dotnet build AppForeach.TokenHandler.sln
-dotnet test AppForeach.TokenHandler.sln
+dotnet build AppForeach.TokenHandler.slnx
+dotnet test AppForeach.TokenHandler.slnx
 
 # single test class / method
 dotnet test tests/AppForeach.TokenHandler.Tests --filter "FullyQualifiedName~TokenRefreshServiceTests"
