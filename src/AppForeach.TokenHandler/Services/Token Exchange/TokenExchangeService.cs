@@ -35,7 +35,9 @@ public class TokenExchangeService : ITokenExchangeService
         ArgumentException.ThrowIfNullOrWhiteSpace(subjectToken);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceUrl);
 
-        if (!Uri.TryCreate(resourceUrl, UriKind.Absolute, out _))
+        // On Linux/macOS "/some/path" parses as an absolute file:// URI, so also require an http(s) scheme.
+        if (!Uri.TryCreate(resourceUrl, UriKind.Absolute, out var resourceUri)
+            || (resourceUri.Scheme != Uri.UriSchemeHttp && resourceUri.Scheme != Uri.UriSchemeHttps))
         {
             throw new ArgumentException("Resource URL must be an absolute URL.", nameof(resourceUrl));
         }
