@@ -125,6 +125,7 @@ public class TokenExchangeServiceTests
             service.ExchangeForResourceAsync("subject-token", resourceUrl!));
     }
 
+    [Theory]
     [InlineData(null)]
     public async Task ExchangeForResourceAsync_WithNullOrEmptyResourceUrl_ThrowsArgumentNullException(string? resourceUrl)
     {
@@ -246,6 +247,8 @@ public class TokenExchangeServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.ExchangeForAudienceAsync("subject-token", audience!));
     }
+
+    [Theory]
     [InlineData(null)]
     public async Task ExchangeForAudienceAsync_WithNullOrEmptyAudience_ThrowsArgumentNullException(string? audience)
     {
@@ -253,7 +256,7 @@ public class TokenExchangeServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
             service.ExchangeForAudienceAsync("subject-token", audience!));
     }
 
