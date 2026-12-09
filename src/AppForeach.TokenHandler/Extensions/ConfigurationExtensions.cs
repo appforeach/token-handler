@@ -20,6 +20,7 @@ public static class ConfigurationExtensions
 
     public static IServiceCollection AddTokenExchangeDelegatingHandler(this IServiceCollection services)
     {
+        services.AddOptions<TokenExchangeOptions>();
         services.AddScoped<ITokenExchangeService, TokenExchangeService>();
         services.AddTransient<TokenExchangeDelegatingHandler>();
         services.AddHttpContextAccessor();
@@ -79,6 +80,7 @@ public static class ConfigurationExtensions
         services.AddHttpContextAccessor();
 
         // Register token exchange service
+        services.AddOptions<TokenExchangeOptions>();
         services.AddTransient<ITokenExchangeService, TokenExchangeService>();
         services.AddTransient<TokenExchangeDelegatingHandler>();
 
@@ -109,6 +111,11 @@ public static class ConfigurationExtensions
            // Map claims if needed
            options.Scope.Add("openid");
            options.Scope.Add("profile");
+
+           foreach (var scope in tokenHandlerOptions.AdditionalScopes)
+           {
+               options.Scope.Add(scope);
+           }
 
            options.TokenValidationParameters = new TokenValidationParameters
            {

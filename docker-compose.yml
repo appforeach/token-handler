@@ -36,12 +36,13 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:latest
-    command: 
-     - start-dev 
+    # Standard token exchange (V2) is on by default; each requesting client enables it with the
+    # "standard.token.exchange.enabled" attribute (see the realm file). Don't add --features=token-exchange:
+    # that is the legacy V1 flow, which needs fine-grained admin permissions this realm doesn't define.
+    command:
+     - start-dev
      - --import-realm
-     - --features=token-exchange
     environment:
-      KC_FEATURES: token-exchange
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
       KC_DB: postgres
@@ -58,7 +59,8 @@ services:
         condition: service_healthy
     restart: on-failure:5
     healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
+      # Health endpoints are served on the management port (9000), not on 8080.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -77,6 +79,8 @@ services:
       - Keycloak__Authority=http://keycloak:8080/realms/poc
       - Keycloak__Audience=api
       - Redis__ConnectionString=redis:6379
+      - InternalApi__BaseUrl=http://internalapi:8080
+      - TokenExchange__Audiences__internalapi__0=http://internalapi:8080
     depends_on:
       keycloak:
         condition: service_healthy
@@ -117,6 +121,7 @@ services:
       - Keycloak__Audience=account
       - FrontEnd__RedirectAfterLogin=http://frontend:3000
       - ReverseProxy__Clusters__apiCluster__Destinations__destination1__Address=http://api:8080
+      - TokenExchange__Audiences__api__0=http://api:8080
       - Redis__ConnectionString=redis:6379
     depends_on:
       keycloak:

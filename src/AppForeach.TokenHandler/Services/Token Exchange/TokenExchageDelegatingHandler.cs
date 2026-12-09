@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using AppForeach.TokenHandler.Extensions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
 
 namespace AppForeach.TokenHandler.Services;
@@ -6,11 +8,16 @@ public class TokenExchangeDelegatingHandler : DelegatingHandler
 {
     private readonly ITokenExchangeService _tokenExchangeService;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IOptions<TokenExchangeOptions> _options;
 
-    public TokenExchangeDelegatingHandler(ITokenExchangeService tokenExchangeService, IHttpContextAccessor httpContextAccessor)
+    public TokenExchangeDelegatingHandler(
+        ITokenExchangeService tokenExchangeService,
+        IHttpContextAccessor httpContextAccessor,
+        IOptions<TokenExchangeOptions> options)
     {
         _tokenExchangeService = tokenExchangeService;
         _httpContextAccessor = httpContextAccessor;
+        _options = options;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -20,13 +27,20 @@ public class TokenExchangeDelegatingHandler : DelegatingHandler
 
         if (!string.IsNullOrEmpty(incomingToken) && request.RequestUri is not null)
         {
-            var exchangedToken = await _tokenExchangeService.ExchangeForResourceAsync(
-                incomingToken,
-                request.RequestUri.ToString(),
-                null,
-                cancellationToken);
+            var outgoingToken = incomingToken;
 
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", exchangedToken.AccessToken);
+            if (_options.Value.Enabled)
+            {
+                var exchangedToken = await _tokenExchangeService.ExchangeForResourceAsync(
+                    incomingToken,
+                    request.RequestUri.ToString(),
+                    null,
+                    cancellationToken);
+
+                outgoingToken = exchangedToken.AccessToken;
+            }
+
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", outgoingToken);
         }
 
         return await base.SendAsync(request, cancellationToken);

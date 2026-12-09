@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -14,15 +15,18 @@ public class TokenExchangeService : ITokenExchangeService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly OpenIdConnectOptions _oidcOptions;
     private readonly ILogger<TokenExchangeService> _logger;
+    private readonly TokenExchangeOptions _tokenExchangeOptions;
 
     public TokenExchangeService(
         IHttpClientFactory httpClientFactory,
         IOptionsMonitor<OpenIdConnectOptions> oidcOptionsMonitor,
-        ILogger<TokenExchangeService> logger)
+        ILogger<TokenExchangeService> logger,
+        IOptions<TokenExchangeOptions> tokenExchangeOptions)
     {
         _httpClientFactory = httpClientFactory;
         _oidcOptions = oidcOptionsMonitor.Get("oidc");
         _logger = logger;
+        _tokenExchangeOptions = tokenExchangeOptions.Value;
     }
 
     /// <inheritdoc />
@@ -42,10 +46,11 @@ public class TokenExchangeService : ITokenExchangeService
             throw new ArgumentException("Resource URL must be an absolute URL.", nameof(resourceUrl));
         }
 
-        var audience = ExtractAudienceFromResourceUrl(resourceUrl);
+        var audience = ResolveAudience(resourceUri) ?? ExtractAudienceFromResourceUrl(resourceUrl);
         var defaultScope = $"{audience}-audience";
 
-        // TODO:  obtain audience from resource URL or configuration if needed, for now we will use a fixed audience
+        _logger.LogDebug("Token exchange audience for {ResourceUrl}: {Audience}", resourceUrl, audience);
+
         var request = new TokenExchangeRequest
         {
             SubjectToken = subjectToken,
@@ -57,9 +62,28 @@ public class TokenExchangeService : ITokenExchangeService
         return await ExecuteTokenExchangeAsync(request, cancellationToken);
     }
 
+    /// <summary>
+    /// Looks the resource up in <see cref="TokenExchangeOptions.Audiences"/>; <c>null</c> when no base URL covers it.
+    /// </summary>
+    private string? ResolveAudience(Uri resourceUri)
+    {
+        foreach (var (audience, baseUrls) in _tokenExchangeOptions.Audiences)
+        {
+            foreach (var baseUrl in baseUrls)
+            {
+                if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) && baseUri.IsBaseOf(resourceUri))
+                {
+                    return audience;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private string ExtractAudienceFromResourceUrl(string resourceUrl)
     {
-        // Simple heuristic: use the host part of the URL as the audience
+        // Fallback for URLs not listed in TokenExchangeOptions.Audiences
         try
         {
             var uri = new Uri(resourceUrl);

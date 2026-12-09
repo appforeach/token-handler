@@ -26,6 +26,8 @@ internal class Program
              });
         builder.Services.AddSession();
 
+        builder.Services.Configure<TokenExchangeOptions>(builder.Configuration.GetSection(TokenExchangeOptions.SectionName));
+
         builder.Services.AddTokenHandler(options =>
         {
             options.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
@@ -33,6 +35,7 @@ internal class Program
             options.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
             options.Realm = builder.Configuration.GetValue<string>("Keycloak:Realm");
             options.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? TokenHandlerOptions.Default.RedisConnectionString;
+            options.AdditionalScopes = builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [];
         });
 
         builder.Services.AddScoped<TokenExchangeTransform>();
