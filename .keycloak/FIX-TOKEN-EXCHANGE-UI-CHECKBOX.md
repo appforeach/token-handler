@@ -1,5 +1,10 @@
 # Fix: "Standard Token Exchange" Checkbox Not Enabled in Keycloak UI
 
+> **Correction (Keycloak 26.2+):** the analysis below is wrong. Keycloak does not read `oauth2.token.exchange.grant.enabled`, and the
+> device/CIBA flags have nothing to do with it. The checkbox, and standard token exchange itself, are driven by the client attribute
+> `"standard.token.exchange.enabled": "true"`, which `poc-realm.json` now sets on `bff` and `api`. Without it, and with the legacy
+> `--features=token-exchange` turned on, Keycloak falls back to V1 and rejects the request with `403 "Client not allowed to exchange"`.
+
 ## Problem
 After running `docker-compose up`, the BFF client in Keycloak Admin UI shows "Standard Token Exchange" as **unchecked** even though `oauth2.token.exchange.grant.enabled` is set to `"true"` in the JSON configuration.
 

@@ -37,6 +37,7 @@ builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
 // Add authorization services
 //builder.Services.AddAuthorization();
 
+builder.Services.Configure<TokenExchangeOptions>(builder.Configuration.GetSection(TokenExchangeOptions.SectionName));
 builder.Services.AddTokenExchangeDelegatingHandler();
 
 // Configure HttpClient for InternalApi

@@ -1,4 +1,6 @@
+using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
+using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
 using Yarp.ReverseProxy.Transforms;
 
@@ -10,21 +12,31 @@ public class TokenExchangeTransform : RequestTransform
     private readonly IConfiguration _configuration;
     private readonly ILogger<TokenExchangeTransform> _logger;
     private readonly ITokenExchangeService _tokenExchangeService;
+    private readonly IOptions<TokenExchangeOptions> _tokenExchangeOptions;
 
     public TokenExchangeTransform(
         ITokenExchangeService tokenExchangeService,
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
-        ILogger<TokenExchangeTransform> logger)
+        ILogger<TokenExchangeTransform> logger,
+        IOptions<TokenExchangeOptions> tokenExchangeOptions)
     {
         _tokenExchangeService = tokenExchangeService;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _logger = logger;
+        _tokenExchangeOptions = tokenExchangeOptions;
     }
 
     public override async ValueTask ApplyAsync(RequestTransformContext context)
     {
+        // Disabled: the proxied request keeps the session's access token that
+        // AuthenticationHeaderSubstitutionMiddleware put in the Authorization header.
+        if (!_tokenExchangeOptions.Value.Enabled)
+        {
+            return;
+        }
+
         var authHeader = context.HttpContext.Request.Headers.Authorization.FirstOrDefault();
 
         if (string.IsNullOrEmpty(authHeader) || !authHeader.StartsWith("Bearer "))

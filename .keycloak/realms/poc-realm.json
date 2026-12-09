@@ -187,7 +187,7 @@
       "attributes": {
         "access.token.lifespan": "600",
         "client.secret.creation.time": "1234567890",
-        "oauth2.token.exchange.grant.enabled": "true"
+        "standard.token.exchange.enabled": "true"
       },
       "defaultClientScopes": [
         "email",
@@ -284,7 +284,7 @@
       "attributes": {
         "access.token.lifespan": "600",
         "client.secret.creation.time": "1234567890",
-        "oauth2.token.exchange.grant.enabled": "true"
+        "standard.token.exchange.enabled": "true"
       },
       "defaultClientScopes": [
         "email",
@@ -292,6 +292,7 @@
       ],
       "optionalClientScopes": [
         "api-audience",
+        "internalapi-audience",
         "address",
         "phone",
         "offline_access",

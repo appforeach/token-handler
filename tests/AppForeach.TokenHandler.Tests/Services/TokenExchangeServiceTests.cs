@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenHandler.Services;
+﻿using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ public class TokenExchangeServiceTests
     private readonly Mock<IOptionsMonitor<OpenIdConnectOptions>> _oidcOptionsMonitorMock;
     private readonly Mock<ILogger<TokenExchangeService>> _loggerMock;
     private readonly OpenIdConnectOptions _oidcOptions;
+    private readonly TokenExchangeOptions _tokenExchangeOptions = new();
 
     public TokenExchangeServiceTests()
     {
@@ -37,7 +39,35 @@ public class TokenExchangeServiceTests
     }
 
     private TokenExchangeService CreateService() =>
-        new(_httpClientFactoryMock.Object, _oidcOptionsMonitorMock.Object, _loggerMock.Object);
+        new(_httpClientFactoryMock.Object, _oidcOptionsMonitorMock.Object, _loggerMock.Object, Options.Create(_tokenExchangeOptions));
+
+    /// <summary>
+    /// Runs a resource exchange against a stubbed token endpoint and returns the form fields it was sent.
+    /// </summary>
+    private async Task<System.Collections.Specialized.NameValueCollection> ExchangeAndCaptureFormAsync(string resourceUrl)
+    {
+        string? body = null;
+        var handlerMock = new Mock<HttpMessageHandler>();
+        handlerMock
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Returns<HttpRequestMessage, CancellationToken>(async (request, _) =>
+            {
+                body = await request.Content!.ReadAsStringAsync();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new TokenExchangeResponse { AccessToken = "token" }))
+                };
+            });
+        _httpClientFactoryMock.Setup(x => x.CreateClient("TokenExchange")).Returns(new HttpClient(handlerMock.Object));
+
+        await CreateService().ExchangeForResourceAsync("subject-token", resourceUrl);
+
+        return System.Web.HttpUtility.ParseQueryString(body!);
+    }
 
     private HttpClient CreateMockHttpClient(HttpResponseMessage response)
     {
@@ -174,6 +204,50 @@ public class TokenExchangeServiceTests
 
         // Assert
         Assert.True(result.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("http://internalapi:8080/InternalData")]
+    [InlineData("http://internalapi:8080")]
+    [InlineData("HTTP://InternalApi:8080/InternalData")]
+    public async Task ExchangeForResourceAsync_WithConfiguredBaseUrl_RequestsMappedAudience(string resourceUrl)
+    {
+        // Arrange
+        _tokenExchangeOptions.Audiences["internalapi"] = ["https://localhost:7200", "http://internalapi:8080"];
+
+        // Act
+        var form = await ExchangeAndCaptureFormAsync(resourceUrl);
+
+        // Assert
+        Assert.Equal("internalapi", form["audience"]);
+        Assert.Equal("internalapi-audience", form["scope"]);
+    }
+
+    [Fact]
+    public async Task ExchangeForResourceAsync_WithConfiguredHostOnDifferentPort_FallsBackToHeuristic()
+    {
+        // Arrange
+        _tokenExchangeOptions.Audiences["internalapi"] = ["http://internalapi:8080"];
+
+        // Act
+        var form = await ExchangeAndCaptureFormAsync("http://internalapi:9090/InternalData");
+
+        // Assert
+        Assert.Equal("api", form["audience"]);
+    }
+
+    [Theory]
+    [InlineData("https://localhost:7200/InternalData", "internalapi")]
+    [InlineData("http://localhost:5149/weatherforecast", "api")]
+    [InlineData("https://unknown.example.com", "api")]
+    public async Task ExchangeForResourceAsync_WithNoConfiguredAudiences_UsesHeuristic(string resourceUrl, string expectedAudience)
+    {
+        // Act
+        var form = await ExchangeAndCaptureFormAsync(resourceUrl);
+
+        // Assert
+        Assert.Equal(expectedAudience, form["audience"]);
+        Assert.Equal($"{expectedAudience}-audience", form["scope"]);
     }
 
     #endregion

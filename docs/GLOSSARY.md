@@ -50,11 +50,13 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 ## Token exchange
 
-**Token exchange (RFC 8693)** — Swapping a token you hold for a new token with a different audience or scope, so a downstream API receives a token meant for it. `TokenExchangeService`, `ITokenExchangeService`. Requires the Keycloak `token-exchange` feature.
+**Token exchange (RFC 8693)** — Swapping a token you hold for a new token with a different audience or scope, so a downstream API receives a token meant for it. `TokenExchangeService`, `ITokenExchangeService`. Uses Keycloak's standard token exchange (V2), which the requesting client must enable (`standard.token.exchange.enabled`).
+
+**Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.AdditionalScopes`.
 
 **Subject token** — The incoming token being exchanged (the user's current access token).
 
-**Resource** — The absolute http(s) URL of the downstream service the new token is for. The audience is derived from it by a hardcoded heuristic (`localhost:5149` → `api`, `localhost:7200` → `internalapi`; marked TODO).
+**Resource** — The absolute http(s) URL of the downstream service the new token is for. The audience is looked up from it in `TokenExchange:Audiences` (audience → base URLs); unlisted URLs fall back to a hardcoded heuristic (`localhost:5149` → `api`, `localhost:7200` → `internalapi`, else `api`).
 
 **Audience client scope** — The Keycloak scope that adds an audience to exchanged tokens. The default requested scope is `{audience}-audience`.
 

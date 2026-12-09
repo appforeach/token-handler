@@ -1,5 +1,7 @@
-﻿using AppForeach.TokenHandler.Services;
+﻿using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 using Moq;
 using Moq.Protected;
 using System.Net;
@@ -11,19 +13,22 @@ public class TokenExchangeDelegatingHandlerTests
     private readonly Mock<ITokenExchangeService> _tokenExchangeServiceMock;
     private readonly Mock<IHttpContextAccessor> _httpContextAccessorMock;
     private readonly Mock<HttpMessageHandler> _innerHandlerMock;
+    private readonly TokenExchangeOptions _tokenExchangeOptions;
 
     public TokenExchangeDelegatingHandlerTests()
     {
         _tokenExchangeServiceMock = new Mock<ITokenExchangeService>();
         _httpContextAccessorMock = new Mock<IHttpContextAccessor>();
         _innerHandlerMock = new Mock<HttpMessageHandler>();
+        _tokenExchangeOptions = new TokenExchangeOptions();
     }
 
     private TokenExchangeDelegatingHandler CreateHandler()
     {
         var handler = new TokenExchangeDelegatingHandler(
             _tokenExchangeServiceMock.Object,
-            _httpContextAccessorMock.Object)
+            _httpContextAccessorMock.Object,
+            Options.Create(_tokenExchangeOptions))
         {
             InnerHandler = _innerHandlerMock.Object
         };
@@ -36,10 +41,50 @@ public class TokenExchangeDelegatingHandlerTests
         // Arrange & Act
         var handler = new TokenExchangeDelegatingHandler(
             _tokenExchangeServiceMock.Object,
-            _httpContextAccessorMock.Object);
+            _httpContextAccessorMock.Object,
+            Options.Create(new TokenExchangeOptions()));
 
         // Assert
         Assert.NotNull(handler);
+    }
+
+    [Fact]
+    public async Task SendAsync_WhenExchangeDisabled_ForwardsIncomingTokenWithoutExchanging()
+    {
+        // Arrange
+        var incomingToken = "incoming-token";
+        _tokenExchangeOptions.Enabled = false;
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.Authorization = $"Bearer {incomingToken}";
+        _httpContextAccessorMock.Setup(x => x.HttpContext).Returns(httpContext);
+
+        HttpRequestMessage? capturedRequest = null;
+        _innerHandlerMock
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
+
+        var httpClient = new HttpClient(CreateHandler());
+
+        // Act
+        await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/resource"));
+
+        // Assert
+        Assert.NotNull(capturedRequest?.Headers.Authorization);
+        Assert.Equal("Bearer", capturedRequest.Headers.Authorization.Scheme);
+        Assert.Equal(incomingToken, capturedRequest.Headers.Authorization.Parameter);
+        _tokenExchangeServiceMock.Verify(
+            x => x.ExchangeForResourceAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<IEnumerable<string>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

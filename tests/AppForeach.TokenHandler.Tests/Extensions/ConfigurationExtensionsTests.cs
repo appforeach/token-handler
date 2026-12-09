@@ -1,6 +1,7 @@
 ﻿using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -27,6 +28,39 @@ public class ConfigurationExtensionsTests
         Assert.Contains(services, s => s.ServiceType == typeof(ITokenExchangeService) && s.ImplementationType == typeof(TokenExchangeService));
         Assert.Contains(services, s => s.ServiceType == typeof(TokenExchangeDelegatingHandler));
         Assert.Contains(services, s => s.ServiceType == typeof(IHttpContextAccessor));
+    }
+
+    [Fact]
+    public void AddTokenExchangeDelegatingHandler_EnablesTokenExchangeByDefault()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        // Act
+        services.AddTokenExchangeDelegatingHandler();
+
+        // Assert
+        var options = services.BuildServiceProvider().GetRequiredService<IOptions<TokenExchangeOptions>>();
+        Assert.True(options.Value.Enabled);
+    }
+
+    [Fact]
+    public void AddTokenHandler_RequestsAdditionalScopesAtLogin()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        // Act
+        services.AddTokenHandler(options => options.AdditionalScopes = ["api-audience", "internalapi-audience"]);
+
+        // Assert
+        var oidcOptions = services.BuildServiceProvider()
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get("oidc");
+        Assert.Contains("openid", oidcOptions.Scope);
+        Assert.Contains("profile", oidcOptions.Scope);
+        Assert.Contains("api-audience", oidcOptions.Scope);
+        Assert.Contains("internalapi-audience", oidcOptions.Scope);
     }
 
     [Fact]

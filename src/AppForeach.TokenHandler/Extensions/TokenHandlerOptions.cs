@@ -9,6 +9,11 @@ public class TokenHandlerOptions
     public TimeSpan RefreshBeforeExpirationInMinutes { get; set; } = TimeSpan.FromMinutes(5);
     public string RedisConnectionString { get; set; } = "localhost:6379";
 
+    /// <summary>
+    /// Scopes requested at login in addition to <c>openid</c> and <c>profile</c>.
+    /// </summary>
+    public IList<string> AdditionalScopes { get; set; } = new List<string>();
+
     public static TokenHandlerOptions Default => new TokenHandlerOptions
     {
         Authority = "http://localhost:8080/realms/poc",
