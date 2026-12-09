@@ -2,7 +2,7 @@
 
 ## What this repo is
 
-`AppForeach.TokenHandler` is a .NET 9 library implementing the **token handler (BFF) pattern** on top of Keycloak: the browser only ever holds an opaque `session-id` cookie, while access/refresh tokens live server-side in a cache and are injected as `Authorization: Bearer` on proxied requests. It also does RFC 8693 token exchange (service-to-service) and proactive refresh of expiring tokens.
+`AppForeach.TokenHandler` is a .NET 10 library implementing the **token handler (BFF) pattern** on top of Keycloak: the browser only ever holds an opaque `session-id` cookie, while access/refresh tokens live server-side in a cache and are injected as `Authorization: Bearer` on proxied requests. It also does RFC 8693 token exchange (service-to-service) and proactive refresh of expiring tokens.
 
 - `src/AppForeach.TokenHandler` — the library
 - `src/AppForeach.TokenHandler.BackgroundWorker` — worker host that refreshes tokens nearing expiry
