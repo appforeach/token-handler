@@ -1,45 +1,35 @@
-﻿using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Services;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+﻿using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Protocols;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using Moq.Protected;
 using System.Net;
 using System.Text.Json;
 
-namespace AppForeach.TokenHandler.Tests.Services;
+namespace AppForeach.TokenExchange.Tests.Services;
 
 public class TokenExchangeServiceTests
 {
     private readonly Mock<IHttpClientFactory> _httpClientFactoryMock;
-    private readonly Mock<IOptionsMonitor<OpenIdConnectOptions>> _oidcOptionsMonitorMock;
     private readonly Mock<ILogger<TokenExchangeService>> _loggerMock;
-    private readonly OpenIdConnectOptions _oidcOptions;
-    private readonly TokenExchangeOptions _tokenExchangeOptions = new();
+    private readonly TokenExchangeOptions _tokenExchangeOptions;
 
     public TokenExchangeServiceTests()
     {
         _httpClientFactoryMock = new Mock<IHttpClientFactory>();
-        _oidcOptionsMonitorMock = new Mock<IOptionsMonitor<OpenIdConnectOptions>>();
         _loggerMock = new Mock<ILogger<TokenExchangeService>>();
 
-        _oidcOptions = new OpenIdConnectOptions
+        _tokenExchangeOptions = new TokenExchangeOptions
         {
             ClientId = "test-client-id",
             ClientSecret = "test-client-secret",
             Authority = "https://auth.example.com/realms/test"
         };
-
-        _oidcOptionsMonitorMock
-            .Setup(x => x.Get("oidc"))
-            .Returns(_oidcOptions);
     }
 
     private TokenExchangeService CreateService() =>
-        new(_httpClientFactoryMock.Object, _oidcOptionsMonitorMock.Object, _loggerMock.Object, Options.Create(_tokenExchangeOptions));
+        new(_httpClientFactoryMock.Object, _loggerMock.Object, Options.Create(_tokenExchangeOptions));
 
     /// <summary>
     /// Runs a resource exchange against a stubbed token endpoint and returns the form fields it was sent.
@@ -342,7 +332,7 @@ public class TokenExchangeServiceTests
     public async Task ExecuteTokenExchange_WithMissingClientId_ReturnsConfigurationError()
     {
         // Arrange
-        _oidcOptions.ClientId = null;
+        _tokenExchangeOptions.ClientId = string.Empty;
         var service = CreateService();
 
         // Act
@@ -358,7 +348,7 @@ public class TokenExchangeServiceTests
     public async Task ExecuteTokenExchange_WithMissingClientSecret_ReturnsConfigurationError()
     {
         // Arrange
-        _oidcOptions.ClientSecret = null;
+        _tokenExchangeOptions.ClientSecret = string.Empty;
         var service = CreateService();
 
         // Act
@@ -374,8 +364,8 @@ public class TokenExchangeServiceTests
     public async Task ExecuteTokenExchange_WithNoTokenEndpoint_ReturnsConfigurationError()
     {
         // Arrange
-        _oidcOptions.Authority = null;
-        _oidcOptions.ConfigurationManager = null;
+        _tokenExchangeOptions.Authority = string.Empty;
+        _tokenExchangeOptions.TokenEndpoint = null;
         var service = CreateService();
 
         // Act
@@ -493,8 +483,7 @@ public class TokenExchangeServiceTests
     public async Task GetTokenEndpoint_WithKeycloakAuthority_ReturnsKeycloakEndpoint()
     {
         // Arrange
-        _oidcOptions.Authority = "https://keycloak.example.com/realms/myrealm";
-        _oidcOptions.ConfigurationManager = null;
+        _tokenExchangeOptions.Authority = "https://keycloak.example.com/realms/myrealm/";
 
         var tokenResponse = new TokenExchangeResponse { AccessToken = "token" };
         var response = new HttpResponseMessage(HttpStatusCode.OK)
@@ -523,23 +512,16 @@ public class TokenExchangeServiceTests
 
         // Assert
         Assert.NotNull(capturedRequest);
-        Assert.Contains("/protocol/openid-connect/token", capturedRequest.RequestUri?.ToString());
+        Assert.Equal(
+            "https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token",
+            capturedRequest.RequestUri?.ToString());
     }
 
     [Fact]
-    public async Task GetTokenEndpoint_WithConfigurationManager_UsesDiscoveredEndpoint()
+    public async Task GetTokenEndpoint_WithTokenEndpointOverride_UsesIt()
     {
         // Arrange
-        var configManagerMock = new Mock<IConfigurationManager<OpenIdConnectConfiguration>>();
-        var config = new OpenIdConnectConfiguration
-        {
-            TokenEndpoint = "https://discovered.example.com/token"
-        };
-        configManagerMock
-            .Setup(x => x.GetConfigurationAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(config);
-
-        _oidcOptions.ConfigurationManager = configManagerMock.Object;
+        _tokenExchangeOptions.TokenEndpoint = "https://custom.example.com/token";
 
         var tokenResponse = new TokenExchangeResponse { AccessToken = "token" };
         var response = new HttpResponseMessage(HttpStatusCode.OK)
@@ -568,7 +550,7 @@ public class TokenExchangeServiceTests
 
         // Assert
         Assert.NotNull(capturedRequest);
-        Assert.Equal("https://discovered.example.com/token", capturedRequest.RequestUri?.ToString());
+        Assert.Equal("https://custom.example.com/token", capturedRequest.RequestUri?.ToString());
     }
 
     #endregion

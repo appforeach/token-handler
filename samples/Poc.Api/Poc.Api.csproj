@@ -8,11 +8,10 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AppForeach.TokenHandler\AppForeach.TokenHandler.csproj" />
+    <ProjectReference Include="..\..\src\AppForeach.TokenExchange\AppForeach.TokenExchange.csproj" />
   </ItemGroup>
 
 </Project>

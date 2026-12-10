@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace AppForeach.TokenHandler.Tests.Services;
+namespace AppForeach.TokenExchange.Tests.Services;
 internal class TokenExchangeResultTests
 {
 }

@@ -1,6 +1,6 @@
-﻿using AppForeach.TokenHandler.Services;
+﻿using AppForeach.TokenExchange.Services;
 
-namespace AppForeach.TokenHandler.Tests.Services;
+namespace AppForeach.TokenExchange.Tests.Services;
 public class TokenExchangeRequestTests
 {
     [Fact]

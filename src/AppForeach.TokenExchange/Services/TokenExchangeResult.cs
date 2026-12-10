@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace AppForeach.TokenHandler.Services;
+namespace AppForeach.TokenExchange.Services;
 
 /// <summary>
 /// Represents the result of a token exchange operation.

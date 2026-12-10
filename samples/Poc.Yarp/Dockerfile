@@ -3,6 +3,8 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props ./
 COPY samples/Poc.Yarp/Poc.Yarp.csproj Poc.Yarp/
 COPY src/AppForeach.TokenHandler ./AppForeach.TokenHandler
+COPY src/AppForeach.TokenExchange ./AppForeach.TokenExchange
+COPY src/AppForeach.TokenExchange.Yarp ./AppForeach.TokenExchange.Yarp
 RUN dotnet restore "Poc.Yarp/Poc.Yarp.csproj"
 COPY samples/Poc.Yarp/. Poc.Yarp/
 WORKDIR "/src/Poc.Yarp"

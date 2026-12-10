@@ -1,30 +1,26 @@
 using System.Text.Json;
-using AppForeach.TokenHandler.Extensions;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using AppForeach.TokenExchange.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace AppForeach.TokenHandler.Services;
+namespace AppForeach.TokenExchange.Services;
 
 /// <summary>
 /// Implementation of token exchange service using RFC 8693 Token Exchange.
-/// Uses OpenIdConnectOptions for client credentials and authority configuration.
+/// Client credentials, authority and audience mapping come from <see cref="TokenExchangeOptions"/>.
 /// </summary>
 public class TokenExchangeService : ITokenExchangeService
 {
     private readonly IHttpClientFactory _httpClientFactory;
-    private readonly OpenIdConnectOptions _oidcOptions;
     private readonly ILogger<TokenExchangeService> _logger;
     private readonly TokenExchangeOptions _tokenExchangeOptions;
 
     public TokenExchangeService(
         IHttpClientFactory httpClientFactory,
-        IOptionsMonitor<OpenIdConnectOptions> oidcOptionsMonitor,
         ILogger<TokenExchangeService> logger,
         IOptions<TokenExchangeOptions> tokenExchangeOptions)
     {
         _httpClientFactory = httpClientFactory;
-        _oidcOptions = oidcOptionsMonitor.Get("oidc");
         _logger = logger;
         _tokenExchangeOptions = tokenExchangeOptions.Value;
     }
@@ -128,32 +124,32 @@ public class TokenExchangeService : ITokenExchangeService
         TokenExchangeRequest request,
         CancellationToken cancellationToken)
     {
-        var tokenEndpoint = await GetTokenEndpointAsync(cancellationToken);
+        var tokenEndpoint = GetTokenEndpoint();
 
         if (string.IsNullOrEmpty(tokenEndpoint))
         {
-            _logger.LogError("Failed to retrieve token endpoint from OpenID Connect configuration");
+            _logger.LogError("Token endpoint is not configured: set TokenExchangeOptions.Authority or TokenEndpoint");
             return TokenExchangeResult.Failure("configuration_error", "Token endpoint not available");
         }
 
-        var clientId = _oidcOptions.ClientId;
-        var clientSecret = _oidcOptions.ClientSecret;
+        var clientId = _tokenExchangeOptions.ClientId;
+        var clientSecret = _tokenExchangeOptions.ClientSecret;
 
         if (string.IsNullOrEmpty(clientId))
         {
-            _logger.LogError("ClientId is not configured in OpenIdConnectOptions");
+            _logger.LogError("ClientId is not configured in TokenExchangeOptions");
             return TokenExchangeResult.Failure("configuration_error", "ClientId is not configured");
         }
 
         if (string.IsNullOrEmpty(clientSecret))
         {
-            _logger.LogError("ClientSecret is not configured in OpenIdConnectOptions");
+            _logger.LogError("ClientSecret is not configured in TokenExchangeOptions");
             return TokenExchangeResult.Failure("configuration_error", "ClientSecret is not configured");
         }
 
         try
         {
-            var httpClient = _httpClientFactory.CreateClient("TokenExchange");
+            var httpClient = _httpClientFactory.CreateClient(TokenExchangeConfigurationExtensions.TokenExchangeHttpClientName);
 
             var requestBody = BuildTokenExchangeRequestBody(request, clientId, clientSecret);
 
@@ -236,35 +232,17 @@ public class TokenExchangeService : ITokenExchangeService
         return body;
     }
 
-    private async Task<string?> GetTokenEndpointAsync(CancellationToken cancellationToken)
+    private string? GetTokenEndpoint()
     {
-        // Try to get from configuration manager (cached discovery document)
-        if (_oidcOptions.ConfigurationManager is not null)
+        if (!string.IsNullOrEmpty(_tokenExchangeOptions.TokenEndpoint))
         {
-            try
-            {
-                var config = await _oidcOptions.ConfigurationManager.GetConfigurationAsync(cancellationToken);
-                return config?.TokenEndpoint;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to get token endpoint from configuration manager");
-            }
+            return _tokenExchangeOptions.TokenEndpoint;
         }
 
-        // Fallback: construct from authority
-        if (!string.IsNullOrEmpty(_oidcOptions.Authority))
+        // Keycloak's token endpoint layout, the same one TokenRefreshService uses.
+        if (!string.IsNullOrEmpty(_tokenExchangeOptions.Authority))
         {
-            var authority = _oidcOptions.Authority.TrimEnd('/');
-
-            // Check if this looks like a Keycloak URL (contains /realms/)
-            if (authority.Contains("/realms/"))
-            {
-                return $"{authority}/protocol/openid-connect/token";
-            }
-
-            // Standard OpenID Connect discovery endpoint pattern
-            return $"{authority}/protocol/openid-connect/token";
+            return $"{_tokenExchangeOptions.Authority.TrimEnd('/')}/protocol/openid-connect/token";
         }
 
         return null;

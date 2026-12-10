@@ -67,7 +67,7 @@ public class TokenRefreshServiceTests
         var httpClient = new HttpClient(handlerMock.Object);
         var httpClientFactory = new Mock<IHttpClientFactory>();
         httpClientFactory
-            .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenExchangeHttpClientName))
+            .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName))
             .Returns(httpClient);
 
         var options = Options.Create(new TokenHandlerOptions
@@ -95,7 +95,7 @@ public class TokenRefreshServiceTests
     {
         var httpClientFactory = new Mock<IHttpClientFactory>();
         httpClientFactory
-            .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenExchangeHttpClientName))
+            .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName))
             .Returns(new HttpClient(new Mock<HttpMessageHandler>().Object));
 
         return new TokenRefreshService(httpClientFactory.Object, Options.Create(new TokenHandlerOptions

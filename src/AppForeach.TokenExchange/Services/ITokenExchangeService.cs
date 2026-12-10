@@ -1,4 +1,4 @@
-namespace AppForeach.TokenHandler.Services;
+namespace AppForeach.TokenExchange.Services;
 
 /// <summary>
 /// Service for exchanging access tokens using RFC 8693 Token Exchange.

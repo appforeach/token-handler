@@ -34,7 +34,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Client secret** — The confidential credential of a client, sent when redeeming a code, refreshing a token or exchanging a token. The `your-client-secret-here` value is a placeholder only.
 
-**OIDC scheme (`"oidc"`)** — The name of the ASP.NET Core `OpenIdConnect` authentication scheme registered by `AddTokenHandler`. `TokenExchangeService` reads its options (`OpenIdConnectOptions` named `"oidc"`) for client ID, secret and authority, so hosts without `AddTokenHandler` must configure that named option themselves.
+**OIDC scheme (`"oidc"`)** — The name of the ASP.NET Core `OpenIdConnect` authentication scheme registered by `AddTokenHandler` for the BFF login. Token exchange does not use it; it has its own client settings in `TokenExchangeOptions`.
 
 **Authorization code flow** — The login flow used by the BFF: browser redirected to Keycloak, code returned to the callback (`/signin-oidc`), code redeemed for tokens server-side.
 
@@ -50,7 +50,9 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 ## Token exchange
 
-**Token exchange (RFC 8693)** — Swapping a token you hold for a new token with a different audience or scope, so a downstream API receives a token meant for it. `TokenExchangeService`, `ITokenExchangeService`. Uses Keycloak's standard token exchange (V2), which the requesting client must enable (`standard.token.exchange.enabled`).
+**Token exchange (RFC 8693)** — Swapping a token you hold for a new token with a different audience or scope, so a downstream API receives a token meant for it. `TokenExchangeService`, `ITokenExchangeService`, in the `AppForeach.TokenExchange` library, registered with `AddTokenExchange`. Uses Keycloak's standard token exchange (V2), which the requesting client must enable (`standard.token.exchange.enabled`).
+
+**Exchange client** — The Keycloak client that requests the exchange, set in `TokenExchangeOptions` (`TokenExchange:Authority`, `ClientId`, `ClientSecret`, optional `TokenEndpoint`; the samples copy them from `Keycloak:*`). `bff` in Poc.Yarp, `api` in Poc.Api.
 
 **Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.AdditionalScopes`.
 
@@ -62,7 +64,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **`TokenExchangeDelegatingHandler`** — An `HttpClient` message handler that exchanges the incoming bearer token before each outgoing call. Used by `Poc.Api` to call `Poc.InternalApi`.
 
-**`TokenExchangeTransform`** — The YARP request transform in `Poc.Yarp` that exchanges the access token for the proxy destination before forwarding.
+**`TokenExchangeTransform`** — The YARP request transform (`AppForeach.TokenExchange.Yarp`) that exchanges the access token for the proxy destination before forwarding. Added to every route with `AddReverseProxy().AddTokenExchangeTransform()`; used by `Poc.Yarp`.
 
 ## Infrastructure and samples
 

@@ -1,9 +1,9 @@
-﻿using AppForeach.TokenHandler.Extensions;
+﻿using AppForeach.TokenExchange.Extensions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
 
-namespace AppForeach.TokenHandler.Services;
+namespace AppForeach.TokenExchange.Services;
 public class TokenExchangeDelegatingHandler : DelegatingHandler
 {
     private readonly ITokenExchangeService _tokenExchangeService;

@@ -1,6 +1,6 @@
+using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Yarp.Extensions;
 using AppForeach.TokenHandler.Extensions;
-using Poc.Yarp;
-using Yarp.ReverseProxy.Transforms;
 
 internal class Program
 {
@@ -15,18 +15,8 @@ internal class Program
         builder.Services.AddHttpClient();
         builder.Services.AddReverseProxy()
             .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-             .AddTransforms(builderContext =>
-             {
-                 builderContext.AddRequestTransform(async transformContext =>
-                 {
-                     var tokenExchangeTransform = transformContext.HttpContext.RequestServices
-                         .GetRequiredService<TokenExchangeTransform>();
-                     await tokenExchangeTransform.ApplyAsync(transformContext);
-                 });
-             });
+            .AddTokenExchangeTransform();
         builder.Services.AddSession();
-
-        builder.Services.Configure<TokenExchangeOptions>(builder.Configuration.GetSection(TokenExchangeOptions.SectionName));
 
         builder.Services.AddTokenHandler(options =>
         {
@@ -38,7 +28,14 @@ internal class Program
             options.AdditionalScopes = builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [];
         });
 
-        builder.Services.AddScoped<TokenExchangeTransform>();
+        // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".
+        builder.Services.AddTokenExchange(options =>
+        {
+            builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options);
+            options.Authority = builder.Configuration["Keycloak:Authority"] ?? string.Empty;
+            options.ClientId = builder.Configuration["Keycloak:ClientId"] ?? string.Empty;
+            options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"] ?? string.Empty;
+        });
 
         builder.Services.AddCors(options =>
         {
