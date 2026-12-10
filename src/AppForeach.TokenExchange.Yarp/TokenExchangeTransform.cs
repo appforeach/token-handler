@@ -60,7 +60,9 @@ public class TokenExchangeTransform : RequestTransform
                 _logger.LogInformation("Token exchanged successfully");
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // Rethrow only when the proxied request itself was cancelled. An HttpClient timeout also throws
+        // TaskCanceledException without that token being cancelled; treat it like any other failed exchange.
+        catch (Exception ex) when (ex is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Token exchange failed");
             // The original token is forwarded; the destination decides whether it accepts it.

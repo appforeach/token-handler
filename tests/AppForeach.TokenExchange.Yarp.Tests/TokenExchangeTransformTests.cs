@@ -18,7 +18,10 @@ public class TokenExchangeTransformTests
     private TokenExchangeTransform CreateTransform() =>
         new(_tokenExchangeServiceMock.Object, NullLogger<TokenExchangeTransform>.Instance, Options.Create(_options));
 
-    private static RequestTransformContext CreateContext(string? incomingAuthorization, string? forwardedAuthorization = null)
+    private static RequestTransformContext CreateContext(
+        string? incomingAuthorization,
+        string? forwardedAuthorization = null,
+        CancellationToken cancellationToken = default)
     {
         var httpContext = new DefaultHttpContext();
         if (incomingAuthorization is not null)
@@ -39,6 +42,7 @@ public class TokenExchangeTransformTests
             DestinationPrefix = DestinationPrefix,
             Path = httpContext.Request.Path,
             Query = new QueryTransformContext(httpContext.Request),
+            CancellationToken = cancellationToken,
         };
     }
 
@@ -109,5 +113,32 @@ public class TokenExchangeTransformTests
         await CreateTransform().ApplyAsync(context);
 
         Assert.Equal("session-token", context.ProxyRequest.Headers.Authorization?.Parameter);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_WhenExchangeTimesOut_KeepsForwardedToken()
+    {
+        // HttpClient reports a timeout as TaskCanceledException while the request's own token is not cancelled.
+        _tokenExchangeServiceMock
+            .Setup(s => s.ExchangeForResourceAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout"));
+        var context = CreateContext("Bearer session-token", "Bearer session-token");
+
+        await CreateTransform().ApplyAsync(context);
+
+        Assert.Equal("session-token", context.ProxyRequest.Headers.Authorization?.Parameter);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_WhenRequestIsCancelled_PropagatesCancellation()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        _tokenExchangeServiceMock
+            .Setup(s => s.ExchangeForResourceAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException());
+        var context = CreateContext("Bearer session-token", "Bearer session-token", cts.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateTransform().ApplyAsync(context).AsTask());
     }
 }
