@@ -7,6 +7,8 @@ This is a proof of concept application that demonstrates the integration of:
 - React minimalistic frontend
 - Docker Compose setup
 
+New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOKEN-HANDLER-ONBOARDING.md).
+
 ## Usage in YAPP projects
 
 In Program.CS of your YAPP project, you can add the token handler as follows:

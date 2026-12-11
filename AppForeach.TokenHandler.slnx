@@ -28,6 +28,7 @@
   <Folder Name="/docs/">
     <File Path="docs/BACKGROUND-SERVICES-AUTHENTICATION.md" />
     <File Path="docs/GLOSSARY.md" />
+    <File Path="docs/TOKEN-HANDLER-ONBOARDING.md" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Poc.Api/Poc.Api.csproj" />
@@ -36,8 +37,8 @@
     <Project Path="samples/Poc.Yarp/Poc.Yarp.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/AppForeach.TokenExchange/AppForeach.TokenExchange.csproj" />
     <Project Path="src/AppForeach.TokenExchange.Yarp/AppForeach.TokenExchange.Yarp.csproj" />
+    <Project Path="src/AppForeach.TokenExchange/AppForeach.TokenExchange.csproj" />
     <Project Path="src/AppForeach.TokenHandler.BackgroundWorker/AppForeach.TokenHandler.BackgroundWorker.csproj" />
     <Project Path="src/AppForeach.TokenHandler/AppForeach.TokenHandler.csproj" />
   </Folder>
