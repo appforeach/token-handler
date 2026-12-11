@@ -36,11 +36,15 @@
     <Project Path="samples/Poc.Yarp/Poc.Yarp.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/AppForeach.TokenExchange/AppForeach.TokenExchange.csproj" />
+    <Project Path="src/AppForeach.TokenExchange.Yarp/AppForeach.TokenExchange.Yarp.csproj" />
     <Project Path="src/AppForeach.TokenHandler.BackgroundWorker/AppForeach.TokenHandler.BackgroundWorker.csproj" />
     <Project Path="src/AppForeach.TokenHandler/AppForeach.TokenHandler.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/AppForeach.TokenExchange.Tests/AppForeach.TokenExchange.Tests.csproj" />
+    <Project Path="tests/AppForeach.TokenExchange.Yarp.Tests/AppForeach.TokenExchange.Yarp.Tests.csproj" />
     <Project Path="tests/AppForeach.TokenHandler.BackgroundWorker.Tests/AppForeach.TokenHandler.BackgroundWorker.Tests.csproj" />
     <Project Path="tests/AppForeach.TokenHandler.Tests/AppForeach.TokenHandler.Tests.csproj" />
   </Folder>

@@ -1,4 +1,4 @@
-namespace AppForeach.TokenHandler.Services;
+namespace AppForeach.TokenExchange.Services;
 
 /// <summary>
 /// Represents a token exchange request parameters.

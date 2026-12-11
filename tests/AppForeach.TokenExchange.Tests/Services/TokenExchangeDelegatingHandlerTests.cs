@@ -1,12 +1,12 @@
-﻿using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Services;
+﻿using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Moq;
 using Moq.Protected;
 using System.Net;
 
-namespace AppForeach.TokenHandler.Tests.Services;
+namespace AppForeach.TokenExchange.Tests.Services;
 
 public class TokenExchangeDelegatingHandlerTests
 {

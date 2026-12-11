@@ -27,6 +27,33 @@ Where
 - ClientSecret is the secret of your Keycloak client
 - Realm is the name of your Keycloak realm.
 
+### Token exchange
+
+Token exchange (RFC 8693) is a separate library, `AppForeach.TokenExchange`, independent of the token handler. A BFF that exchanges tokens calls both; an API that calls another API needs only this one:
+
+```csharp
+builder.Services.AddTokenExchange(options =>
+{
+    builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options); // Enabled, Audiences
+    options.Authority = builder.Configuration["Keycloak:Authority"] ?? string.Empty;
+    options.ClientId = builder.Configuration["Keycloak:ClientId"] ?? string.Empty;
+    options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"] ?? string.Empty;
+});
+
+builder.Services.AddHttpClient("InternalApi")
+    .AddHttpMessageHandler<TokenExchangeDelegatingHandler>();
+```
+
+The client must be allowed to exchange tokens in Keycloak (*Capability config → Standard token exchange*).
+
+A YARP proxy adds `AppForeach.TokenExchange.Yarp`, which exchanges the token for each route's destination before forwarding (still needs `AddTokenExchange` above):
+
+```csharp
+builder.Services.AddReverseProxy()
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+    .AddTokenExchangeTransform();
+```
+
 
 ## Prerequisites
 

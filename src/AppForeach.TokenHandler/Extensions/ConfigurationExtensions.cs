@@ -16,16 +16,11 @@ namespace AppForeach.TokenHandler.Extensions;
 public static class ConfigurationExtensions
 {
     public static string AuthenticationCookieName = "session-id";
-    public const string TokenExchangeHttpClientName = "TokenExchange";
 
-    public static IServiceCollection AddTokenExchangeDelegatingHandler(this IServiceCollection services)
-    {
-        services.AddOptions<TokenExchangeOptions>();
-        services.AddScoped<ITokenExchangeService, TokenExchangeService>();
-        services.AddTransient<TokenExchangeDelegatingHandler>();
-        services.AddHttpContextAccessor();
-        return services;
-    }
+    /// <summary>
+    /// Name of the <see cref="HttpClient"/> the token handler uses to call the token endpoint (refresh).
+    /// </summary>
+    public const string TokenHandlerHttpClientName = "TokenHandler";
 
     public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions>? overrideOptions)
     {
@@ -54,7 +49,7 @@ public static class ConfigurationExtensions
         });
 
         services.AddHybridCache();
-        services.AddHttpClient(TokenExchangeHttpClientName);
+        services.AddHttpClient(TokenHandlerHttpClientName);
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
         services.TryAddSingleton<ITokenRefreshService, TokenRefreshService>();
         services.TryAddSingleton<IExpiringTokensRefreshService, ExpiringTokensRefreshService>();
@@ -78,11 +73,6 @@ public static class ConfigurationExtensions
         });
 
         services.AddHttpContextAccessor();
-
-        // Register token exchange service
-        services.AddOptions<TokenExchangeOptions>();
-        services.AddTransient<ITokenExchangeService, TokenExchangeService>();
-        services.AddTransient<TokenExchangeDelegatingHandler>();
 
         services.AddAuthentication(options =>
         {

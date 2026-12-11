@@ -1,9 +1,7 @@
-using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Services;
+using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,18 +25,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
-{
-    options.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-    options.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-    options.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
-});
-
 // Add authorization services
 //builder.Services.AddAuthorization();
 
-builder.Services.Configure<TokenExchangeOptions>(builder.Configuration.GetSection(TokenExchangeOptions.SectionName));
-builder.Services.AddTokenExchangeDelegatingHandler();
+// Exchanges the incoming token for one meant for InternalApi, as the Keycloak client "api".
+builder.Services.AddTokenExchange(options =>
+{
+    builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options);
+    options.Authority = builder.Configuration["Keycloak:Authority"] ?? string.Empty;
+    options.ClientId = builder.Configuration["Keycloak:ClientId"] ?? string.Empty;
+    options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"] ?? string.Empty;
+});
 
 // Configure HttpClient for InternalApi
 builder.Services.AddHttpClient("InternalApi", client =>

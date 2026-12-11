@@ -13,38 +13,6 @@ namespace AppForeach.TokenHandler.Tests.Extensions;
 public class ConfigurationExtensionsTests
 {
     [Fact]
-    public void AddTokenExchangeDelegatingHandler_RegistersRequiredServices()
-    {
-        // Arrange
-        var services = new ServiceCollection();
-
-        // Act
-        var result = services.AddTokenExchangeDelegatingHandler();
-
-        // Assert
-        Assert.Same(services, result);
-
-        // Verify service registrations
-        Assert.Contains(services, s => s.ServiceType == typeof(ITokenExchangeService) && s.ImplementationType == typeof(TokenExchangeService));
-        Assert.Contains(services, s => s.ServiceType == typeof(TokenExchangeDelegatingHandler));
-        Assert.Contains(services, s => s.ServiceType == typeof(IHttpContextAccessor));
-    }
-
-    [Fact]
-    public void AddTokenExchangeDelegatingHandler_EnablesTokenExchangeByDefault()
-    {
-        // Arrange
-        var services = new ServiceCollection();
-
-        // Act
-        services.AddTokenExchangeDelegatingHandler();
-
-        // Assert
-        var options = services.BuildServiceProvider().GetRequiredService<IOptions<TokenExchangeOptions>>();
-        Assert.True(options.Value.Enabled);
-    }
-
-    [Fact]
     public void AddTokenHandler_RequestsAdditionalScopesAtLogin()
     {
         // Arrange
@@ -153,24 +121,8 @@ public class ConfigurationExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         var httpClientFactory = serviceProvider.GetService<IHttpClientFactory>();
         Assert.NotNull(httpClientFactory);
-        var client = httpClientFactory.CreateClient("TokenExchange");
+        var client = httpClientFactory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName);
         Assert.NotNull(client);
-    }
-
-    [Fact]
-    public void AddTokenHandler_RegistersTokenExchangeService()
-    {
-        // Arrange
-        var services = new ServiceCollection();
-
-        // Act
-        services.AddTokenHandler(options => { });
-
-        // Assert
-        var serviceProvider = services.BuildServiceProvider();
-        var tokenExchangeService = serviceProvider.GetService<ITokenExchangeService>();
-        Assert.NotNull(tokenExchangeService);
-        Assert.IsType<TokenExchangeService>(tokenExchangeService);
     }
 
     [Fact]
@@ -186,18 +138,17 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersTokenExchangeDelegatingHandler()
+    public void AddTokenHandler_DoesNotRegisterTokenExchange()
     {
-        // Arrange
+        // Token exchange lives in AppForeach.TokenExchange and is opted into with AddTokenExchange.
         var services = new ServiceCollection();
 
-        // Act
         services.AddTokenHandler(options => { });
 
-        // Assert
-        var serviceProvider = services.BuildServiceProvider();
-        var delegatingHandler = serviceProvider.GetService<TokenExchangeDelegatingHandler>();
-        Assert.NotNull(delegatingHandler);
+        // ToString() includes generic arguments, so IConfigureOptions<TokenExchangeOptions> would be caught too.
+        Assert.DoesNotContain(services, s =>
+            s.ServiceType.ToString().Contains("TokenExchange", StringComparison.Ordinal)
+            || (s.ImplementationType?.ToString().Contains("TokenExchange", StringComparison.Ordinal) ?? false));
     }
 
     [Fact]
@@ -246,44 +197,6 @@ public class ConfigurationExtensionsTests
 
         // Assert
         Assert.Same(appBuilder, result);
-    }
-
-    [Fact]
-    public void AddTokenExchangeDelegatingHandler_RegistersServicesWithCorrectLifetime()
-    {
-        // Arrange
-        var services = new ServiceCollection();
-
-        // Act
-        services.AddTokenExchangeDelegatingHandler();
-
-        // Assert
-        var tokenExchangeServiceDescriptor = services.FirstOrDefault(s => s.ServiceType == typeof(ITokenExchangeService));
-        Assert.NotNull(tokenExchangeServiceDescriptor);
-        Assert.Equal(ServiceLifetime.Scoped, tokenExchangeServiceDescriptor.Lifetime);
-
-        var delegatingHandlerDescriptor = services.FirstOrDefault(s => s.ServiceType == typeof(TokenExchangeDelegatingHandler));
-        Assert.NotNull(delegatingHandlerDescriptor);
-        Assert.Equal(ServiceLifetime.Transient, delegatingHandlerDescriptor.Lifetime);
-    }
-
-    [Fact]
-    public void AddTokenHandler_RegistersServicesWithCorrectLifetime()
-    {
-        // Arrange
-        var services = new ServiceCollection();
-
-        // Act
-        services.AddTokenHandler(options => { });
-
-        // Assert
-        var tokenExchangeServiceDescriptor = services.FirstOrDefault(s => s.ServiceType == typeof(ITokenExchangeService));
-        Assert.NotNull(tokenExchangeServiceDescriptor);
-        Assert.Equal(ServiceLifetime.Transient, tokenExchangeServiceDescriptor.Lifetime);
-
-        var delegatingHandlerDescriptor = services.FirstOrDefault(s => s.ServiceType == typeof(TokenExchangeDelegatingHandler));
-        Assert.NotNull(delegatingHandlerDescriptor);
-        Assert.Equal(ServiceLifetime.Transient, delegatingHandlerDescriptor.Lifetime);
     }
 
     [Fact]

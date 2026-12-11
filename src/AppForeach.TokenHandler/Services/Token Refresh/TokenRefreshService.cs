@@ -60,7 +60,7 @@ public class TokenRefreshService : ITokenRefreshService
             })
         };
 
-        var httpClient = _httpClientFactory.CreateClient(ConfigurationExtensions.TokenExchangeHttpClientName);
+        var httpClient = _httpClientFactory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
