@@ -160,7 +160,13 @@ public static class ConfigurationExtensions
            };
        });
 
+        // Authorization used to arrive as a side effect of AddControllers(); keep it, so WebApplication still adds
+        // UseAuthorization and the endpoints' AllowAnonymous / a host's RequireAuthorization are enforced.
+        services.AddAuthorization();
+
         // The endpoints (/TokenHandler/authorize, /logout, ...) are mapped by the host with MapTokenHandlerEndpoints.
+        // No MVC or CORS services are registered: a host with its own controllers calls AddControllers(),
+        // and one that uses UseCors() calls AddCors().
         return services;
     }
 

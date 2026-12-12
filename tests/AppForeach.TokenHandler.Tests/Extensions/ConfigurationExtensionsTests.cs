@@ -186,6 +186,18 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
+    public void AddTokenHandler_RegistersAuthorization()
+    {
+        var services = new ServiceCollection();
+
+        services.AddTokenHandler(options => { });
+
+        // WebApplication adds UseAuthorization only when this service is registered.
+        Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.IAuthorizationHandlerProvider));
+        Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.Policy.IPolicyEvaluator));
+    }
+
+    [Fact]
     public void UseTokenHandler_RegistersMiddleware()
     {
         // Arrange

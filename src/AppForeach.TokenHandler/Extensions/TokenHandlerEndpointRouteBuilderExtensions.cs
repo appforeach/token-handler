@@ -12,7 +12,10 @@ public static class TokenHandlerEndpointRouteBuilderExtensions
     /// Call it after <see cref="ConfigurationExtensions.UseTokenHandler"/>; it needs the services registered by
     /// <see cref="ConfigurationExtensions.AddTokenHandler"/>.
     /// </summary>
-    /// <returns>The route group, so the host can add its own conventions (CORS, rate limiting, OpenAPI).</returns>
+    /// <returns>
+    /// The route group, so the host can add its own conventions (CORS, rate limiting, OpenAPI, authorization).
+    /// Login and logout always allow anonymous users, so authorization added to the group applies to user info only.
+    /// </returns>
     public static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, Action<TokenHandlerEndpointOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -20,17 +23,19 @@ public static class TokenHandlerEndpointRouteBuilderExtensions
         var options = new TokenHandlerEndpointOptions();
         configure?.Invoke(options);
 
-        // Login and logout must work for anonymous users, even when the host sets a fallback authorization policy.
-        var group = endpoints.MapGroup(options.RoutePrefix)
-            .AllowAnonymous();
+        var group = endpoints.MapGroup(options.RoutePrefix);
 
+        // Login and logout must work for anonymous users, even when the host sets a fallback authorization policy.
+        // AllowAnonymous goes on these two only: on the group it would override any RequireAuthorization the host adds.
         group.MapGet(options.AuthorizePath, TokenHandlerEndpoints.Authorize)
-            .WithName(TokenHandlerEndpoints.AuthorizeEndpointName);
+            .WithName(TokenHandlerEndpoints.AuthorizeEndpointName)
+            .AllowAnonymous();
 
         // GET for a full-page navigation, POST so a form or fetch can log out; any other method falls through
         // to the host's other routes (e.g. a YARP catch-all).
         group.MapMethods(options.LogoutPath, [HttpMethods.Get, HttpMethods.Post], TokenHandlerEndpoints.Logout)
-            .WithName(TokenHandlerEndpoints.LogoutEndpointName);
+            .WithName(TokenHandlerEndpoints.LogoutEndpointName)
+            .AllowAnonymous();
 
         group.MapGet(options.UserInfoPath, TokenHandlerEndpoints.UserInfo)
             .WithName(TokenHandlerEndpoints.UserInfoEndpointName);

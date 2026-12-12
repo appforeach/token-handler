@@ -71,9 +71,9 @@ app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /logout, /userinfo
 app.MapReverseProxy();
 ```
 
-- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireCors(...)`. The endpoints allow anonymous access; their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`.
+- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireCors(...)`. Authorize and logout allow anonymous access, so they work under a fallback authorization policy; authorization added to the group applies to userinfo only. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
 
-- No `UseAuthentication()` needed: `WebApplication` adds it right after `UseRouting` because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`).
+- No `UseAuthentication()` / `UseAuthorization()` needed: `WebApplication` adds them because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`) and authorization.
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
 - Token exchange is optional and separate (`AddTokenExchange` + `.AddTokenExchangeTransform()`, see the [README](../README.md#token-exchange)). Without it, list the APIs' audience scopes in `Keycloak:AdditionalScopes` (e.g. `["api-audience"]`), or the API rejects the token with `The audience '(null)' is invalid`.
 

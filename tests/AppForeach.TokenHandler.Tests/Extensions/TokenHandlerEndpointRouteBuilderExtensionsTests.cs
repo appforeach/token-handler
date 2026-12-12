@@ -39,22 +39,39 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
-    public void MapTokenHandlerEndpoints_MapsOnlyTheTokenHandlerEndpoints_AllAnonymous()
+    public void MapTokenHandlerEndpoints_LoginAndLogoutAllowAnonymous_UserInfoDoesNot()
     {
         var endpoints = MapEndpoints();
 
         Assert.Equal(3, endpoints.Count);
-        Assert.All(endpoints, endpoint => Assert.NotNull(endpoint.Metadata.GetMetadata<IAllowAnonymous>()));
+        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.AuthorizeEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.Null(FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+    }
+
+    [Fact]
+    public void MapTokenHandlerEndpoints_AuthorizationAddedToGroup_IsEnforcedOnUserInfoOnly()
+    {
+        var endpoints = MapEndpoints(group: group => group.RequireAuthorization("bff-user"));
+
+        var userInfo = FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName);
+        Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.Contains(userInfo.Metadata.GetOrderedMetadata<IAuthorizeData>(), data => data.Policy == "bff-user");
+
+        // AllowAnonymous wins over the group's policy, so login and logout stay reachable.
+        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.AuthorizeEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
     }
 
     private static RouteEndpoint FindEndpoint(IReadOnlyList<RouteEndpoint> endpoints, string name) =>
         Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
 
-    private static List<RouteEndpoint> MapEndpoints(Action<TokenHandlerEndpointOptions>? configure = null)
+    private static List<RouteEndpoint> MapEndpoints(Action<TokenHandlerEndpointOptions>? configure = null, Action<RouteGroupBuilder>? group = null)
     {
         using var app = WebApplication.CreateSlimBuilder().Build();
 
-        app.MapTokenHandlerEndpoints(configure);
+        var routeGroup = app.MapTokenHandlerEndpoints(configure);
+        group?.Invoke(routeGroup);
 
         return ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints)
