@@ -67,6 +67,11 @@ internal class Program
         app.UseHttpsRedirection();
         app.UseRouting();
 
+        // After UseRouting, so endpoint metadata (the token handler's AllowAnonymous, RequireAuthorization) is enforced.
+        // Because this app calls UseRouting itself, the UseAuthorization WebApplication would add on its own runs before
+        // routing and can't see any endpoint.
+        app.UseAuthorization();
+
         app.UseTokenHandler();
 
         // /TokenHandler/authorize, /logout, /userinfo; their fixed segments win over the proxy's catch-all route.

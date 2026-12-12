@@ -25,11 +25,14 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
   var app = builder.Build();
 
   app.UseRouting();
+  app.UseAuthorization();           // after UseRouting, so endpoint authorization metadata is enforced
   app.UseTokenHandler();            // swaps the session cookie for the access token
   app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /TokenHandler/logout, /TokenHandler/userinfo
 ```
 
 `MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`. Login and logout always allow anonymous users; authorization you add to the returned group (`.RequireAuthorization(...)`) applies to `/userinfo`.
+
+Call `app.UseAuthorization()` right after `app.UseRouting()` when your host calls `UseRouting()` itself. `WebApplication` adds `UseAuthorization` on its own, but in that case it runs before routing and can't see any endpoint: a policy on the group then fails every request with "contains authorization metadata, but a middleware was not found", and a fallback policy blocks `/TokenHandler/authorize` despite its `AllowAnonymous`. The same applies to other endpoint conventions such as `.RequireCors(...)`: their middleware has to run after `UseRouting()`.
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 

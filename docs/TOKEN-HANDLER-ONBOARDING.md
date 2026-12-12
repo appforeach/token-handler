@@ -66,14 +66,15 @@ builder.Services.AddTokenHandler(options =>
 
 var app = builder.Build();
 app.UseRouting();
+app.UseAuthorization();           // after UseRouting: enforces the endpoints' AllowAnonymous / RequireAuthorization
 app.UseTokenHandler();            // before MapReverseProxy: sets the Authorization header YARP forwards
 app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /logout, /userinfo
 app.MapReverseProxy();
 ```
 
-- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireCors(...)`. Authorize and logout allow anonymous access, so they work under a fallback authorization policy; authorization added to the group applies to userinfo only. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
+- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireAuthorization(...)`. Authorize and logout allow anonymous access, so they work under a fallback authorization policy; authorization added to the group applies to userinfo only. Conventions that act through middleware (`.RequireCors(...)`, `.RequireRateLimiting(...)`) need that middleware after `UseRouting()`; Poc.Yarp's `UseCors()` runs before it and applies the default policy to every request. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
 
-- No `UseAuthentication()` / `UseAuthorization()` needed: `WebApplication` adds them because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`) and authorization.
+- No `UseAuthentication()` needed: `WebApplication` adds it because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`). It adds `UseAuthorization` too, but a host that calls `UseRouting()` itself, like this one, gets it in front of routing, where no endpoint is known yet. So call `app.UseAuthorization()` after `app.UseRouting()`: without it a policy on the token handler endpoints fails every request ("contains authorization metadata, but a middleware was not found"), and a fallback policy blocks `/TokenHandler/authorize`.
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
 - Token exchange is optional and separate (`AddTokenExchange` + `.AddTokenExchangeTransform()`, see the [README](../README.md#token-exchange)). Without it, list the APIs' audience scopes in `Keycloak:AdditionalScopes` (e.g. `["api-audience"]`), or the API rejects the token with `The audience '(null)' is invalid`.
 

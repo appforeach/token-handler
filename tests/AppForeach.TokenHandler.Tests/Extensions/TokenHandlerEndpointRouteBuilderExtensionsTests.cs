@@ -50,7 +50,8 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
-    public void MapTokenHandlerEndpoints_AuthorizationAddedToGroup_IsEnforcedOnUserInfoOnly()
+    // Metadata only; TokenHandlerPipelineTests checks that it is enforced on requests.
+    public void MapTokenHandlerEndpoints_AuthorizationAddedToGroup_LandsOnUserInfoOnly()
     {
         var endpoints = MapEndpoints(group: group => group.RequireAuthorization("bff-user"));
 

@@ -15,6 +15,8 @@ public static class TokenHandlerEndpointRouteBuilderExtensions
     /// <returns>
     /// The route group, so the host can add its own conventions (CORS, rate limiting, OpenAPI, authorization).
     /// Login and logout always allow anonymous users, so authorization added to the group applies to user info only.
+    /// Conventions enforced by middleware take effect only if that middleware runs after <c>UseRouting</c>: a host that
+    /// calls <c>UseRouting()</c> itself must also call <c>UseAuthorization()</c> (and <c>UseCors()</c>, ...) after it.
     /// </returns>
     public static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, Action<TokenHandlerEndpointOptions>? configure = null)
     {

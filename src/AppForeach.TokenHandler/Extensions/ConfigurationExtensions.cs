@@ -160,8 +160,10 @@ public static class ConfigurationExtensions
            };
        });
 
-        // Authorization used to arrive as a side effect of AddControllers(); keep it, so WebApplication still adds
-        // UseAuthorization and the endpoints' AllowAnonymous / a host's RequireAuthorization are enforced.
+        // Authorization used to arrive as a side effect of AddControllers(); keep registering it. The endpoints'
+        // AllowAnonymous and a host's RequireAuthorization are enforced only if UseAuthorization runs after UseRouting:
+        // a host that calls UseRouting() itself must also call UseAuthorization() after it, because the one
+        // WebApplication adds on its own would run before routing.
         services.AddAuthorization();
 
         // The endpoints (/TokenHandler/authorize, /logout, ...) are mapped by the host with MapTokenHandlerEndpoints.
