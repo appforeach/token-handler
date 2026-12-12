@@ -27,6 +27,7 @@
   </Folder>
   <Folder Name="/docs/">
     <File Path="docs/BACKGROUND-SERVICES-AUTHENTICATION.md" />
+    <File Path="docs/BACKLOG.md" />
     <File Path="docs/GLOSSARY.md" />
     <File Path="docs/TOKEN-HANDLER-ONBOARDING.md" />
   </Folder>
