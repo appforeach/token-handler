@@ -29,7 +29,8 @@ grant_type=password&client_id=bff&client_secret=your-client-secret-here&username
 
 ### Login Via Yarp
 
-GET {{Poc.Yarp_HostAddress}}/tokenhandler/login/pkce
+# Starts the browser login: the answer is a 302 to Keycloak's login page, so open the URL in a browser.
+GET {{Poc.Yarp_HostAddress}}/TokenHandler/authorize
 Accept: application/json
 
 ###

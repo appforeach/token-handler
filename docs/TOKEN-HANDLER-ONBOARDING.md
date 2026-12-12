@@ -23,12 +23,13 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Extensions/ConfigurationExtensions.cs](../src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs) |
 | Options: `Authority`, `ClientId`, `ClientSecret`, `RefreshBeforeExpirationInMinutes`, `RedisConnectionString`, `AdditionalScopes` | [Extensions/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) |
 | Cookie → bearer swap, inline refresh | [Middleware/AuthenticationHeaderSubstitutionMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/AuthenticationHeaderSubstitutionMiddleware.cs) |
-| `/TokenHandler/authorize`, `/TokenHandler/logout` | [Controllers/TokenHandlerController.cs](../src/AppForeach.TokenHandler/Controllers/TokenHandlerController.cs) |
+| `MapTokenHandlerEndpoints`, `TokenHandlerEndpointOptions` (route prefix and paths) | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
+| `/TokenHandler/authorize`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Endpoints/TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs) |
 | Tokens and the session index in Redis | [Services/Token Storage/TokenStorageService.cs](../src/AppForeach.TokenHandler/Services/Token%20Storage/TokenStorageService.cs) |
 | `ShouldRefresh` / `RefreshAsync` (`grant_type=refresh_token`) | [Services/Token Refresh/TokenRefreshService.cs](../src/AppForeach.TokenHandler/Services/Token%20Refresh/TokenRefreshService.cs) |
 | Refresh pass over all sessions | [Services/Expiring Tokens Refresh/ExpiringTokensRefreshService.cs](../src/AppForeach.TokenHandler/Services/Expiring%20Tokens%20Refresh/ExpiringTokensRefreshService.cs), run by [src/AppForeach.TokenHandler.BackgroundWorker](../src/AppForeach.TokenHandler.BackgroundWorker/ExpiringTokensRefreshWorker.cs) |
 | Reference host | [samples/Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs) |
-| Ignore: obsolete first draft | `Controllers/RawTokenHandlerController.cs` |
+| Ignore: replaced controllers, kept for reference and not routed (`[NonController]`) | `Controllers/LegacyTokenHandlerController.cs`, `Controllers/LegacyRawTokenHandlerController.cs` |
 
 ## 3. Run it locally
 
@@ -65,10 +66,12 @@ builder.Services.AddTokenHandler(options =>
 
 var app = builder.Build();
 app.UseRouting();
-app.UseTokenHandler();   // before MapReverseProxy: sets the Authorization header YARP forwards
-app.MapControllers();    // serves /TokenHandler/* (AddTokenHandler registers the controller)
+app.UseTokenHandler();            // before MapReverseProxy: sets the Authorization header YARP forwards
+app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /logout, /userinfo
 app.MapReverseProxy();
 ```
+
+- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireCors(...)`. The endpoints allow anonymous access; their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`.
 
 - No `UseAuthentication()` needed: `WebApplication` adds it right after `UseRouting` because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`).
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
@@ -77,7 +80,7 @@ app.MapReverseProxy();
 **Keycloak client for the BFF** (copy `bff` from `.keycloak/realms/poc-realm.json`):
 
 - Confidential client with Standard flow (authorization code) enabled.
-- Valid redirect URIs include `<bff origin>/signin-oidc` (`bff` allows `http://localhost:5198/*`).
+- Valid redirect URIs include `<bff origin>/signin-oidc` (`bff` allows `http://localhost:5198/*` and, for Poc.Yarp's `https` launch profile, `https://localhost:7064/*`).
 - Every scope in `AdditionalScopes` is one of the client's optional client scopes.
 
 **Frontend contract**
@@ -86,7 +89,7 @@ app.MapReverseProxy();
 |---|---|
 | Log in | Full-page navigation to `<bff>/TokenHandler/authorize` |
 | Call an API | `fetch('<bff>/...', { credentials: 'include' })` |
-| Log out | Navigate to `<bff>/TokenHandler/logout` |
+| Log out | Navigate to (GET) or post to `<bff>/TokenHandler/logout` |
 | Scripts, `.http` files, Postman | Header `Authorization: Bearer <session-id>`; it wins over the cookie |
 
 ## 5. What happens at runtime
@@ -167,16 +170,15 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 | Logged in, then 401 after about 5 min | The worker isn't running (§5). |
 | Worker logs `Token refresh failed` | Refresh token expired, or wrong client secret. |
 | Frontend calls arrive without the cookie | `credentials: 'include'` is missing, or the BFF runs on plain http under a host other than `localhost` (the cookie is `Secure`). |
-| Keycloak rejects the login with a `redirect_uri` error | `<bff origin>/signin-oidc` isn't in the client's Valid redirect URIs. |
+| Keycloak rejects the login with a `redirect_uri` error (with .NET's pushed authorization requests it shows up as an `OpenIdConnectProtocolException` on the BFF's error page) | `<bff origin>/signin-oidc` isn't in the client's Valid redirect URIs. The realm JSON is imported only once, so a Keycloak that already has the realm needs the URI added in the admin console (or `docker-compose down -v`). |
 | After logout, login doesn't ask for a password | Expected today, see §7. |
 
 ## 7. Known gaps
 
 - **Session lifetime is HybridCache's 5-minute default.** No explicit expiry is set, so only the worker keeps sessions alive.
-- **Logout doesn't end the Keycloak session.** The final `Redirect("/")` in `TokenHandlerController.Logout` replaces the end-session redirect set by `SignOutAsync("oidc")` (the response is `Location: /`). That `/` is on the BFF, so YARP forwards it to the API.
+- **Logout doesn't end the Keycloak session.** The final `Redirect("/")` in `TokenHandlerEndpoints.Logout` replaces the end-session redirect set by `SignOutAsync("oidc")` (the response is `Location: /`). That `/` is on the BFF, so YARP forwards it to the API.
 - **`returnUrl` is ignored.** `OnTokenValidated` sets the post-login redirect to `ProtocolMessage.RedirectUri ?? "http://localhost:3000"`, and Keycloak's authorization response carries no `redirect_uri`.
 - **Single-instance index.** The session index is guarded by an in-process lock only; several BFF instances can lose index entries, and the worker then never refreshes those sessions.
-- **The obsolete controller is still routed.** `RawTokenHandlerController` answers under `/RawTokenHandler/*` in every host (including a password-grant `login/plain`), because `AddTokenHandler` adds the whole assembly as an application part.
 - **Hardcoded:** `RequireHttpsMetadata = false`, the cookie name `session-id` (a mutable static field), no explicit `SameSite` on the cookie.
 
 ## 8. Tests

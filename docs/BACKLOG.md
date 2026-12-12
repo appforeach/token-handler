@@ -73,30 +73,17 @@
 
 ## 6. Logout: revoke tokens and end the Keycloak session
 
-**From:** [TokenHandlerController.cs:32](../src/AppForeach.TokenHandler/Controllers/TokenHandlerController.cs) ("Revoke", "Logout", "User service").
+**From:** the old `TokenHandlerController` ("Revoke", "Logout", "User service"); the logout handler is now `Logout` in [TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs).
 
-**Now:** `Logout` removes the session from storage, deletes the cookie, calls `SignOutAsync("Cookies")` and `SignOutAsync("oidc")`, then returns `Redirect("/")`. The refresh token stays valid at Keycloak until it expires. The OIDC handler's sign-out looks for the `id_token` (for `id_token_hint`) among the auth cookie's saved tokens, not in the token cache, and the `Redirect("/")` after it probably overwrites the handler's redirect to Keycloak's end-session endpoint. Verify both against the sample.
+**Now:** `Logout` (GET or POST `/TokenHandler/logout`) removes the session from storage, deletes the cookie, calls `SignOutAsync("Cookies")` and `SignOutAsync("oidc")`, then returns `Redirect("/")`. The refresh token stays valid at Keycloak until it expires. The OIDC handler's sign-out looks for the `id_token` (for `id_token_hint`) among the auth cookie's saved tokens, not in the token cache, and the `Redirect("/")` after it probably overwrites the handler's redirect to Keycloak's end-session endpoint. Verify both against the sample.
 
 **Do:**
 - Move the logic into a service the endpoint calls.
 - Read the session's tokens before removing it, and revoke the refresh token at `{Authority}/protocol/openid-connect/revoke` (RFC 7009) with the client credentials.
 - Send the browser to Keycloak's end-session endpoint with `id_token_hint` and a configurable `post_logout_redirect_uri` (the `bff` client must allow that URI), and return that one redirect only.
-- Consider making logout a POST so another site can't trigger it.
+- Consider dropping GET from logout (`MapTokenHandlerEndpoints` maps it for GET and POST) so another site can't trigger it with a link; the frontend would then post to it.
 
 **Done when:** after logout Keycloak rejects the old refresh token and the SSO session is gone (signing in again asks for credentials); the service has tests.
-
-## 7. Map the token handler endpoints in code
-
-**From:** [TokenHandlerController.cs:34](../src/AppForeach.TokenHandler/Controllers/TokenHandlerController.cs) ("Configure endpoints programmatically", "User service + configure endpoints").
-
-**Now:** `AddTokenHandler` calls `AddControllers().AddApplicationPart(...)`, which exposes `TokenHandlerController` (`/TokenHandler/authorize`, `/TokenHandler/logout`) and `RawTokenHandlerController` in every host, at fixed routes, and makes the host register MVC controllers.
-
-**Do:**
-- Add `MapTokenHandlerEndpoints(this IEndpointRouteBuilder ...)` (minimal APIs) with a configurable route prefix and paths, calling the services from tasks 5 and 6.
-- Drop the application part registration, and decide whether `RawTokenHandlerController` stays, moves to the samples or goes.
-- Update Poc.Yarp and the frontend's login/logout URLs if the paths change.
-
-**Done when:** a host opts in with one `Map…` call, the paths come from options, and the library registers no controllers.
 
 ## 8. Run the refresh worker as a hosted service from the library
 

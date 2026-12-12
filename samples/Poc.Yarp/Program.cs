@@ -11,7 +11,6 @@ internal class Program
         // Add services to the container.
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
         builder.Services.AddOpenApi();
-        builder.Services.AddControllers();
         builder.Services.AddHttpClient();
         builder.Services.AddReverseProxy()
             .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -70,7 +69,12 @@ internal class Program
 
         app.UseTokenHandler();
 
-        app.MapControllers();
+        // /TokenHandler/authorize, /logout, /userinfo; their fixed segments win over the proxy's catch-all route.
+        app.MapTokenHandlerEndpoints(c =>
+        {
+            c.AuthorizePath = "/authorize";
+        });
+
         app.MapReverseProxy();
 
         app.Run();

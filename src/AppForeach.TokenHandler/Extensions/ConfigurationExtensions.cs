@@ -1,5 +1,4 @@
-﻿using AppForeach.TokenHandler.Controllers;
-using AppForeach.TokenHandler.Middleware;
+﻿using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -161,10 +160,7 @@ public static class ConfigurationExtensions
            };
        });
 
-        services.AddControllers()
-          .AddApplicationPart(typeof(TokenHandlerController).Assembly);
-
-
+        // The endpoints (/TokenHandler/authorize, /logout, ...) are mapped by the host with MapTokenHandlerEndpoints.
         return services;
     }
 

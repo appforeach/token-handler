@@ -172,7 +172,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersControllers()
+    public void AddTokenHandler_DoesNotRegisterMvc()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -180,9 +180,9 @@ public class ConfigurationExtensionsTests
         // Act
         services.AddTokenHandler(options => { });
 
-        // Assert
-        var serviceProvider = services.BuildServiceProvider();
-        Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.Extensions.Options.IConfigureOptions<Microsoft.AspNetCore.Mvc.MvcOptions>));
+        // Assert: the host maps the endpoints with MapTokenHandlerEndpoints instead.
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartManager));
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.Extensions.Options.IConfigureOptions<Microsoft.AspNetCore.Mvc.MvcOptions>));
     }
 
     [Fact]

@@ -14,16 +14,17 @@ namespace AppForeach.TokenHandler.Controllers;
 
 [ApiController]
 [Route("[controller]")]
+[NonController] // Kept for reference only: the Web SDK makes this assembly an application part of every host, so without it MVC would route it.
 [Obsolete("This direct oauth callback handler approach was applied as a first draft")]
 [ExcludeFromCodeCoverage]
-public class RawTokenHandlerController : ControllerBase
+public class LegacyRawTokenHandlerController : ControllerBase
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _config;
     private readonly HybridCache _cache;
     private readonly ITokenStorageService _tokenStorage;
 
-    public RawTokenHandlerController(IHttpClientFactory httpClientFactory, IConfiguration config, HybridCache cache, ITokenStorageService tokenStorage)
+    public LegacyRawTokenHandlerController(IHttpClientFactory httpClientFactory, IConfiguration config, HybridCache cache, ITokenStorageService tokenStorage)
     {
         _httpClientFactory = httpClientFactory;
         _config = config;

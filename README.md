@@ -21,7 +21,15 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
             options.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
             options.Realm = builder.Configuration.GetValue<string>("Keycloak:Realm");
         });
+
+  var app = builder.Build();
+
+  app.UseRouting();
+  app.UseTokenHandler();            // swaps the session cookie for the access token
+  app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /TokenHandler/logout, /TokenHandler/userinfo
 ```
+
+`MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`.
 
 Where
 - Authority is a URL to your Keycloak instance (for instance http://localhost:8080/realms/poc), 
