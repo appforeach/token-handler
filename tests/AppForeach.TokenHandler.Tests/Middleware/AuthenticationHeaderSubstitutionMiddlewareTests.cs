@@ -87,6 +87,48 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
+    public async Task InvokeAsync_WithStoredSession_KeepsTheSessionIdForLaterCode()
+    {
+        var context = new DefaultHttpContext();
+        var tokenResponse = new OpenIdConnectMessage { AccessToken = "valid-access-token" };
+        context.Request.Headers["Authorization"] = "Bearer session-token-123";
+        _tokenStorageServiceMock
+            .Setup(store => store.GetAsync("session-token-123", It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult<OpenIdConnectMessage?>(tokenResponse));
+
+        await _middleware.InvokeAsync(context);
+
+        // The header no longer carries it, so logout and the session scheme read it from here.
+        Assert.Equal("session-token-123", context.Items[TokenHandlerSessionId.ItemKey]);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WithUnknownSession_DoesNotRecordIt()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers["Authorization"] = "Bearer unknown";
+        _tokenStorageServiceMock
+            .Setup(store => store.GetAsync("unknown", It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult<OpenIdConnectMessage?>(null));
+
+        await _middleware.InvokeAsync(context);
+
+        Assert.False(context.Items.ContainsKey(TokenHandlerSessionId.ItemKey));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WithBareBearerScheme_CallsNextWithoutLookup()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers["Authorization"] = "Bearer";
+
+        await _middleware.InvokeAsync(context);
+
+        _tokenStorageServiceMock.Verify(store => store.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _nextMock.Verify(next => next(context), Times.Once);
+    }
+
+    [Fact]
     public async Task InvokeAsync_WithCookieAuthentication_ExtractsTokenFromCookie()
     {
         var context = new DefaultHttpContext();

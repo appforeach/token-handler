@@ -286,7 +286,8 @@
       "attributes": {
         "access.token.lifespan": "600",
         "client.secret.creation.time": "1234567890",
-        "standard.token.exchange.enabled": "true"
+        "standard.token.exchange.enabled": "true",
+        "post.logout.redirect.uris": "+"
       },
       "defaultClientScopes": [
         "email",

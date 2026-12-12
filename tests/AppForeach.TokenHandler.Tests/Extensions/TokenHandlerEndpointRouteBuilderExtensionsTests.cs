@@ -33,20 +33,80 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
             options.UserInfoPath = "me";
         });
 
-        Assert.Equal("/bff/login", FindEndpoint(endpoints, TokenHandlerEndpoints.AuthorizeEndpointName).RoutePattern.RawText);
-        Assert.Equal("/bff/signout", FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).RoutePattern.RawText);
-        Assert.Equal("/bff/me", FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName).RoutePattern.RawText);
+        Assert.Equal("/bff/login", FindEndpoint(endpoints, "TokenHandler[/bff].Authorize").RoutePattern.RawText);
+        Assert.Equal("/bff/signout", FindEndpoint(endpoints, "TokenHandler[/bff].Logout").RoutePattern.RawText);
+        Assert.Equal("/bff/me", FindEndpoint(endpoints, "TokenHandler[/bff].UserInfo").RoutePattern.RawText);
     }
 
     [Fact]
-    public void MapTokenHandlerEndpoints_LoginAndLogoutAllowAnonymous_UserInfoDoesNot()
+    public void MapTokenHandlerEndpoints_LoginAndLogoutAllowAnonymous_UserInfoRequiresTheSession()
     {
         var endpoints = MapEndpoints();
 
-        Assert.Equal(3, endpoints.Count);
         Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.AuthorizeEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
         Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.Null(FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+
+        var userInfo = FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName);
+        Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.Contains(
+            userInfo.Metadata.GetOrderedMetadata<AuthorizationPolicy>(),
+            policy => policy.AuthenticationSchemes.SequenceEqual([TokenHandlerSessionDefaults.AuthenticationScheme]));
+    }
+
+    [Theory]
+    [InlineData("/TokenHandler/authorize", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
+    [InlineData("/TokenHandler/logout", new[] { "PUT", "PATCH", "DELETE", "HEAD" })]
+    [InlineData("/TokenHandler/userinfo", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
+    public void MapTokenHandlerEndpoints_MapsTheOtherMethodsToAnUnnamedAnonymousEndpoint(string route, string[] otherMethods)
+    {
+        var notAllowed = Assert.Single(
+            MapEndpoints(),
+            endpoint => endpoint.RoutePattern.RawText == route && endpoint.Metadata.GetMetadata<IEndpointNameMetadata>() is null);
+
+        Assert.Equal(otherMethods, notAllowed.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods);
+        Assert.NotNull(notAllowed.Metadata.GetMetadata<IAllowAnonymous>());
+    }
+
+    [Fact]
+    public void MapTokenHandlerEndpoints_MappedUnderTwoPrefixes_GivesEveryEndpointAUniqueName()
+    {
+        using var app = WebApplication.CreateSlimBuilder().Build();
+
+        app.MapTokenHandlerEndpoints();
+        app.MapTokenHandlerEndpoints(options => options.RoutePrefix = "/bff");
+
+        var names = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints)
+            .Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName)
+            .OfType<string>()
+            .ToList();
+        Assert.Equal(6, names.Count);
+        Assert.Equal(names.Count, names.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("authorize", "authorize", "userinfo")]
+    [InlineData("logout", "/Logout/", "userinfo")]
+    [InlineData("authorize", "", "userinfo")]
+    [InlineData("authorize", "logout", " ")]
+    public void MapTokenHandlerEndpoints_WithEmptyOrClashingPaths_Throws(string authorizePath, string logoutPath, string userInfoPath)
+    {
+        using var app = WebApplication.CreateSlimBuilder().Build();
+
+        Assert.Throws<ArgumentException>(() => app.MapTokenHandlerEndpoints(options =>
+        {
+            options.AuthorizePath = authorizePath;
+            options.LogoutPath = logoutPath;
+            options.UserInfoPath = userInfoPath;
+        }));
+    }
+
+    [Fact]
+    public void MapTokenHandlerEndpoints_WithNullPrefix_Throws()
+    {
+        using var app = WebApplication.CreateSlimBuilder().Build();
+
+        Assert.Throws<ArgumentException>(() => app.MapTokenHandlerEndpoints(options => options.RoutePrefix = null!));
     }
 
     [Fact]

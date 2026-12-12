@@ -8,6 +8,8 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Token handler endpoints** — The BFF's own HTTP endpoints: `/TokenHandler/authorize` (starts the OIDC login), `/TokenHandler/logout` and `/TokenHandler/userinfo` (placeholder). Mapped by the host with `MapTokenHandlerEndpoints`; prefix and paths in `TokenHandlerEndpointOptions`, handlers in `TokenHandlerEndpoints`. They replaced `TokenHandlerController`, which is kept as `LegacyTokenHandlerController` and no longer routed.
 
+**`TokenHandlerSession` scheme** — The authentication scheme `AddTokenHandler` registers for the token handler session itself (`TokenHandlerSessionDefaults.AuthenticationScheme`): a request is authenticated when its session id (cookie, or `Authorization: Bearer <session-id>`) is in token storage, and a challenge answers 401 instead of redirecting to Keycloak. `/TokenHandler/userinfo` requires it. Not the same as the ASP.NET auth cookie (`Cookies` scheme) that the OIDC login also sets.
+
 **BFF (Backend for Frontend)** — A server-side component that sits between the browser and the APIs and owns authentication for the frontend. In the samples this is `Poc.Yarp`.
 
 **Session ID** — A random GUID generated in the OIDC `OnTokenValidated` event. It is the cache key for a user's tokens and the only credential the browser holds.
