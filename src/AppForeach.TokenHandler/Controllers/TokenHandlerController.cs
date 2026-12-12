@@ -41,4 +41,10 @@ public class TokenHandlerController : ControllerBase
 
         return Redirect("/");
     }
+
+    [Route("userinfo")]
+    public IActionResult GetUserInfo()
+    {
+        return Ok("TBD");
+    }
 }
