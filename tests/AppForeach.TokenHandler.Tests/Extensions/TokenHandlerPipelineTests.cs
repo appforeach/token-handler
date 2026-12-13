@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Security.Claims;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -80,6 +82,44 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie)));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("session-id=admin-session", HttpStatusCode.OK)]
+    [InlineData(SessionCookie, HttpStatusCode.Forbidden)]
+    public async Task RolePolicyOnTheGroup_UsesTheRolesFromTheSessionsIdToken(string cookie, HttpStatusCode expected)
+    {
+        // A host policy that names no scheme: ASP.NET evaluates it against the session's user, which must carry the
+        // user's claims for this to work for anyone.
+        await using var host = await StartHostAsync(
+            authorization: options => options.AddPolicy("admins", policy => policy.RequireRole("admin")),
+            group: group => group.RequireAuthorization("admins"));
+
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task NamePolicyOnTheGroup_UsesTheNameClaimOfTheOidcScheme()
+    {
+        await using var host = await StartHostAsync(
+            authorization: options => options.AddPolicy("alice", policy => policy.RequireAssertion(context => context.User.Identity?.Name == "alice")),
+            group: group => group.RequireAuthorization("alice"));
+
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UserInfo_WithUnreadableIdToken_StillAuthenticatesTheSession()
+    {
+        await using var host = await StartHostAsync();
+
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", "session-id=unreadable-id-token")));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -194,6 +234,12 @@ public class TokenHandlerPipelineTests
         Assert.Contains("/Account/Login", response.Headers.Location?.ToString());
     }
 
+    // An unsigned ID token as stored after login, with the name and role claims the oidc scheme is configured for.
+    private static string IdToken(string userName, string role) =>
+        new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+            issuer: "https://idp.test/realms/poc",
+            claims: [new Claim("sub", $"{userName}-id"), new Claim("preferred_username", userName), new Claim("roles", role)]));
+
     private static HttpRequestMessage Get(string path, (string Name, string Value) header)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);
@@ -213,7 +259,9 @@ public class TokenHandlerPipelineTests
 
         // Registered before AddTokenHandler, whose TryAdd registrations then keep these.
         var storage = new InMemoryTokenStorage();
-        storage.Sessions["session-1"] = new OpenIdConnectMessage { AccessToken = "access-token-1" };
+        storage.Sessions["session-1"] = new OpenIdConnectMessage { AccessToken = "access-token-1", IdToken = IdToken("alice", "user") };
+        storage.Sessions["admin-session"] = new OpenIdConnectMessage { AccessToken = "access-token-2", IdToken = IdToken("bob", "admin") };
+        storage.Sessions["unreadable-id-token"] = new OpenIdConnectMessage { AccessToken = "access-token-3", IdToken = "not-a-jwt" };
         builder.Services.AddSingleton<ITokenStorageService>(storage);
         builder.Services.AddSingleton(Mock.Of<ITokenRefreshService>());
 
