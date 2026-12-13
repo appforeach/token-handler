@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Middleware;
@@ -147,7 +148,7 @@ public class TokenHandlerEndpointsTests
     {
         // The middleware has replaced "Authorization: Bearer header-session" with the access token by now.
         _httpContext.Items[TokenHandlerSessionId.ItemKey] = "header-session";
-        _httpContext.Request.Headers.Authorization = "Bearer access-token";
+        _httpContext.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " access-token";
 
         await Logout();
 
@@ -159,7 +160,7 @@ public class TokenHandlerEndpointsTests
     [Fact]
     public async Task Logout_WithBearerSessionAndNoMiddleware_RemovesIt()
     {
-        _httpContext.Request.Headers.Authorization = "Bearer header-session";
+        _httpContext.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " header-session";
 
         await Logout();
 

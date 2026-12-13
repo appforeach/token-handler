@@ -250,6 +250,8 @@ public class ConfigurationExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
         Assert.NotNull(serviceProvider.GetService<ITokenRefreshService>());
+        Assert.NotNull(serviceProvider.GetService<ITokenService>());
+        Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }
 
     [Fact]

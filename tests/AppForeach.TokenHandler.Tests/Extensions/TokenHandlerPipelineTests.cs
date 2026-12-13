@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
@@ -46,7 +47,7 @@ public class TokenHandlerPipelineTests
 
     [Theory]
     [InlineData("Cookie", SessionCookie)]
-    [InlineData("Authorization", "Bearer session-1")]
+    [InlineData("Authorization", JwtBearerDefaults.AuthenticationScheme + " session-1")]
     public async Task UserInfo_WithSession_ReturnsThePlaceholderAsText(string header, string value)
     {
         await using var host = await StartHostAsync();
@@ -175,7 +176,7 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync();
 
-        await host.Client.SendAsync(Get("/TokenHandler/logout", ("Authorization", "Bearer session-1")));
+        await host.Client.SendAsync(Get("/TokenHandler/logout", ("Authorization", JwtBearerDefaults.AuthenticationScheme + " session-1")));
 
         Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
     }

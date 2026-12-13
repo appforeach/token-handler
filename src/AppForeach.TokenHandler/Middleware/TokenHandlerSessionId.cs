@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Extensions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 
 namespace AppForeach.TokenHandler.Middleware;
@@ -15,7 +16,7 @@ internal static class TokenHandlerSessionId
     /// </summary>
     public const string ItemKey = "AppForeach.TokenHandler.SessionId";
 
-    private const string BearerPrefix = "Bearer";
+    private const string BearerPrefix = JwtBearerDefaults.AuthenticationScheme;
 
     /// <summary>
     /// The session id sent with the request: the value of an <c>Authorization: Bearer &lt;value&gt;</c> header if there

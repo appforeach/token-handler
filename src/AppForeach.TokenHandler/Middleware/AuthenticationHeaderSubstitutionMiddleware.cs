@@ -8,21 +8,16 @@ namespace AppForeach.TokenHandler.Middleware;
 public class AuthenticationHeaderSubstitutionMiddleware
 {
     private readonly RequestDelegate _next;
-    private readonly ITokenStorageService _tokenStorageService;
-    private readonly ITokenRefreshService _tokenRefreshService;
+    private readonly ITokenService _tokenService;
     private readonly TokenHandlerOptions _tokenHandlerOptions;
-
-    const string AuthenticationHeaderName = "Authorization";
 
     public AuthenticationHeaderSubstitutionMiddleware(
         RequestDelegate next,
-        ITokenStorageService tokenStorageService,
-        ITokenRefreshService tokenRefreshService,
+        ITokenService tokenService,
         IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
         _next = next;
-        _tokenStorageService = tokenStorageService;
-        _tokenRefreshService = tokenRefreshService;
+        _tokenService = tokenService;
         _tokenHandlerOptions = tokenHandlerOptions.Value;
     }
 
@@ -32,7 +27,7 @@ public class AuthenticationHeaderSubstitutionMiddleware
 
         if (sessionId is not null)
         {
-            var tokenResponse = await _tokenStorageService.GetAsync(sessionId, context.RequestAborted);
+            var tokenResponse = await _tokenService.GetAsync(sessionId, context.RequestAborted);
 
             if (tokenResponse is not null)
             {
@@ -40,20 +35,7 @@ public class AuthenticationHeaderSubstitutionMiddleware
                 // later code (logout, the session authentication scheme).
                 context.Items[TokenHandlerSessionId.ItemKey] = sessionId;
 
-                var now = DateTimeOffset.UtcNow;
-                if (_tokenRefreshService.ShouldRefresh(tokenResponse, now))
-                {
-                    var refreshedToken = await _tokenRefreshService.RefreshAsync(tokenResponse, context.RequestAborted);
-                    if (refreshedToken is not null)
-                    {
-                        await _tokenStorageService.StoreAsync(sessionId, refreshedToken, context.RequestAborted);
-                        context.Request.Headers[AuthenticationHeaderName] = $"Bearer {refreshedToken.AccessToken}";
-                    }
-                }
-                else
-                {
-                    context.Request.Headers[AuthenticationHeaderName] = $"Bearer {tokenResponse.AccessToken}";
-                }
+                context.SetBearerToken(tokenResponse.AccessToken);
             }
         }
 

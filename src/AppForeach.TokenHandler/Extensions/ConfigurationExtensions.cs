@@ -4,7 +4,6 @@ using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,6 +43,7 @@ public static class ConfigurationExtensions
         services.AddHybridCache();
         services.AddHttpClient(TokenHandlerHttpClientName);
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
+        services.TryAddSingleton<ITokenService, TokenService>();
         services.TryAddSingleton<ITokenRefreshService, TokenRefreshService>();
         services.TryAddSingleton<IExpiringTokensRefreshService, ExpiringTokensRefreshService>();
 
@@ -116,10 +116,7 @@ public static class ConfigurationExtensions
 
                    var tokenHandlerOptions = context.HttpContext.RequestServices
                        .GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-                   context.HttpContext.Response.Cookies.Append(
-                       tokenHandlerOptions.AuthenticationCookieName,
-                       sessionId,
-                       tokenHandlerOptions.CookieOptions);
+                   context.HttpContext.Response.Cookies.Append(tokenHandlerOptions.AuthenticationCookieName, sessionId, tokenHandlerOptions.CookieOptions);
 
                    if (context.Properties is not null)
                    {
