@@ -4,6 +4,15 @@ namespace AppForeach.TokenHandler.Services;
 
 public sealed class TokenService(ITokenStorageService tokenStorageService, ITokenRefreshService tokenRefreshService) : ITokenService
 {
+    public async Task<string> CreateSession(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tokenResponse);
+
+        var sessionId = Guid.NewGuid().ToString();
+        await tokenStorageService.StoreAsync(sessionId, tokenResponse, cancellationToken);
+        return sessionId;
+    }
+
     public async Task<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         var tokenResponse = await tokenStorageService.GetAsync(sessionId, cancellationToken);

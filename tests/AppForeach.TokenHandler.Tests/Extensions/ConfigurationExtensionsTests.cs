@@ -18,9 +18,12 @@ public class ConfigurationExtensionsTests
     [Fact]
     public async Task OnTokenValidated_UsesConfiguredSessionCookieNameAndAttributes()
     {
-        var tokenStorage = new Mock<ITokenStorageService>();
+        var configuredEventInvoked = false;
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.CreateSession(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("session-from-token-service");
         var services = new ServiceCollection();
-        services.AddSingleton(tokenStorage.Object);
+        services.AddSingleton(tokenService.Object);
         RegisterTokenHandler(services, options =>
         {
             options.AuthenticationCookieName = "custom-session";
@@ -28,6 +31,14 @@ public class ConfigurationExtensionsTests
             options.CookieOptions.Secure = false;
             options.CookieOptions.SameSite = SameSiteMode.Strict;
             options.CookieOptions.Path = "/custom";
+            options.OidcOptions.Events = new OpenIdConnectEvents
+            {
+                OnTokenValidated = _ =>
+                {
+                    configuredEventInvoked = true;
+                    return Task.CompletedTask;
+                }
+            };
         });
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
@@ -46,12 +57,14 @@ public class ConfigurationExtensionsTests
         await oidcOptions.Events.OnTokenValidated(context);
 
         Assert.Contains(httpContext.Response.Headers.SetCookie, cookie =>
-            cookie!.StartsWith("custom-session=")
+            cookie!.StartsWith("custom-session=session-from-token-service")
             && cookie.Contains("path=/custom", StringComparison.OrdinalIgnoreCase)
             && cookie.Contains("SameSite=Strict", StringComparison.OrdinalIgnoreCase)
             && !cookie.Contains("httponly", StringComparison.OrdinalIgnoreCase)
             && !cookie.Contains("secure", StringComparison.OrdinalIgnoreCase));
-        tokenStorage.Verify(storage => storage.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Once);
+        tokenService.Verify(service => service.CreateSession(context.TokenEndpointResponse, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.True(configuredEventInvoked);
+        Assert.Equal("http://localhost:3000", context.Properties?.RedirectUri);
     }
 
     [Fact]

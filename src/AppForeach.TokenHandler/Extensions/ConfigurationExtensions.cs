@@ -112,13 +112,9 @@ public static class ConfigurationExtensions
 
                if (context.TokenEndpointResponse is not null)
                {
-                   var tokensStorage = context.HttpContext.RequestServices.GetRequiredService<ITokenStorageService>();
-                   var sessionId = Guid.NewGuid().ToString();
-                   await tokensStorage.StoreAsync(sessionId, context.TokenEndpointResponse);
-
-                   var tokenHandlerOptions = context.HttpContext.RequestServices
-                       .GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-                   context.HttpContext.Response.Cookies.Append(tokenHandlerOptions.AuthenticationCookieName, sessionId, tokenHandlerOptions.CookieOptions);
+                   var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
+                   var sessionId = await tokenService.CreateSession(context.TokenEndpointResponse);
+                   context.SetCookie(sessionId);
 
                    if (context.Properties is not null)
                    {
