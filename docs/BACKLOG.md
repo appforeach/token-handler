@@ -54,21 +54,7 @@
 
 **Done when:** expired refresh tokens no longer trigger refresh calls, with tests for an expired, a valid and a non-expiring refresh token.
 
-## 5. Token provider abstraction
-
-**From:** [ITokenStorageService.cs:6](../src/AppForeach.TokenHandler/Services/Token%20Storage/ITokenStorageService.cs) ("Token Provider/Service - proxy abstraction").
-
-**Now:** `AuthenticationHeaderSubstitutionMiddleware` puts storage and refresh together itself (get, `ShouldRefresh`, `RefreshAsync`, store), and the worker repeats the same steps. Anything else that needs the user's access token (a YARP transform, an `HttpClient` handler, logout) would have to repeat them again. When the inline refresh fails, the middleware leaves `Authorization` untouched, so a request that arrived with `Bearer <session id>` goes downstream with the session id as its bearer token.
-
-**Do:**
-- Add a provider, e.g. `IAccessTokenProvider.GetAsync(sessionId)`, that returns a valid access token (refreshing and storing it when needed) or a failure result.
-- Use it from the middleware and the worker.
-- Decide what the middleware does when the provider fails, instead of forwarding the session id.
-- Consider a per-session lock in the provider: two parallel requests for the same session both refresh with the same refresh token, and with refresh-token rotation in Keycloak the second one fails.
-
-**Done when:** one place owns the get-or-refresh logic, the middleware and the worker go through it, and it has tests.
-
-## 6. Logout: revoke tokens and end the Keycloak session
+## 5. Logout: revoke tokens and end the Keycloak session
 
 **From:** the old `TokenHandlerController` ("Revoke", "Logout", "User service"); the logout handler is now `Logout` in [TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs).
 
@@ -82,20 +68,7 @@
 
 **Done when:** after logout Keycloak rejects the old refresh token and the SSO session is gone (signing in again asks for credentials); the service has tests.
 
-## 8. Run the refresh worker as a hosted service from the library
-
-**From:** [BackgroundWorker/Program.cs:6](../src/AppForeach.TokenHandler.BackgroundWorker/Program.cs) ("Include as Hosted Service").
-
-**Now:** `ExpiringTokensRefreshWorker` and `ExpiringTokensRefreshWorkerOptions` live in the `AppForeach.TokenHandler.BackgroundWorker` host project, so proactive refresh runs only if that separate process is deployed. A BFF can't choose to run it in-process.
-
-**Do:**
-- Move the worker and its options into the library (or a small hosting package) and add one extension, e.g. `AddExpiringTokensRefreshWorker(configure?)`, that registers the infrastructure, the options and the hosted service.
-- Switch the BackgroundWorker's `Program.cs` to it; optionally let Poc.Yarp turn it on with a setting.
-- Mind several BFF instances running it at once: each polls the same session index and refreshes the same sessions, and there is no distributed lock (see "Token storage" in AGENTS.md).
-
-**Done when:** one call adds the worker to any host and the worker tests still pass.
-
-## 9. Add logging across token handler flows
+## 6. Add logging across token handler flows
 
 **Now:** Some failures are logged, such as logout failures at the identity provider, but logging is not consistent across the token handler. Important events and failures in authentication, token refresh, storage, and middleware flows can be difficult to diagnose.
 
@@ -106,7 +79,7 @@
 
 **Done when:** operators can identify why authentication, refresh, or storage operations failed from logs without exposing credentials or tokens.
 
-## 10. Configure OIDC HTTPS metadata behavior
+## 7. Configure OIDC HTTPS metadata behavior
 
 **From:** [Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs), which currently sets `options.OidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment()`.
 
@@ -118,7 +91,20 @@
 
 **Done when:** the metadata HTTPS requirement is controlled by configuration and the sample can use Keycloak over HTTPS.
 
-## 11. Configure token handler endpoint routes through `UseTokenHandler`
+## 8. Run the refresh worker as a hosted service from the library
+
+**From:** [BackgroundWorker/Program.cs:6](../src/AppForeach.TokenHandler.BackgroundWorker/Program.cs) ("Include as Hosted Service").
+
+**Now:** `ExpiringTokensRefreshWorker` and `ExpiringTokensRefreshWorkerOptions` live in the `AppForeach.TokenHandler.BackgroundWorker` host project, so proactive refresh runs only if that separate process is deployed. A BFF can't choose to run it in-process. The existing `AddExpiringTokensRefreshWorker` extension is also in that project, not the token handler library or a hosting package usable by a BFF.
+
+**Do:**
+- Move the worker and its options into the library (or a small hosting package) and add one extension, e.g. `AddExpiringTokensRefreshWorker(configure?)`, that registers the infrastructure, the options and the hosted service.
+- Switch the BackgroundWorker's `Program.cs` to it; optionally let Poc.Yarp turn it on with a setting.
+- Mind several BFF instances running it at once: each polls the same session index and refreshes the same sessions, and there is no distributed lock (see "Token storage" in AGENTS.md).
+
+**Done when:** one call adds the worker to any host and the worker tests still pass.
+
+## 9. Configure token handler endpoint routes through `UseTokenHandler`
 
 **From:** [Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs), which separately calls `app.MapTokenHandlerEndpoints(c => { c.AuthorizePath = "/authorize"; });`.
 

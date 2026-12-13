@@ -3,11 +3,14 @@ using Microsoft.AspNetCore.Http;
 
 namespace AppForeach.TokenHandler.Options;
 
+//TODO: OIDC Options acr_values, etc are still needed for login bypass
 public class TokenHandlerOptions
 {
     public string AuthenticationCookieName { get; set; } = "session-id";
     // TODO: Validate redirect URLs against this gateway allowlist.
     public List<string> AllowedRedirectUrls { get; set; } = [];
+
+    //TODO: Expiration settings are needed
     public CookieOptions CookieOptions { get; set; } = new()
     {
         HttpOnly = true,
