@@ -267,9 +267,9 @@ public class TokenHandlerPipelineTests
 
         builder.Services.AddTokenHandler(options =>
         {
-            options.Authority = "https://idp.test/realms/poc";
-            options.ClientId = "bff";
-            options.ClientSecret = "secret";
+            options.OidcOptions.Authority = "https://idp.test/realms/poc";
+            options.OidcOptions.ClientId = "bff";
+            options.OidcOptions.ClientSecret = "secret";
         });
 
         // Static IdP metadata, so the OIDC handler never calls the authority.

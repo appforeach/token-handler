@@ -15,43 +15,22 @@ public class TokenHandlerOptionsTests
     }
 
     [Fact]
-    public void Default_Authority_HasExpectedValue()
+    public void Default_RefreshWindow_HasExpectedValue()
     {
-        // Act
         var result = TokenHandlerOptions.Default;
 
-        // Assert
-        Assert.Equal("http://localhost:8080/realms/poc", result.Authority);
+        Assert.Equal(TimeSpan.FromMinutes(5), result.RefreshBeforeExpirationInMinutes);
+        Assert.Equal("localhost:6379", result.RedisConnectionString);
     }
 
     [Fact]
-    public void Default_ClientId_HasExpectedValue()
+    public void Default_DoesNotSupplyOidcAuthorityOrCredentials()
     {
-        // Act
         var result = TokenHandlerOptions.Default;
 
-        // Assert
-        Assert.Equal("poc-api", result.ClientId);
-    }
-
-    [Fact]
-    public void Default_ClientSecret_HasExpectedValue()
-    {
-        // Act
-        var result = TokenHandlerOptions.Default;
-
-        // Assert
-        Assert.Equal("your-client-secret-here", result.ClientSecret);
-    }
-
-    [Fact]
-    public void Default_Realm_HasExpectedValue()
-    {
-        // Act
-        var result = TokenHandlerOptions.Default;
-
-        // Assert
-        Assert.Equal("poc", result.Realm);
+        Assert.True(string.IsNullOrWhiteSpace(result.OidcOptions.Authority));
+        Assert.True(string.IsNullOrWhiteSpace(result.OidcOptions.ClientId));
+        Assert.True(string.IsNullOrWhiteSpace(result.OidcOptions.ClientSecret));
     }
 
     [Fact]

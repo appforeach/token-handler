@@ -340,6 +340,10 @@ ASALocalRun/
 # Local History for Visual Studio
 .localhistory/
 
+# OpenSpec working changes and archives; keep openspec/specs tracked
+/openspec/changes/
+/openspec/archive/
+
 # BeatPulse healthcheck temp database
 healthchecksdb
 

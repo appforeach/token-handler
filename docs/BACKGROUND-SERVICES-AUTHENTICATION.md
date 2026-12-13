@@ -37,9 +37,9 @@ sequenceDiagram
 
 ## Implementation
 
-### Option 1: Using Existing TokenHandlerOptions (Recommended)
+### Option 1: Using Existing Named OpenID Connect Options (Recommended)
 
-If your project already uses `AddTokenHandler`, you can leverage the same `OpenIdConnectOptions` for background services.
+If your project already uses `AddTokenHandler`, you can use the same named `OpenIdConnectOptions` for background services.
 
 #### Step 1: Create a Client Credentials Token Service
 

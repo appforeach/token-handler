@@ -1,0 +1,55 @@
+using AppForeach.TokenHandler.Extensions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace AppForeach.TokenHandler.BackgroundWorker.Tests;
+
+public class ExpiringTokensRefreshWorkerExtensionsTests
+{
+    [Fact]
+    public void AddExpiringTokensRefreshWorker_ConfiguresOidcAndInfrastructureOptions()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Keycloak:Authority"] = "https://idp.example/realms/test",
+                ["Keycloak:ClientId"] = "refresh-worker",
+                ["Keycloak:ClientSecret"] = "test-secret",
+                ["Redis:ConnectionString"] = "redis.example:6379",
+                ["ExpiringTokensRefreshWorker:PollingIntervalInMinutes"] = "00:00:30",
+                ["ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes"] = "00:08:00"
+            })
+            .Build();
+        var services = new ServiceCollection();
+
+        services.AddExpiringTokensRefreshWorker(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var oidcOptions = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.OidcOptions;
+        Assert.Equal("https://idp.example/realms/test", oidcOptions.Authority);
+        Assert.Equal("refresh-worker", oidcOptions.ClientId);
+        Assert.Equal("test-secret", oidcOptions.ClientSecret);
+
+        var infrastructureOptions = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
+        Assert.Equal("redis.example:6379", infrastructureOptions.RedisConnectionString);
+        Assert.Equal(TimeSpan.FromMinutes(8), infrastructureOptions.RefreshBeforeExpirationInMinutes);
+
+        var workerOptions = provider.GetRequiredService<IOptions<ExpiringTokensRefreshWorkerOptions>>().Value;
+        Assert.Equal(TimeSpan.FromSeconds(30), workerOptions.PollingIntervalInMinutes);
+    }
+
+    [Fact]
+    public void AddExpiringTokensRefreshWorker_ThrowsWhenRequiredOidcConfigurationIsMissing()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => services.AddExpiringTokensRefreshWorker(configuration));
+
+        Assert.Contains("OidcOptions.Authority", exception.Message);
+        Assert.Contains("OidcOptions.ClientId", exception.Message);
+        Assert.Contains("OidcOptions.ClientSecret", exception.Message);
+    }
+}

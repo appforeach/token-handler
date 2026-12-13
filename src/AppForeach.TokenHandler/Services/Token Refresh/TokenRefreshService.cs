@@ -23,6 +23,7 @@ public class TokenRefreshService : ITokenRefreshService
     {
         _httpClientFactory = httpClientFactory;
         _tokenHandlerOptions = options.Value;
+        _tokenHandlerOptions.ValidateRequiredOidcOptions();
     }
 
     public bool ShouldRefresh(OpenIdConnectMessage tokenResponse, DateTimeOffset now)
@@ -47,7 +48,8 @@ public class TokenRefreshService : ITokenRefreshService
             return null;
         }
 
-        var tokenEndpoint = $"{_tokenHandlerOptions.Authority.TrimEnd('/')}/protocol/openid-connect/token";
+        var oidcOptions = _tokenHandlerOptions.OidcOptions;
+        var tokenEndpoint = $"{oidcOptions.Authority!.TrimEnd('/')}/protocol/openid-connect/token";
 
         var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
         {
@@ -55,8 +57,8 @@ public class TokenRefreshService : ITokenRefreshService
             {
                 ["grant_type"] = "refresh_token",
                 ["refresh_token"] = tokenResponse.RefreshToken,
-                ["client_id"] = _tokenHandlerOptions.ClientId,
-                ["client_secret"] = _tokenHandlerOptions.ClientSecret
+                ["client_id"] = oidcOptions.ClientId!,
+                ["client_secret"] = oidcOptions.ClientSecret!
             })
         };
 
@@ -88,4 +90,5 @@ public class TokenRefreshService : ITokenRefreshService
                 : tokenResponse.ExpiresIn
         };
     }
+
 }

@@ -1,20 +1,20 @@
 # Backlog
 
-## 1. Restructure `TokenHandlerOptions` into grouped options
+## 1. Complete storage and refresh option configuration
 
 **From:** [TokenHandlerOptions.cs:5](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options, OIDC Options acr_values) and [ITokenStorageService.cs:9](../src/AppForeach.TokenHandler/Services/Token%20Storage/ITokenStorageService.cs) (Storage Options).
 
-**Now:** one flat class holds the IdP settings (`Authority`, `ClientId`, `ClientSecret`, `Realm`), the refresh window, the Redis connection string and `AdditionalScopes`. Everything else is hard-coded in `AddTokenHandler`: `RequireHttpsMetadata = false`, the callback path, the `openid`/`profile` scopes, the name and role claim types, and the Redis `InstanceName`. `AddExpiringTokensRefreshInfrastructure` copies fields one by one into `services.Configure<TokenHandlerOptions>` and leaves out `RedisConnectionString` and `AdditionalScopes`, so `IOptions<TokenHandlerOptions>` doesn't match what the host configured. Each host maps `Keycloak:*` by hand. Tokens are stored with `HybridCache.SetAsync` and no entry options, so their lifetime is whatever HybridCache's default is.
+**Now:** `TokenHandlerOptions.OidcOptions` holds standard OIDC settings for both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated during registration. `TokenHandlerOptions` also holds the refresh window and Redis connection. Storage still uses a hard-coded Redis `InstanceName`, and tokens are stored with `HybridCache.SetAsync` without explicit entry options, so their lifetime follows HybridCache's default.
 
 **Do:**
-- Group into sub-options, for example `Idp` (authority, client id/secret, realm), `Oidc` (scopes, `acr_values`, `prompt`, `RequireHttpsMetadata`, callback path, claim types), `Refresh` (refresh window; decide what else "refresh token options" should hold), `Storage` (Redis connection string, instance name, token entry lifetime, session index key).
-- Register the options once (bind a configuration section and/or one configure callback) instead of copying fields, so every consumer sees the same values.
+- Consider grouping the remaining custom values into `Refresh` and `Storage` options as those areas grow.
+- Make Redis `InstanceName` and token entry lifetime configurable if hosts need to override them.
 - Send `acr_values` and similar parameters from the OIDC options (e.g. in `OnRedirectToIdentityProvider`).
 - Set the token entry lifetime explicitly, tied to the session or refresh-token lifetime.
 - `RefreshBeforeExpirationInMinutes` is a `TimeSpan`; consider renaming it, together with the worker's `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes` key.
-- Update README, AGENTS.md and GLOSSARY.md for any changed configuration keys.
+- Keep README, AGENTS.md and GLOSSARY.md aligned when configuration surfaces change.
 
-**Done when:** the samples and the worker configure everything through the new shape, nothing a host might need to change is hard-coded in `AddTokenHandler`, and tests cover binding.
+**Done when:** infrastructure configuration is consistently registered, storage settings needed by hosts are configurable, and tests cover the supported options.
 
 ## 2. Session cookie settings
 

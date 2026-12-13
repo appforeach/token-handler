@@ -19,7 +19,11 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options => options.AdditionalScopes = ["api-audience", "internalapi-audience"]);
+        RegisterTokenHandler(services, options =>
+        {
+            options.OidcOptions.Scope.Add("api-audience");
+            options.OidcOptions.Scope.Add("internalapi-audience");
+        });
 
         // Assert
         var oidcOptions = services.BuildServiceProvider()
@@ -31,21 +35,30 @@ public class ConfigurationExtensionsTests
         Assert.Contains("internalapi-audience", oidcOptions.Scope);
     }
 
-    [Fact]
-    public void AddTokenHandler_WithNullOptions_RegistersServicesWithDefaultOptions()
+    [Theory]
+    [InlineData("Authority")]
+    [InlineData("ClientId")]
+    [InlineData("ClientSecret")]
+    public void AddTokenHandler_ThrowsWhenARequiredOidcOptionIsMissing(string missingOption)
     {
-        // Arrange
         var services = new ServiceCollection();
 
-        // Act
-        var result = services.AddTokenHandler(null!);
+        var exception = Assert.Throws<InvalidOperationException>(() => services.AddTokenHandler(options =>
+        {
+            options.OidcOptions.Authority = missingOption == "Authority" ? null : "https://idp.example/realms/test";
+            options.OidcOptions.ClientId = missingOption == "ClientId" ? null : "test-client";
+            options.OidcOptions.ClientSecret = missingOption == "ClientSecret" ? null : "test-secret";
+        }));
 
-        // Assert
-        Assert.Same(services, result);
-        var serviceProvider = services.BuildServiceProvider();
+        Assert.Contains($"OidcOptions.{missingOption}", exception.Message);
+    }
 
-        var options = serviceProvider.GetService<IOptions<TokenHandlerOptions>>();
-        Assert.NotNull(options);
+    [Fact]
+    public void AddTokenHandler_ThrowsWhenConfigurationCallbackIsNull()
+    {
+        var services = new ServiceCollection();
+
+        Assert.Throws<ArgumentNullException>(() => services.AddTokenHandler(null!));
     }
 
     [Fact]
@@ -56,26 +69,41 @@ public class ConfigurationExtensionsTests
         var expectedAuthority = "https://custom.authority.com";
         var expectedClientId = "custom-client-id";
         var expectedClientSecret = "custom-secret";
-        var expectedRealm = "custom-realm";
+        var customEvents = new OpenIdConnectEvents
+        {
+            OnRemoteFailure = _ => Task.CompletedTask
+        };
 
         // Act
-        var result = services.AddTokenHandler(options =>
+        var result = RegisterTokenHandler(services, options =>
         {
-            options.Authority = expectedAuthority;
-            options.ClientId = expectedClientId;
-            options.ClientSecret = expectedClientSecret;
-            options.Realm = expectedRealm;
+            options.OidcOptions.Authority = expectedAuthority;
+            options.OidcOptions.ClientId = expectedClientId;
+            options.OidcOptions.ClientSecret = expectedClientSecret;
+            options.OidcOptions.CallbackPath = "/gateway/signin-oidc";
+            options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+            options.OidcOptions.RequireHttpsMetadata = false;
+            options.OidcOptions.Events = customEvents;
+            options.RedisConnectionString = "redis.example:6379";
         });
 
         // Assert
         Assert.Same(services, result);
         var serviceProvider = services.BuildServiceProvider();
 
-        var configuredOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
+        var configuredOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
         Assert.Equal(expectedAuthority, configuredOptions.Authority);
         Assert.Equal(expectedClientId, configuredOptions.ClientId);
         Assert.Equal(expectedClientSecret, configuredOptions.ClientSecret);
-        Assert.Equal(expectedRealm, configuredOptions.Realm);
+        Assert.Equal("/gateway/signin-oidc", configuredOptions.CallbackPath);
+        Assert.Equal("/gateway/signout-callback-oidc", configuredOptions.SignedOutCallbackPath);
+        Assert.False(configuredOptions.RequireHttpsMetadata);
+        Assert.Same(customEvents, configuredOptions.Events);
+        Assert.NotNull(configuredOptions.Events.OnRemoteFailure);
+        Assert.NotNull(configuredOptions.Events.OnTokenValidated);
+
+        var infrastructureOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
+        Assert.Equal("redis.example:6379", infrastructureOptions.RedisConnectionString);
     }
 
     [Fact]
@@ -85,7 +113,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // Assert
         var serviceProvider = services.BuildServiceProvider();
@@ -100,7 +128,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // Assert
         var serviceProvider = services.BuildServiceProvider();
@@ -115,7 +143,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // Assert
         var serviceProvider = services.BuildServiceProvider();
@@ -130,7 +158,7 @@ public class ConfigurationExtensionsTests
     {
         var services = new ServiceCollection();
 
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         var serviceProvider = services.BuildServiceProvider();
         Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
@@ -143,7 +171,7 @@ public class ConfigurationExtensionsTests
         // Token exchange lives in AppForeach.TokenExchange and is opted into with AddTokenExchange.
         var services = new ServiceCollection();
 
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // ToString() includes generic arguments, so IConfigureOptions<TokenExchangeOptions> would be caught too.
         Assert.DoesNotContain(services, s =>
@@ -158,11 +186,11 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options =>
+        RegisterTokenHandler(services, options =>
         {
-            options.Authority = "https://test.authority.com";
-            options.ClientId = "test-client";
-            options.ClientSecret = "test-secret";
+            options.OidcOptions.Authority = "https://test.authority.com";
+            options.OidcOptions.ClientId = "test-client";
+            options.OidcOptions.ClientSecret = "test-secret";
         });
 
         // Assert
@@ -178,7 +206,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // Assert: the host maps the endpoints with MapTokenHandlerEndpoints instead.
         Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartManager));
@@ -190,7 +218,7 @@ public class ConfigurationExtensionsTests
     {
         var services = new ServiceCollection();
 
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // WebApplication adds UseAuthorization only when this service is registered.
         Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.IAuthorizationHandlerProvider));
@@ -218,7 +246,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        services.AddTokenHandler(options => { });
+        RegisterTokenHandler(services);
 
         // Assert
         Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.Extensions.Caching.Distributed.IDistributedCache));
@@ -231,6 +259,9 @@ public class ConfigurationExtensionsTests
 
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
+            options.OidcOptions.Authority = "https://idp.example/realms/test";
+            options.OidcOptions.ClientId = "refresh-worker";
+            options.OidcOptions.ClientSecret = "test-secret";
             options.RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(2);
         });
 
@@ -238,5 +269,18 @@ public class ConfigurationExtensionsTests
         var configuredOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
 
         Assert.Equal(TimeSpan.FromMinutes(2), configuredOptions.RefreshBeforeExpirationInMinutes);
+    }
+
+    private static IServiceCollection RegisterTokenHandler(
+        IServiceCollection services,
+        Action<TokenHandlerOptions>? configureOptions = null)
+    {
+        return services.AddTokenHandler(options =>
+        {
+            options.OidcOptions.Authority = "https://idp.example/realms/test";
+            options.OidcOptions.ClientId = "test-client";
+            options.OidcOptions.ClientSecret = "test-secret";
+            configureOptions?.Invoke(options);
+        });
     }
 }

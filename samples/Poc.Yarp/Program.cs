@@ -1,7 +1,6 @@
 using AppForeach.TokenExchange.Extensions;
 using AppForeach.TokenExchange.Yarp.Extensions;
 using AppForeach.TokenHandler.Extensions;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 
 internal class Program
 {
@@ -20,27 +19,31 @@ internal class Program
 
         builder.Services.AddTokenHandler(options =>
         {
-            options.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-            options.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-            options.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
-            options.Realm = builder.Configuration.GetValue<string>("Keycloak:Realm");
+            var oidcOptions = options.OidcOptions;
+            oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
+            oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
+            oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
+            // The local sample Keycloak endpoint uses HTTP. Keep HTTPS metadata enforcement in every other environment.
+            oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+            oidcOptions.CallbackPath = "/gateway/signin-oidc";
+            oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+            foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
+            {
+                oidcOptions.Scope.Add(scope);
+            }
             options.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? TokenHandlerOptions.Default.RedisConnectionString;
-            options.AdditionalScopes = builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [];
-        });
-
-        builder.Services.PostConfigure<OpenIdConnectOptions>("oidc", options =>
-        {
-            options.CallbackPath = "/gateway/signin-oidc";
-            options.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
         });
 
         // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".
         builder.Services.AddTokenExchange(options =>
         {
             builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options);
-            options.Authority = builder.Configuration["Keycloak:Authority"] ?? string.Empty;
-            options.ClientId = builder.Configuration["Keycloak:ClientId"] ?? string.Empty;
-            options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"] ?? string.Empty;
+            options.Authority = builder.Configuration["Keycloak:Authority"]
+                ?? throw new InvalidOperationException("Configuration 'Keycloak:Authority' is required.");
+            options.ClientId = builder.Configuration["Keycloak:ClientId"]
+                ?? throw new InvalidOperationException("Configuration 'Keycloak:ClientId' is required.");
+            options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"]
+                ?? throw new InvalidOperationException("Configuration 'Keycloak:ClientSecret' is required.");
         });
 
         builder.Services.AddCors(options =>

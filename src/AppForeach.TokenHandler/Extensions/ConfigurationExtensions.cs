@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.Diagnostics;
+using System.Reflection;
 
 namespace AppForeach.TokenHandler.Extensions;
 
@@ -22,19 +23,18 @@ public static class ConfigurationExtensions
     /// </summary>
     public const string TokenHandlerHttpClientName = "TokenHandler";
 
-    public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions>? overrideOptions)
+    public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
         var tokenHandlerOptions = TokenHandlerOptions.Default;
-
-        overrideOptions?.Invoke(tokenHandlerOptions);
+        ArgumentNullException.ThrowIfNull(configureOptions);
+        configureOptions(tokenHandlerOptions);
+        tokenHandlerOptions.ValidateRequiredOidcOptions();
 
         services.Configure<TokenHandlerOptions>(options =>
         {
-            options.Authority = tokenHandlerOptions.Authority;
-            options.ClientId = tokenHandlerOptions.ClientId;
-            options.ClientSecret = tokenHandlerOptions.ClientSecret;
-            options.Realm = tokenHandlerOptions.Realm;
+            options.OidcOptions = tokenHandlerOptions.OidcOptions;
             options.RefreshBeforeExpirationInMinutes = tokenHandlerOptions.RefreshBeforeExpirationInMinutes;
+            options.RedisConnectionString = tokenHandlerOptions.RedisConnectionString;
         });
 
         services.AddMemoryCache();
@@ -57,17 +57,16 @@ public static class ConfigurationExtensions
         return services;
     }
 
-    public static IServiceCollection AddTokenHandler(this IServiceCollection services, Action<TokenHandlerOptions>? overrideOptions)
+    public static IServiceCollection AddTokenHandler(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
         var tokenHandlerOptions = TokenHandlerOptions.Default;
-        overrideOptions?.Invoke(tokenHandlerOptions);
+        ArgumentNullException.ThrowIfNull(configureOptions);
+        configureOptions(tokenHandlerOptions);
+        tokenHandlerOptions.ValidateRequiredOidcOptions();
 
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
-            options.Authority = tokenHandlerOptions.Authority;
-            options.ClientId = tokenHandlerOptions.ClientId;
-            options.ClientSecret = tokenHandlerOptions.ClientSecret;
-            options.Realm = tokenHandlerOptions.Realm;
+            options.OidcOptions = tokenHandlerOptions.OidcOptions;
             options.RefreshBeforeExpirationInMinutes = tokenHandlerOptions.RefreshBeforeExpirationInMinutes;
             options.RedisConnectionString = tokenHandlerOptions.RedisConnectionString;
         });
@@ -85,78 +84,73 @@ public static class ConfigurationExtensions
         })
        .AddOpenIdConnect("oidc", options =>
        {
-           options.Authority = tokenHandlerOptions.Authority;
-           options.ClientId = tokenHandlerOptions.ClientId;
-           options.ClientSecret = tokenHandlerOptions.ClientSecret;
+           CopyOpenIdConnectOptions(tokenHandlerOptions.OidcOptions, options);
            options.ResponseType = OpenIdConnectResponseType.Code;
 
            options.SaveTokens = true;
            options.GetClaimsFromUserInfoEndpoint = true;
 
-           //dev config only
-           options.RequireHttpsMetadata = false;
-
-           options.CallbackPath = "/signin-oidc"; // Default
-
            // Map claims if needed
-           options.Scope.Add("openid");
-           options.Scope.Add("profile");
-
-           foreach (var scope in tokenHandlerOptions.AdditionalScopes)
+           if (!options.Scope.Contains("openid"))
            {
-               options.Scope.Add(scope);
+               options.Scope.Add("openid");
            }
 
-           options.TokenValidationParameters = new TokenValidationParameters
+           if (!options.Scope.Contains("profile"))
            {
-               NameClaimType = "preferred_username",
-               RoleClaimType = "roles"
-           };
-           options.Events = new OpenIdConnectEvents
+               options.Scope.Add("profile");
+           }
+
+           options.TokenValidationParameters ??= new TokenValidationParameters();
+           options.TokenValidationParameters.NameClaimType = "preferred_username";
+           options.TokenValidationParameters.RoleClaimType = "roles";
+
+           var configuredEvents = options.Events ?? new OpenIdConnectEvents();
+           var configuredOnAuthorizationCodeReceived = configuredEvents.OnAuthorizationCodeReceived;
+           var configuredOnTokenValidated = configuredEvents.OnTokenValidated;
+           var configuredOnAuthenticationFailed = configuredEvents.OnAuthenticationFailed;
+           options.Events = configuredEvents;
+           options.Events.OnAuthorizationCodeReceived = async context =>
            {
-               OnAuthorizationCodeReceived = async context =>
+               Debug.WriteLine($"Received auth code: {context.ProtocolMessage.Code}");
+               if (configuredOnAuthorizationCodeReceived is not null)
                {
-                   // Your custom logic here before the token is redeemed
-                   var code = context.ProtocolMessage.Code;
-                   var redirectUri = context.ProtocolMessage.RedirectUri;
+                   await configuredOnAuthorizationCodeReceived(context);
+               }
+           };
+           options.Events.OnTokenValidated = async context =>
+           {
+               Debug.WriteLine($"Authenticated user: {context.Principal?.Identity?.Name}");
 
-                   Debug.WriteLine($"Received auth code: {code}");
-
-                   // You can call an external service or modify the token request
-
-                   await Task.CompletedTask;
-               },
-               OnTokenValidated = async context =>
+               if (context.TokenEndpointResponse is not null)
                {
                    var tokensStorage = context.HttpContext.RequestServices.GetRequiredService<ITokenStorageService>();
-                   Debug.WriteLine($"Authenticated user: {context.Principal?.Identity?.Name}");
-
-                   if (context.TokenEndpointResponse is null)
-                       return;
-
                    var sessionId = Guid.NewGuid().ToString();
                    await tokensStorage.StoreAsync(sessionId, context.TokenEndpointResponse);
 
-                   var httpContext = context.HttpContext;
-                   httpContext.Response.Cookies.Append(AuthenticationCookieName, sessionId, new CookieOptions
+                   context.HttpContext.Response.Cookies.Append(AuthenticationCookieName, sessionId, new CookieOptions
                    {
                        HttpOnly = true,
-                       Secure = true,
-                       // SameSite = SameSiteMode.Strict,
-                       // Expires = DateTimeOffset.UtcNow.AddHours(1)
+                       Secure = true
                    });
 
                    if (context.Properties is not null)
                    {
                        context.Properties.RedirectUri = context.ProtocolMessage.RedirectUri ?? "http://localhost:3000";
                    }
+               }
 
-                   await Task.CompletedTask;
-               },
-               OnAuthenticationFailed = context =>
+               if (configuredOnTokenValidated is not null)
                {
-                   Debug.WriteLine("Authentication failed: " + context.Exception.Message);
-                   return Task.CompletedTask;
+                   await configuredOnTokenValidated(context);
+               }
+           };
+           options.Events.OnAuthenticationFailed = async context =>
+           {
+               Debug.WriteLine("Authentication failed: " + context.Exception.Message);
+               if (configuredOnAuthenticationFailed is not null)
+               {
+                   await configuredOnAuthenticationFailed(context);
                }
            };
        })
@@ -174,6 +168,33 @@ public static class ConfigurationExtensions
         // No MVC or CORS services are registered: a host with its own controllers calls AddControllers(),
         // and one that uses UseCors() calls AddCors().
         return services;
+    }
+
+    private static void CopyOpenIdConnectOptions(OpenIdConnectOptions source, OpenIdConnectOptions destination)
+    {
+        foreach (var property in typeof(OpenIdConnectOptions).GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (property.GetIndexParameters().Length != 0 || property.GetMethod?.IsPublic != true)
+            {
+                continue;
+            }
+
+            var sourceValue = property.GetValue(source);
+            if (sourceValue is IEnumerable<string> sourceValues
+                && property.GetValue(destination) is ICollection<string> destinationValues)
+            {
+                var values = sourceValues.ToArray();
+                destinationValues.Clear();
+                foreach (var value in values)
+                {
+                    destinationValues.Add(value);
+                }
+            }
+            else if (property.SetMethod?.IsPublic == true)
+            {
+                property.SetValue(destination, sourceValue);
+            }
+        }
     }
 
     public static IApplicationBuilder UseTokenHandler(this IApplicationBuilder app)

@@ -16,10 +16,16 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
 ```csharp
   builder.Services.AddTokenHandler(options =>
         {
-            options.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-            options.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-            options.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
-            options.Realm = builder.Configuration.GetValue<string>("Keycloak:Realm");
+            var keycloak = builder.Configuration.GetSection("Keycloak");
+            var oidcOptions = options.OidcOptions;
+            oidcOptions.Authority = keycloak["Authority"];
+            oidcOptions.ClientId = keycloak["ClientId"];
+            oidcOptions.ClientSecret = keycloak["ClientSecret"];
+            foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+            {
+                oidcOptions.Scope.Add(scope);
+            }
+            options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379";
         });
 
   var app = builder.Build();
@@ -30,17 +36,13 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
   app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /TokenHandler/logout, /TokenHandler/userinfo
 ```
 
-`MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`. Login and logout always allow anonymous users. `/userinfo` requires a token handler session (the `session-id` cookie or `Authorization: Bearer <session-id>`) and answers 401 without one; authorization you add to the returned group (`.RequireAuthorization(...)`) applies to it as well. ASP.NET merges that policy with the session's, so it is evaluated against the session's user, which carries the claims of the ID token stored for the session (`preferred_username` as the name, `roles` as roles, as configured on the `oidc` scheme): `.RequireRole("admin")` works, while a policy that only requires an authenticated user is already met by the session. Logout ends the Keycloak session too, so the client needs `<bff origin>/signout-callback-oidc` among its *Valid post logout redirect URIs*.
+`MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`. Login and logout always allow anonymous users. `/userinfo` requires a token handler session (the `session-id` cookie or `Authorization: Bearer <session-id>`) and answers 401 without one; authorization you add to the returned group (`.RequireAuthorization(...)`) applies to it as well. ASP.NET merges that policy with the session's, so it is evaluated against the session's user, which carries the claims of the ID token stored for the session (`preferred_username` as the name, `roles` as roles, as configured on the `oidc` scheme): `.RequireRole("admin")` works, while a policy that only requires an authenticated user is already met by the session. Logout ends the Keycloak session too, so the client needs the configured signed-out callback among its *Valid post logout redirect URIs* (`/signout-callback-oidc` by default; Poc.Yarp uses `/gateway/signout-callback-oidc`).
 
 Call `app.UseAuthorization()` right after `app.UseRouting()` when your host calls `UseRouting()` itself. `WebApplication` adds `UseAuthorization` on its own, but in that case it runs before routing and can't see any endpoint: a policy on the group then fails every request with "contains authorization metadata, but a middleware was not found", and a fallback policy blocks `/TokenHandler/authorize` despite its `AllowAnonymous`. The same applies to other endpoint conventions such as `.RequireCors(...)`: their middleware has to run after `UseRouting()`.
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 
-Where
-- Authority is a URL to your Keycloak instance (for instance http://localhost:8080/realms/poc), 
-- ClientId is the ID of your Keycloak client
-- ClientSecret is the secret of your Keycloak client
-- Realm is the name of your Keycloak realm.
+Authority and client credentials are required. Registration throws an `InvalidOperationException` if any are missing; there are no placeholder OIDC credentials. Configure these values, scopes, and callback paths on `TokenHandlerOptions.OidcOptions`. Redis and refresh-window values remain on `TokenHandlerOptions`.
 
 ### Token exchange
 

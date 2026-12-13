@@ -21,7 +21,8 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | What | Where |
 |---|---|
 | Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Extensions/ConfigurationExtensions.cs](../src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs) |
-| Options: `Authority`, `ClientId`, `ClientSecret`, `RefreshBeforeExpirationInMinutes`, `RedisConnectionString`, `AdditionalScopes` | [Extensions/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) |
+| OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.OidcOptions` (`OpenIdConnectOptions`) |
+| Infrastructure options: `RefreshBeforeExpirationInMinutes`, `RedisConnectionString` | [Extensions/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) |
 | Cookie → bearer swap, inline refresh | [Middleware/AuthenticationHeaderSubstitutionMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/AuthenticationHeaderSubstitutionMiddleware.cs) |
 | `MapTokenHandlerEndpoints`, `TokenHandlerEndpointOptions` (route prefix and paths) | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
 | `/TokenHandler/authorize`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Endpoints/TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs) |
@@ -57,12 +58,21 @@ builder.Services.AddReverseProxy()
 builder.Services.AddTokenHandler(options =>
 {
     var keycloak = builder.Configuration.GetSection("Keycloak");
-    options.Authority = keycloak["Authority"]!;      // http://localhost:8080/realms/poc
-    options.ClientId = keycloak["ClientId"]!;        // bff
-    options.ClientSecret = keycloak["ClientSecret"]!;
-    options.AdditionalScopes = keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [];
+    var oidcOptions = options.OidcOptions;
+    oidcOptions.Authority = keycloak["Authority"];      // http://localhost:8080/realms/poc
+    oidcOptions.ClientId = keycloak["ClientId"];        // bff
+    oidcOptions.ClientSecret = keycloak["ClientSecret"];
+    oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment(); // Local Keycloak uses HTTP.
+    foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+    {
+        oidcOptions.Scope.Add(scope);
+    }
+    oidcOptions.CallbackPath = "/gateway/signin-oidc";
+    oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
     options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379";
 });
+
+`Authority`, `ClientId`, and `ClientSecret` are required. Registration throws and lists any missing `OidcOptions` values instead of using placeholder credentials.
 
 var app = builder.Build();
 app.UseRouting();
@@ -81,8 +91,8 @@ app.MapReverseProxy();
 **Keycloak client for the BFF** (copy `bff` from `.keycloak/realms/poc-realm.json`):
 
 - Confidential client with Standard flow (authorization code) enabled.
-- Valid redirect URIs include `<bff origin>/signin-oidc` (`bff` allows `http://localhost:5198/*` and, for Poc.Yarp's `https` launch profile, `https://localhost:7064/*`).
-- Valid post logout redirect URIs include `<bff origin>/signout-callback-oidc`, where Keycloak returns after logout (`bff` sets `post.logout.redirect.uris` to `+`, i.e. the same list as the redirect URIs).
+- Valid redirect URIs include the configured callback path (Poc.Yarp uses `/gateway/signin-oidc`; its client allows `http://localhost:5198/*` and, for the `https` launch profile, `https://localhost:7064/*`).
+- Valid post logout redirect URIs include the configured signed-out callback path (Poc.Yarp uses `/gateway/signout-callback-oidc`; the client sets `post.logout.redirect.uris` to `+`, i.e. the same list as the redirect URIs).
 - Every scope in `AdditionalScopes` is one of the client's optional client scopes.
 
 **Frontend contract**
@@ -96,7 +106,7 @@ app.MapReverseProxy();
 
 ## 5. What happens at runtime
 
-**Login.** `/TokenHandler/authorize` → OIDC challenge (code flow) → Keycloak → `/signin-oidc` → `OnTokenValidated` creates a GUID session id, stores the tokens and sets the `session-id` cookie (HttpOnly, Secure) → redirect to http://localhost:3000.
+**Login.** `/TokenHandler/authorize` → OIDC challenge (code flow) → Keycloak → the configured OIDC callback (`/signin-oidc` by default; `/gateway/signin-oidc` in Poc.Yarp) → `OnTokenValidated` creates a GUID session id, stores the tokens and sets the `session-id` cookie (HttpOnly, Secure) → redirect to http://localhost:3000.
 
 **Every request** (`AuthenticationHeaderSubstitutionMiddleware`):
 
