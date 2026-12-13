@@ -64,7 +64,7 @@ public class ConfigurationExtensionsTests
             && !cookie.Contains("secure", StringComparison.OrdinalIgnoreCase));
         tokenService.Verify(service => service.CreateSession(context.TokenEndpointResponse, It.IsAny<CancellationToken>()), Times.Once);
         Assert.True(configuredEventInvoked);
-        Assert.Equal("http://localhost:3000", context.Properties?.RedirectUri);
+        Assert.Null(context.Properties?.RedirectUri);
     }
 
     [Fact]

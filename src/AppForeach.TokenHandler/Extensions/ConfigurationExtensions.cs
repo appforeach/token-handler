@@ -115,11 +115,6 @@ public static class ConfigurationExtensions
                    var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
                    var sessionId = await tokenService.CreateSession(context.TokenEndpointResponse);
                    context.SetCookie(sessionId);
-
-                   if (context.Properties is not null)
-                   {
-                       context.Properties.RedirectUri = context.ProtocolMessage.RedirectUri ?? "http://localhost:3000";
-                   }
                }
 
                if (configuredOnTokenValidated is not null)
