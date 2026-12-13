@@ -35,22 +35,19 @@ public class ConfigurationExtensionsTests
         Assert.Contains("internalapi-audience", oidcOptions.Scope);
     }
 
-    [Theory]
-    [InlineData("Authority")]
-    [InlineData("ClientId")]
-    [InlineData("ClientSecret")]
-    public void AddTokenHandler_ThrowsWhenARequiredOidcOptionIsMissing(string missingOption)
+    [Fact]
+    public void AddTokenHandler_ThrowsWhenRequiredOidcOptionsAreMissing()
     {
         var services = new ServiceCollection();
+        services.AddTokenHandler(options => options.RedisConnectionString = "redis.example:6379");
+        using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => services.AddTokenHandler(options =>
-        {
-            options.OidcOptions.Authority = missingOption == "Authority" ? null : "https://idp.example/realms/test";
-            options.OidcOptions.ClientId = missingOption == "ClientId" ? null : "test-client";
-            options.OidcOptions.ClientSecret = missingOption == "ClientSecret" ? null : "test-secret";
-        }));
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
-        Assert.Contains($"OidcOptions.{missingOption}", exception.Message);
+        Assert.Contains("OidcOptions.Authority", exception.Message);
+        Assert.Contains("OidcOptions.ClientId", exception.Message);
+        Assert.Contains("OidcOptions.ClientSecret", exception.Message);
     }
 
     [Fact]
@@ -69,6 +66,7 @@ public class ConfigurationExtensionsTests
         var expectedAuthority = "https://custom.authority.com";
         var expectedClientId = "custom-client-id";
         var expectedClientSecret = "custom-secret";
+        var configureCalls = 0;
         var customEvents = new OpenIdConnectEvents
         {
             OnRemoteFailure = _ => Task.CompletedTask
@@ -77,6 +75,7 @@ public class ConfigurationExtensionsTests
         // Act
         var result = RegisterTokenHandler(services, options =>
         {
+            configureCalls++;
             options.OidcOptions.Authority = expectedAuthority;
             options.OidcOptions.ClientId = expectedClientId;
             options.OidcOptions.ClientSecret = expectedClientSecret;
@@ -104,6 +103,52 @@ public class ConfigurationExtensionsTests
 
         var infrastructureOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
         Assert.Equal("redis.example:6379", infrastructureOptions.RedisConnectionString);
+        Assert.Equal(
+            "redis.example:6379",
+            serviceProvider.GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>().Value.Configuration);
+        Assert.Equal(1, configureCalls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void AddExpiringTokensRefreshInfrastructure_ThrowsWhenOptionsAreResolvedWithoutRedisConnectionString(string? connectionString)
+    {
+        var services = new ServiceCollection();
+        services.AddExpiringTokensRefreshInfrastructure(options =>
+        {
+            options.RedisConnectionString = connectionString!;
+            options.OidcOptions.Authority = "https://idp.example/realms/test";
+            options.OidcOptions.ClientId = "refresh-worker";
+            options.OidcOptions.ClientSecret = "test-secret";
+        });
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
+
+        Assert.Contains("Redis:ConnectionString", exception.Message);
+    }
+
+    [Fact]
+    public void AddExpiringTokensRefreshInfrastructure_UsesConfiguredRedisConnectionString()
+    {
+        var services = new ServiceCollection();
+        services.AddExpiringTokensRefreshInfrastructure(options =>
+        {
+            options.RedisConnectionString = "redis.example:6379";
+            options.OidcOptions.Authority = "https://idp.example/realms/test";
+            options.OidcOptions.ClientId = "refresh-worker";
+            options.OidcOptions.ClientSecret = "test-secret";
+        });
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var redisOptions = serviceProvider
+            .GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>()
+            .Value;
+
+        Assert.Equal("redis.example:6379", redisOptions.Configuration);
     }
 
     [Fact]
@@ -263,6 +308,7 @@ public class ConfigurationExtensionsTests
             options.OidcOptions.ClientId = "refresh-worker";
             options.OidcOptions.ClientSecret = "test-secret";
             options.RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(2);
+            options.RedisConnectionString = "redis.example:6379";
         });
 
         var serviceProvider = services.BuildServiceProvider();
@@ -280,6 +326,7 @@ public class ConfigurationExtensionsTests
             options.OidcOptions.Authority = "https://idp.example/realms/test";
             options.OidcOptions.ClientId = "test-client";
             options.OidcOptions.ClientSecret = "test-secret";
+            options.RedisConnectionString = "redis.example:6379";
             configureOptions?.Invoke(options);
         });
     }

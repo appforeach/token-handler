@@ -17,15 +17,14 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
   builder.Services.AddTokenHandler(options =>
         {
             var keycloak = builder.Configuration.GetSection("Keycloak");
-            var oidcOptions = options.OidcOptions;
-            oidcOptions.Authority = keycloak["Authority"];
-            oidcOptions.ClientId = keycloak["ClientId"];
-            oidcOptions.ClientSecret = keycloak["ClientSecret"];
+            options.OidcOptions.Authority = keycloak["Authority"];
+            options.OidcOptions.ClientId = keycloak["ClientId"];
+            options.OidcOptions.ClientSecret = keycloak["ClientSecret"];
             foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
             {
-                oidcOptions.Scope.Add(scope);
+                options.OidcOptions.Scope.Add(scope);
             }
-            options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379";
+            options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
         });
 
   var app = builder.Build();
@@ -42,7 +41,7 @@ Call `app.UseAuthorization()` right after `app.UseRouting()` when your host call
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 
-Authority and client credentials are required. Registration throws an `InvalidOperationException` if any are missing; there are no placeholder OIDC credentials. Configure these values, scopes, and callback paths on `TokenHandlerOptions.OidcOptions`. Redis and refresh-window values remain on `TokenHandlerOptions`.
+Authority and client credentials are required. `AddTokenHandler` reports missing OIDC values when `TokenHandlerOptions` is first resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving the options fails if it is missing or whitespace. Configure OIDC values, scopes, and callback paths directly on `options.OidcOptions`; the refresh window and Redis connection remain on `TokenHandlerOptions`.
 
 ### Token exchange
 

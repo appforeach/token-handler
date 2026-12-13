@@ -6,38 +6,24 @@ public class TokenHandlerOptions
 {
     public OpenIdConnectOptions OidcOptions { get; set; } = new();
     public TimeSpan RefreshBeforeExpirationInMinutes { get; set; } = TimeSpan.FromMinutes(5);
-    public string RedisConnectionString { get; set; } = "localhost:6379";
+    public string RedisConnectionString { get; set; } = string.Empty;
 
-    public static TokenHandlerOptions Default => new TokenHandlerOptions
+    internal void ValidateRequiredOptions()
     {
-        RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(5),
-        RedisConnectionString = "localhost:6379"
-    };
-
-    internal void ValidateRequiredOidcOptions()
-    {
-        ArgumentNullException.ThrowIfNull(OidcOptions);
-
         var missingOptions = new List<string>();
-        if (string.IsNullOrWhiteSpace(OidcOptions.Authority))
-        {
-            missingOptions.Add(nameof(OidcOptions.Authority));
-        }
+        if (string.IsNullOrWhiteSpace(RedisConnectionString))
+            missingOptions.Add("Redis:ConnectionString");
 
-        if (string.IsNullOrWhiteSpace(OidcOptions.ClientId))
-        {
-            missingOptions.Add(nameof(OidcOptions.ClientId));
-        }
+        if (string.IsNullOrWhiteSpace(OidcOptions?.Authority))
+            missingOptions.Add($"OidcOptions.{nameof(OidcOptions.Authority)}");
 
-        if (string.IsNullOrWhiteSpace(OidcOptions.ClientSecret))
-        {
-            missingOptions.Add(nameof(OidcOptions.ClientSecret));
-        }
+        if (string.IsNullOrWhiteSpace(OidcOptions?.ClientId))
+            missingOptions.Add($"OidcOptions.{nameof(OidcOptions.ClientId)}");
+
+        if (string.IsNullOrWhiteSpace(OidcOptions?.ClientSecret))
+            missingOptions.Add($"OidcOptions.{nameof(OidcOptions.ClientSecret)}");
 
         if (missingOptions.Count > 0)
-        {
-            throw new InvalidOperationException(
-                $"Required OIDC options are missing: {string.Join(", ", missingOptions.Select(name => $"OidcOptions.{name}"))}.");
-        }
+            throw new InvalidOperationException($"Required configuration is missing: {string.Join(", ", missingOptions)}.");
     }
 }

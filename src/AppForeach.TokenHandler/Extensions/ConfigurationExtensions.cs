@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.Diagnostics;
@@ -25,28 +27,21 @@ public static class ConfigurationExtensions
 
     public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
-        var tokenHandlerOptions = TokenHandlerOptions.Default;
         ArgumentNullException.ThrowIfNull(configureOptions);
-        configureOptions(tokenHandlerOptions);
-        tokenHandlerOptions.ValidateRequiredOidcOptions();
-
         services.Configure<TokenHandlerOptions>(options =>
         {
-            options.OidcOptions = tokenHandlerOptions.OidcOptions;
-            options.RefreshBeforeExpirationInMinutes = tokenHandlerOptions.RefreshBeforeExpirationInMinutes;
-            options.RedisConnectionString = tokenHandlerOptions.RedisConnectionString;
+            configureOptions(options);
+            options.ValidateRequiredOptions();
         });
-
         services.AddMemoryCache();
 
         //services.AddDistributedMemoryCache(); // For development/testing, replace with Redis in production
 
-        // Configure Redis as distributed cache
-        services.AddStackExchangeRedisCache(options =>
-        {
-            options.Configuration = tokenHandlerOptions.RedisConnectionString ?? "localhost:6379";
-            options.InstanceName = "TokenHandler_";
-        });
+        // Configure Redis as distributed cache. The connection is resolved from the shared options object.
+        services.AddStackExchangeRedisCache(options => options.InstanceName = "TokenHandler_");
+        services.AddOptions<RedisCacheOptions>()
+            .Configure<IOptions<TokenHandlerOptions>>((redisOptions, tokenHandlerOptions) =>
+                redisOptions.Configuration = tokenHandlerOptions.Value.RedisConnectionString);
 
         services.AddHybridCache();
         services.AddHttpClient(TokenHandlerHttpClientName);
@@ -59,17 +54,11 @@ public static class ConfigurationExtensions
 
     public static IServiceCollection AddTokenHandler(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
-        var tokenHandlerOptions = TokenHandlerOptions.Default;
         ArgumentNullException.ThrowIfNull(configureOptions);
-        configureOptions(tokenHandlerOptions);
-        tokenHandlerOptions.ValidateRequiredOidcOptions();
-
-        services.AddExpiringTokensRefreshInfrastructure(options =>
-        {
-            options.OidcOptions = tokenHandlerOptions.OidcOptions;
-            options.RefreshBeforeExpirationInMinutes = tokenHandlerOptions.RefreshBeforeExpirationInMinutes;
-            options.RedisConnectionString = tokenHandlerOptions.RedisConnectionString;
-        });
+        services.AddExpiringTokensRefreshInfrastructure(configureOptions);
+        services.AddOptions<OpenIdConnectOptions>("oidc")
+            .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
+                CopyOpenIdConnectOptions(tokenHandlerOptions.Value.OidcOptions, options));
 
         services.AddHttpContextAccessor();
 
@@ -84,7 +73,6 @@ public static class ConfigurationExtensions
         })
        .AddOpenIdConnect("oidc", options =>
        {
-           CopyOpenIdConnectOptions(tokenHandlerOptions.OidcOptions, options);
            options.ResponseType = OpenIdConnectResponseType.Code;
 
            options.SaveTokens = true;

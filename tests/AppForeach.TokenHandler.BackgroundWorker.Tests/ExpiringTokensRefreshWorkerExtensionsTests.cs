@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -40,13 +41,21 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
     }
 
     [Fact]
-    public void AddExpiringTokensRefreshWorker_ThrowsWhenRequiredOidcConfigurationIsMissing()
+    public void AddExpiringTokensRefreshWorker_RequiresOidcConfiguration()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Redis:ConnectionString"] = "redis.example:6379"
+            })
+            .Build();
         var services = new ServiceCollection();
 
+        services.AddExpiringTokensRefreshWorker(configuration);
+        using var serviceProvider = services.BuildServiceProvider();
+
         var exception = Assert.Throws<InvalidOperationException>(
-            () => services.AddExpiringTokensRefreshWorker(configuration));
+            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
         Assert.Contains("OidcOptions.Authority", exception.Message);
         Assert.Contains("OidcOptions.ClientId", exception.Message);

@@ -58,21 +58,20 @@ builder.Services.AddReverseProxy()
 builder.Services.AddTokenHandler(options =>
 {
     var keycloak = builder.Configuration.GetSection("Keycloak");
-    var oidcOptions = options.OidcOptions;
-    oidcOptions.Authority = keycloak["Authority"];      // http://localhost:8080/realms/poc
-    oidcOptions.ClientId = keycloak["ClientId"];        // bff
-    oidcOptions.ClientSecret = keycloak["ClientSecret"];
-    oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment(); // Local Keycloak uses HTTP.
+    options.OidcOptions.Authority = keycloak["Authority"];      // http://localhost:8080/realms/poc
+    options.OidcOptions.ClientId = keycloak["ClientId"];        // bff
+    options.OidcOptions.ClientSecret = keycloak["ClientSecret"];
+    options.OidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment(); // Local Keycloak uses HTTP.
     foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
     {
-        oidcOptions.Scope.Add(scope);
+        options.OidcOptions.Scope.Add(scope);
     }
-    oidcOptions.CallbackPath = "/gateway/signin-oidc";
-    oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
-    options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379";
+    options.OidcOptions.CallbackPath = "/gateway/signin-oidc";
+    options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+    options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
 });
 
-`Authority`, `ClientId`, and `ClientSecret` are required. Registration throws and lists any missing `OidcOptions` values instead of using placeholder credentials.
+`Authority`, `ClientId`, and `ClientSecret` are required. `AddTokenHandler` validates them when `TokenHandlerOptions` is first resolved and lists missing `OidcOptions` values. Set `Redis:ConnectionString` explicitly as well; resolving the options fails if it is absent or whitespace. Neither OIDC nor Redis configuration has a placeholder fallback.
 
 var app = builder.Build();
 app.UseRouting();

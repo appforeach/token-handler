@@ -4,7 +4,7 @@
 
 **From:** [TokenHandlerOptions.cs:5](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options, OIDC Options acr_values) and [ITokenStorageService.cs:9](../src/AppForeach.TokenHandler/Services/Token%20Storage/ITokenStorageService.cs) (Storage Options).
 
-**Now:** `TokenHandlerOptions.OidcOptions` holds standard OIDC settings for both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated during registration. `TokenHandlerOptions` also holds the refresh window and Redis connection. Storage still uses a hard-coded Redis `InstanceName`, and tokens are stored with `HybridCache.SetAsync` without explicit entry options, so their lifetime follows HybridCache's default.
+**Now:** `TokenHandlerOptions.OidcOptions` holds standard OIDC settings for both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated during BFF host startup. `TokenHandlerOptions` also holds the refresh window and required Redis connection. Storage still uses a hard-coded Redis `InstanceName`, and tokens are stored with `HybridCache.SetAsync` without explicit entry options, so their lifetime follows HybridCache's default.
 
 **Do:**
 - Consider grouping the remaining custom values into `Refresh` and `Storage` options as those areas grow.

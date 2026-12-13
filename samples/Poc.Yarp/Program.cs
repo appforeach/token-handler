@@ -19,19 +19,18 @@ internal class Program
 
         builder.Services.AddTokenHandler(options =>
         {
-            var oidcOptions = options.OidcOptions;
-            oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-            oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-            oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
+            options.OidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
+            options.OidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
+            options.OidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
             // The local sample Keycloak endpoint uses HTTP. Keep HTTPS metadata enforcement in every other environment.
-            oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-            oidcOptions.CallbackPath = "/gateway/signin-oidc";
-            oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+            options.OidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+            options.OidcOptions.CallbackPath = "/gateway/signin-oidc";
+            options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
             foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
             {
-                oidcOptions.Scope.Add(scope);
+                options.OidcOptions.Scope.Add(scope);
             }
-            options.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? TokenHandlerOptions.Default.RedisConnectionString;
+            options.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
         });
 
         // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".
