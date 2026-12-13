@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;

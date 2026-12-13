@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Middleware;
@@ -20,7 +21,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         _middleware = new AuthenticationHeaderSubstitutionMiddleware(
             _nextMock.Object,
             _tokenServiceMock.Object,
-            Options.Create(new TokenHandlerOptions()));
+            Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()));
     }
 
     [Fact]
@@ -29,7 +30,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         var middleware = new AuthenticationHeaderSubstitutionMiddleware(
             Mock.Of<RequestDelegate>(),
             Mock.Of<ITokenService>(),
-            Options.Create(new TokenHandlerOptions()));
+            Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()));
 
         Assert.NotNull(middleware);
     }
@@ -137,7 +138,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         var middleware = new AuthenticationHeaderSubstitutionMiddleware(
             _nextMock.Object,
             _tokenServiceMock.Object,
-            Options.Create(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" }));
+            Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" }));
         var context = new DefaultHttpContext();
         context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string>
         {

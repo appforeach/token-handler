@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
@@ -79,7 +80,7 @@ public class TokenRefreshServiceTests
             .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName))
             .Returns(httpClient);
 
-        var options = Options.Create(new TokenHandlerOptions
+        var options = Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions
         {
             OidcOptions = new OpenIdConnectOptions
             {
@@ -137,7 +138,7 @@ public class TokenRefreshServiceTests
         };
 
         var dateTimeProvider = Mock.Of<IDateTimeProvider>(provider => provider.GetUtcNow() == DateTimeOffset.UtcNow);
-        return new TokenRefreshService(httpClientFactory, Options.Create(options), dateTimeProvider);
+        return new TokenRefreshService(httpClientFactory, Microsoft.Extensions.Options.Options.Create(options), dateTimeProvider);
     }
 
     private static string CreateJwtToken(DateTimeOffset expiration)

@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Options;
+using AppForeach.TokenHandler.Extensions;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 

@@ -1,3 +1,5 @@
+using AppForeach.TokenHandler.BackgroundWorker.Options;
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.Extensions.Configuration;

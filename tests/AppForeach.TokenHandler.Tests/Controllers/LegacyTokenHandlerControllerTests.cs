@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenHandler.Controllers;
+using AppForeach.TokenHandler.Options;
+using AppForeach.TokenHandler.Controllers;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -20,7 +21,7 @@ public class LegacyTokenHandlerControllerTests
     {
         _authenticationServiceMock = new Mock<IAuthenticationService>();
         _tokenStorageServiceMock = new Mock<ITokenStorageService>();
-        _controller = new LegacyTokenHandlerController(_tokenStorageServiceMock.Object, Options.Create(new TokenHandlerOptions()));
+        _controller = new LegacyTokenHandlerController(_tokenStorageServiceMock.Object, Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()));
 
         var httpContext = new DefaultHttpContext();
         httpContext.RequestServices = CreateServiceProvider(_authenticationServiceMock.Object);

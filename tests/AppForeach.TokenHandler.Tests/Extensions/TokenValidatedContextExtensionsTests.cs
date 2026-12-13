@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -54,7 +55,7 @@ public class TokenValidatedContextExtensionsTests
     private static TokenValidatedContext CreateContext(TokenHandlerOptions tokenHandlerOptions)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IOptions<TokenHandlerOptions>>(Options.Create(tokenHandlerOptions));
+        services.AddSingleton<IOptions<TokenHandlerOptions>>(Microsoft.Extensions.Options.Options.Create(tokenHandlerOptions));
         var serviceProvider = services.BuildServiceProvider();
         var httpContext = new DefaultHttpContext { RequestServices = serviceProvider };
         var context = new TokenValidatedContext(

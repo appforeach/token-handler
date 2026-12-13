@@ -1,4 +1,4 @@
-namespace AppForeach.TokenExchange.Extensions;
+namespace AppForeach.TokenExchange.Options;
 
 /// <summary>
 /// Settings for RFC 8693 token exchange, bound from the <see cref="SectionName"/> configuration section.

@@ -1,3 +1,4 @@
+using AppForeach.TokenExchange.Options;
 using AppForeach.TokenExchange.Extensions;
 using AppForeach.TokenExchange.Services;
 using Microsoft.AspNetCore.Http;
@@ -16,7 +17,7 @@ public class TokenExchangeTransformTests
     private readonly TokenExchangeOptions _options = new();
 
     private TokenExchangeTransform CreateTransform() =>
-        new(_tokenExchangeServiceMock.Object, NullLogger<TokenExchangeTransform>.Instance, Options.Create(_options));
+        new(_tokenExchangeServiceMock.Object, NullLogger<TokenExchangeTransform>.Instance, Microsoft.Extensions.Options.Options.Create(_options));
 
     private static RequestTransformContext CreateContext(
         string? incomingAuthorization,

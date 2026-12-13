@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenHandler.Middleware;
+using AppForeach.TokenHandler.Options;
+using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 
-namespace AppForeach.TokenHandler.Extensions;
+namespace AppForeach.TokenHandler.Options;
 
 public class TokenHandlerOptions
 {

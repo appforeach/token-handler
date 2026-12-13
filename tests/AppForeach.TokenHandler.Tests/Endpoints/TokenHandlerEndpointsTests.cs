@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
@@ -27,7 +28,7 @@ public class TokenHandlerEndpointsTests
         {
             RequestServices = new ServiceCollection()
                 .AddSingleton(_authenticationServiceMock.Object)
-                .AddSingleton(Options.Create(new TokenHandlerOptions()))
+                .AddSingleton(Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()))
                 .BuildServiceProvider()
         };
     }
@@ -132,7 +133,7 @@ public class TokenHandlerEndpointsTests
     {
         var services = new ServiceCollection()
             .AddSingleton(_authenticationServiceMock.Object)
-            .AddSingleton(Options.Create(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" }))
+            .AddSingleton(Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" }))
             .BuildServiceProvider();
         _httpContext.RequestServices = services;
         _httpContext.Request.Headers.Cookie = "custom-session=custom-session-id";

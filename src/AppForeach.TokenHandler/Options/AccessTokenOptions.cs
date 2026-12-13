@@ -1,4 +1,4 @@
-namespace AppForeach.TokenHandler.Extensions;
+namespace AppForeach.TokenHandler.Options;
 
 public class AccessTokenOptions
 {

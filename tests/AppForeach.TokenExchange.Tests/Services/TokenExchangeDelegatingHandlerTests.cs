@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Options;
+using AppForeach.TokenExchange.Extensions;
 using AppForeach.TokenExchange.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -28,7 +29,7 @@ public class TokenExchangeDelegatingHandlerTests
         var handler = new TokenExchangeDelegatingHandler(
             _tokenExchangeServiceMock.Object,
             _httpContextAccessorMock.Object,
-            Options.Create(_tokenExchangeOptions))
+            Microsoft.Extensions.Options.Options.Create(_tokenExchangeOptions))
         {
             InnerHandler = _innerHandlerMock.Object
         };
@@ -42,7 +43,7 @@ public class TokenExchangeDelegatingHandlerTests
         var handler = new TokenExchangeDelegatingHandler(
             _tokenExchangeServiceMock.Object,
             _httpContextAccessorMock.Object,
-            Options.Create(new TokenExchangeOptions()));
+            Microsoft.Extensions.Options.Options.Create(new TokenExchangeOptions()));
 
         // Assert
         Assert.NotNull(handler);

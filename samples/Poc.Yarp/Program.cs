@@ -1,3 +1,5 @@
+using AppForeach.TokenExchange.Options;
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenExchange.Extensions;
 using AppForeach.TokenExchange.Yarp.Extensions;
 using AppForeach.TokenHandler.Extensions;
