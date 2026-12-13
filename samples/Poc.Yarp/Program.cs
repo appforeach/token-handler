@@ -1,6 +1,7 @@
 using AppForeach.TokenExchange.Extensions;
 using AppForeach.TokenExchange.Yarp.Extensions;
 using AppForeach.TokenHandler.Extensions;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 
 internal class Program
 {
@@ -25,6 +26,12 @@ internal class Program
             options.Realm = builder.Configuration.GetValue<string>("Keycloak:Realm");
             options.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? TokenHandlerOptions.Default.RedisConnectionString;
             options.AdditionalScopes = builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [];
+        });
+
+        builder.Services.PostConfigure<OpenIdConnectOptions>("oidc", options =>
+        {
+            options.CallbackPath = "/gateway/signin-oidc";
+            options.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
         });
 
         // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".

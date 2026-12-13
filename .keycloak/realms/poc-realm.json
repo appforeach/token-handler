@@ -271,12 +271,17 @@
       "redirectUris": [
         "http://localhost:3000/*",
         "http://localhost:5198/*",
-        "https://localhost:7064/*"
+        "http://localhost:5198/signin-oidc",
+        "https://localhost:3000/gateway/signin-oidc",
+        "https://localhost:7064/*",
+        "https://localhost:3000/*"
       ],
       "webOrigins": [
         "http://localhost:3000",
         "http://localhost:5198",
-        "https://localhost:7064"
+        "https://localhost:5198",
+        "https://localhost:7064",
+        "https://localhost:3000"
       ],
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,

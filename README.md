@@ -105,7 +105,7 @@ docker-compose up -d
       - Copy the "Client secret"
 
 3. Access the application:
-   - Frontend: http://localhost:3000
+   - Frontend: https://localhost:3000
    - API: http://localhost:5000/api
    - Keycloak: http://localhost:8080
 4. Add keycloak host name to the hosts file
@@ -130,6 +130,20 @@ dotnet run
 ```bash
 cd samples\Poc.Yarp
 dotnet run
+```
+
+YARP is published on host port 5198, and Nginx always proxies to that port. To debug YARP in Visual Studio while the frontend and dependencies run in Compose, stop the Compose YARP container and start the `http` launch profile:
+
+```powershell
+docker-compose stop yarp
+docker-compose up -d frontend
+```
+
+Stop and restart the Visual Studio debug session with the `https` profile so it binds to `0.0.0.0:5198`; an already running process keeps its old binding. Nginx reaches that process through the published host port. To switch back, stop the Visual Studio debug session first, then start the Compose YARP service:
+
+```powershell
+docker-compose stop yarp
+docker-compose up -d frontend yarp
 ```
 
 ### Frontend
