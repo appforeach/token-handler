@@ -27,14 +27,14 @@ public class AuthenticationHeaderSubstitutionMiddleware
 
         if (sessionId is not null)
         {
-            var tokenResponse = await _tokenService.GetAsync(sessionId, context.RequestAborted);
+            var accessToken = await _tokenService.GetAccessToken(sessionId, context.RequestAborted);
 
-            if (tokenResponse is not null)
+            if (accessToken is not null)
             {
                 // The Authorization header that may have carried the session id is replaced below; keep the id for
                 // later code (logout, the session authentication scheme).
                 context.Items[TokenHandlerSessionId.ItemKey] = sessionId;
-                context.SetBearerToken(tokenResponse.AccessToken);
+                context.SetBearerToken(accessToken);
             }
         }
 

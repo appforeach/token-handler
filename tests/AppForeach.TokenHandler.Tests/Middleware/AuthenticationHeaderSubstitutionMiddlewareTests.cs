@@ -41,7 +41,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        _tokenServiceMock.Verify(service => service.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Once);
     }
 
@@ -92,8 +92,8 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         const string sessionId = "session-token-123";
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} {sessionId}";
-        _tokenServiceMock.Setup(service => service.GetAsync(sessionId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((OpenIdConnectMessage?)null);
+        _tokenServiceMock.Setup(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
 
         await _middleware.InvokeAsync(context);
 
@@ -109,7 +109,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        _tokenServiceMock.Verify(service => service.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Once);
     }
 
@@ -148,7 +148,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         await middleware.InvokeAsync(context);
 
         Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " custom-access-token", context.Request.Headers.Authorization.ToString());
-        _tokenServiceMock.Verify(service => service.GetAsync(sessionId, It.IsAny<CancellationToken>()), Times.Once);
+        _tokenServiceMock.Verify(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         await _middleware.InvokeAsync(context);
 
         Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
-        _tokenServiceMock.Verify(service => service.GetAsync(sessionId, It.IsAny<CancellationToken>()), Times.Once);
+        _tokenServiceMock.Verify(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -197,8 +197,8 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     private void SetupToken(string sessionId, OpenIdConnectMessage? token) =>
-        _tokenServiceMock.Setup(service => service.GetAsync(sessionId, It.IsAny<CancellationToken>()))
-            .Returns(Task.FromResult(token));
+        _tokenServiceMock.Setup(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult(token?.AccessToken));
 
     private sealed class MockRequestCookieCollection(Dictionary<string, string> cookies) : IRequestCookieCollection
     {

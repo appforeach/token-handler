@@ -37,7 +37,7 @@ public class TokenServiceTests
     }
 
     [Fact]
-    public async Task GetAsync_ReturnsStoredTokenWhenRefreshIsNotNeeded()
+    public async Task GetAccessToken_ReturnsAccessTokenWhenRefreshIsNotNeeded()
     {
         var token = new OpenIdConnectMessage { AccessToken = "access-token" };
         var storage = new Mock<ITokenStorageService>();
@@ -46,14 +46,14 @@ public class TokenServiceTests
         refresh.Setup(service => service.ShouldRefresh(token)).Returns(false);
         var service = new TokenService(storage.Object, refresh.Object);
 
-        var result = await service.GetAsync("session-1");
+        var result = await service.GetAccessToken("session-1");
 
-        Assert.Same(token, result);
+        Assert.Equal("access-token", result);
         storage.Verify(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task GetAsync_ReturnsNullWhenSessionIsMissing()
+    public async Task GetAccessToken_ReturnsNullWhenSessionIsMissing()
     {
         var storage = new Mock<ITokenStorageService>();
         var refresh = new Mock<ITokenRefreshService>();
@@ -61,14 +61,14 @@ public class TokenServiceTests
             .ReturnsAsync((OpenIdConnectMessage?)null);
         var service = new TokenService(storage.Object, refresh.Object);
 
-        var result = await service.GetAsync("missing");
+        var result = await service.GetAccessToken("missing");
 
         Assert.Null(result);
         refresh.Verify(service => service.ShouldRefresh(It.IsAny<OpenIdConnectMessage>()), Times.Never);
     }
 
     [Fact]
-    public async Task GetAsync_RefreshesAndStoresTokenWhenRefreshIsNeeded()
+    public async Task GetAccessToken_RefreshesAndStoresTokenWhenRefreshIsNeeded()
     {
         var storedToken = new OpenIdConnectMessage { AccessToken = "old-access-token", RefreshToken = "refresh-token" };
         var refreshedToken = new OpenIdConnectMessage { AccessToken = "new-access-token", RefreshToken = "new-refresh-token" };
@@ -79,14 +79,14 @@ public class TokenServiceTests
         refresh.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
         var service = new TokenService(storage.Object, refresh.Object);
 
-        var result = await service.GetAsync("session-1");
+        var result = await service.GetAccessToken("session-1");
 
-        Assert.Same(refreshedToken, result);
+        Assert.Equal("new-access-token", result);
         storage.Verify(store => store.StoreAsync("session-1", refreshedToken, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task GetAsync_ReturnsNullWhenRefreshFails()
+    public async Task GetAccessToken_ReturnsNullWhenRefreshFails()
     {
         var storedToken = new OpenIdConnectMessage { AccessToken = "old-access-token", RefreshToken = "refresh-token" };
         var storage = new Mock<ITokenStorageService>();
@@ -97,14 +97,14 @@ public class TokenServiceTests
             .ReturnsAsync((OpenIdConnectMessage?)null);
         var service = new TokenService(storage.Object, refresh.Object);
 
-        var result = await service.GetAsync("session-1");
+        var result = await service.GetAccessToken("session-1");
 
         Assert.Null(result);
         storage.Verify(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task GetAsync_ReturnsNullWhenStoredTokenHasNoAccessToken()
+    public async Task GetAccessToken_ReturnsNullWhenStoredTokenHasNoAccessToken()
     {
         var storedToken = new OpenIdConnectMessage { AccessToken = " " };
         var storage = new Mock<ITokenStorageService>();
@@ -113,7 +113,7 @@ public class TokenServiceTests
         refresh.Setup(service => service.ShouldRefresh(storedToken)).Returns(false);
         var service = new TokenService(storage.Object, refresh.Object);
 
-        var result = await service.GetAsync("session-1");
+        var result = await service.GetAccessToken("session-1");
 
         Assert.Null(result);
     }

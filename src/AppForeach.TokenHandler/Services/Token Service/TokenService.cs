@@ -13,7 +13,7 @@ public sealed class TokenService(ITokenStorageService tokenStorageService, IToke
         return sessionId;
     }
 
-    public async Task<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
+    public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default)
     {
         var tokenResponse = await tokenStorageService.GetAsync(sessionId, cancellationToken);
         if (tokenResponse is null)
@@ -22,7 +22,7 @@ public sealed class TokenService(ITokenStorageService tokenStorageService, IToke
         }
 
         var currentTokenResponse = await RefreshTokenIfNeededAsync(sessionId, tokenResponse, cancellationToken);
-        return string.IsNullOrWhiteSpace(currentTokenResponse?.AccessToken) ? null : currentTokenResponse;
+        return string.IsNullOrWhiteSpace(currentTokenResponse?.AccessToken) ? null : currentTokenResponse.AccessToken;
     }
 
     // TODO: Decide whether to remove this request-time refresh method when hot access-token refresh is introduced.
