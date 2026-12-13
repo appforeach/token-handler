@@ -6,6 +6,8 @@ namespace AppForeach.TokenHandler.Options;
 public class TokenHandlerOptions
 {
     public string AuthenticationCookieName { get; set; } = "session-id";
+    // TODO: Validate redirect URLs against this gateway allowlist.
+    public List<string> AllowedRedirectUrls { get; set; } = [];
     public CookieOptions CookieOptions { get; set; } = new()
     {
         HttpOnly = true,

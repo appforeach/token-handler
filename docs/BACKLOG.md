@@ -94,3 +94,38 @@
 - Mind several BFF instances running it at once: each polls the same session index and refreshes the same sessions, and there is no distributed lock (see "Token storage" in AGENTS.md).
 
 **Done when:** one call adds the worker to any host and the worker tests still pass.
+
+## 9. Add logging across token handler flows
+
+**Now:** Some failures are logged, such as logout failures at the identity provider, but logging is not consistent across the token handler. Important events and failures in authentication, token refresh, storage, and middleware flows can be difficult to diagnose.
+
+**Do:**
+- Review the token handler and worker flows and add structured logs at useful operational boundaries, especially for failures and skipped operations.
+- Include relevant context such as the operation and failure reason while avoiding access tokens, refresh tokens, secrets, and other sensitive values.
+- Keep expected conditions (for example, a missing session) at an appropriate log level and avoid noisy per-request success logs by default.
+
+**Done when:** operators can identify why authentication, refresh, or storage operations failed from logs without exposing credentials or tokens.
+
+## 10. Configure OIDC HTTPS metadata behavior
+
+**From:** [Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs), which currently sets `options.OidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment()`.
+
+**Now:** The sample derives `RequireHttpsMetadata` from the hosting environment, so hosts cannot set this behavior through configuration independently of the environment.
+
+**Do:**
+- Remove the environment-based assignment from the sample and make `RequireHttpsMetadata` configurable through application configuration, with an appropriate secure default.
+- Run Keycloak over HTTPS in the sample setup as well, and update the related URLs, certificates/trust setup, and documentation so the sample exercises HTTPS metadata end to end.
+
+**Done when:** the metadata HTTPS requirement is controlled by configuration and the sample can use Keycloak over HTTPS.
+
+## 11. Configure token handler endpoint routes through `UseTokenHandler`
+
+**From:** [Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs), which separately calls `app.MapTokenHandlerEndpoints(c => { c.AuthorizePath = "/authorize"; });`.
+
+**Now:** Hosts configure the middleware with `app.UseTokenHandler()` and separately map token handler endpoints, splitting related setup across two calls.
+
+**Do:**
+- Move endpoint route configuration, including `AuthorizePath`, into the `UseTokenHandler` setup so the sample can configure the authorize path through `app.UseTokenHandler()`.
+- Preserve endpoint mapping and middleware ordering requirements, and update endpoint pipeline tests and host documentation for the revised API.
+
+**Done when:** a host configures the token handler endpoints and middleware through `UseTokenHandler`, with the sample's `/authorize` route retained.
