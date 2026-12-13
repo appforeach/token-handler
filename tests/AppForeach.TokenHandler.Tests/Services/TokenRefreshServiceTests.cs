@@ -1,5 +1,8 @@
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
+using AppForeach.TokenHandler.Services.Date_Time_Provider;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
@@ -21,7 +24,7 @@ public class TokenRefreshServiceTests
             RefreshToken = "refresh-token"
         };
 
-        var result = service.ShouldRefresh(tokenResponse, DateTimeOffset.UtcNow);
+        var result = service.ShouldRefresh(tokenResponse);
 
         Assert.False(result);
     }
@@ -36,7 +39,7 @@ public class TokenRefreshServiceTests
             RefreshToken = "refresh-token"
         };
 
-        var result = service.ShouldRefresh(tokenResponse, DateTimeOffset.UtcNow);
+        var result = service.ShouldRefresh(tokenResponse);
 
         Assert.True(result);
     }
@@ -44,6 +47,8 @@ public class TokenRefreshServiceTests
     [Fact]
     public async Task RefreshAsync_ReturnsRefreshedToken_WhenEndpointSucceeds()
     {
+        string? requestUri = null;
+        string? requestBody = null;
         var handlerMock = new Mock<HttpMessageHandler>();
         handlerMock
             .Protected()
@@ -51,10 +56,14 @@ public class TokenRefreshServiceTests
                 "SendAsync",
                 ItExpr.IsAny<HttpRequestMessage>(),
                 ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage
+            .Returns<HttpRequestMessage, CancellationToken>(async (request, _) =>
             {
-                StatusCode = HttpStatusCode.OK,
-                Content = new StringContent("""
+                requestUri = request.RequestUri?.ToString();
+                requestBody = await request.Content!.ReadAsStringAsync();
+                return new HttpResponseMessage
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Content = new StringContent("""
                     {
                       "access_token": "new-access-token",
                       "refresh_token": "new-refresh-token",
@@ -62,6 +71,7 @@ public class TokenRefreshServiceTests
                       "expires_in": 3600
                     }
                     """)
+                };
             });
 
         var httpClient = new HttpClient(handlerMock.Object);
@@ -70,14 +80,21 @@ public class TokenRefreshServiceTests
             .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName))
             .Returns(httpClient);
 
-        var options = Options.Create(new TokenHandlerOptions
+        var options = Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions
         {
-            Authority = "https://example.com/realms/poc",
-            ClientId = "client-id",
-            ClientSecret = "client-secret"
+            OidcOptions = new OpenIdConnectOptions
+            {
+                Authority = "https://example.com/realms/poc",
+                ClientId = "client-id",
+                ClientSecret = "client-secret"
+            },
+            AccessTokenOptions = new AccessTokenOptions
+            {
+                RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
+            }
         });
 
-        var service = new TokenRefreshService(httpClientFactory.Object, options);
+        var service = CreateService(httpClientFactory.Object, options.Value);
         var tokenResponse = new OpenIdConnectMessage
         {
             AccessToken = CreateJwtToken(DateTimeOffset.UtcNow.AddMinutes(-1)),
@@ -89,6 +106,10 @@ public class TokenRefreshServiceTests
         Assert.NotNull(refreshedToken);
         Assert.Equal("new-access-token", refreshedToken.AccessToken);
         Assert.Equal("new-refresh-token", refreshedToken.RefreshToken);
+        Assert.Equal("https://example.com/realms/poc/protocol/openid-connect/token", requestUri);
+        var form = System.Web.HttpUtility.ParseQueryString(requestBody!);
+        Assert.Equal("client-id", form["client_id"]);
+        Assert.Equal("client-secret", form["client_secret"]);
     }
 
     private static TokenRefreshService CreateService()
@@ -98,13 +119,26 @@ public class TokenRefreshServiceTests
             .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName))
             .Returns(new HttpClient(new Mock<HttpMessageHandler>().Object));
 
-        return new TokenRefreshService(httpClientFactory.Object, Options.Create(new TokenHandlerOptions
+        return CreateService(httpClientFactory.Object, new TokenHandlerOptions
+        {
+            AccessTokenOptions = new AccessTokenOptions
+            {
+                RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
+            }
+        });
+    }
+
+    private static TokenRefreshService CreateService(IHttpClientFactory httpClientFactory, TokenHandlerOptions options)
+    {
+        options.OidcOptions = new OpenIdConnectOptions
         {
             Authority = "https://example.com/realms/poc",
             ClientId = "client-id",
-            ClientSecret = "client-secret",
-            RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
-        }));
+            ClientSecret = "client-secret"
+        };
+
+        var dateTimeProvider = Mock.Of<IDateTimeProvider>(provider => provider.GetUtcNow() == DateTimeOffset.UtcNow);
+        return new TokenRefreshService(httpClientFactory, Microsoft.Extensions.Options.Options.Create(options), dateTimeProvider);
     }
 
     private static string CreateJwtToken(DateTimeOffset expiration)

@@ -1,67 +1,32 @@
-﻿using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Options;
+using AppForeach.TokenHandler.Extensions;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
+
+using Microsoft.AspNetCore.Http;
 
 public class TokenHandlerOptionsTests
 {
     [Fact]
-    public void Default_ReturnsNonNullInstance()
+    public void SessionCookieOptions_DefaultToSecureValues()
     {
-        // Act
-        var result = TokenHandlerOptions.Default;
+        var options = new TokenHandlerOptions();
 
-        // Assert
-        Assert.NotNull(result);
+        Assert.Equal("session-id", options.AuthenticationCookieName);
+        Assert.True(options.CookieOptions.HttpOnly);
+        Assert.True(options.CookieOptions.Secure);
+        Assert.Equal(SameSiteMode.Lax, options.CookieOptions.SameSite);
     }
 
     [Fact]
-    public void Default_Authority_HasExpectedValue()
+    public void RefreshWindow_DefaultsToFiveMinutes()
     {
-        // Act
-        var result = TokenHandlerOptions.Default;
+        var options = new TokenHandlerOptions();
 
-        // Assert
-        Assert.Equal("http://localhost:8080/realms/poc", result.Authority);
-    }
-
-    [Fact]
-    public void Default_ClientId_HasExpectedValue()
-    {
-        // Act
-        var result = TokenHandlerOptions.Default;
-
-        // Assert
-        Assert.Equal("poc-api", result.ClientId);
-    }
-
-    [Fact]
-    public void Default_ClientSecret_HasExpectedValue()
-    {
-        // Act
-        var result = TokenHandlerOptions.Default;
-
-        // Assert
-        Assert.Equal("your-client-secret-here", result.ClientSecret);
-    }
-
-    [Fact]
-    public void Default_Realm_HasExpectedValue()
-    {
-        // Act
-        var result = TokenHandlerOptions.Default;
-
-        // Assert
-        Assert.Equal("poc", result.Realm);
-    }
-
-    [Fact]
-    public void Default_ReturnsNewInstanceEachTime()
-    {
-        // Act
-        var result1 = TokenHandlerOptions.Default;
-        var result2 = TokenHandlerOptions.Default;
-
-        // Assert
-        Assert.NotSame(result1, result2);
+        Assert.Equal(TimeSpan.FromMinutes(5), options.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
+        Assert.NotNull(options.CacheOptions);
+        Assert.NotNull(options.AccessTokenOptions);
+        Assert.NotNull(options.RefreshTokenOptions);
+        Assert.Equal(TimeSpan.Zero, options.RefreshTokenOptions.AbsoluteExpirationInMinutes);
     }
 }

@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Options;
+using AppForeach.TokenExchange.Extensions;
 using AppForeach.TokenExchange.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -29,7 +30,7 @@ public class TokenExchangeServiceTests
     }
 
     private TokenExchangeService CreateService() =>
-        new(_httpClientFactoryMock.Object, _loggerMock.Object, Options.Create(_tokenExchangeOptions));
+        new(_httpClientFactoryMock.Object, _loggerMock.Object, Microsoft.Extensions.Options.Options.Create(_tokenExchangeOptions));
 
     /// <summary>
     /// Runs a resource exchange against a stubbed token endpoint and returns the form fields it was sent.

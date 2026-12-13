@@ -1,54 +1,41 @@
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using AppForeach.TokenHandler.Extensions;
 
 namespace AppForeach.TokenHandler.Middleware;
 
 public class AuthenticationHeaderSubstitutionMiddleware
 {
     private readonly RequestDelegate _next;
-    private readonly ITokenStorageService _tokenStorageService;
-    private readonly ITokenRefreshService _tokenRefreshService;
-
-    const string AuthenticationHeaderName = "Authorization";
+    private readonly ITokenService _tokenService;
+    private readonly TokenHandlerOptions _tokenHandlerOptions;
 
     public AuthenticationHeaderSubstitutionMiddleware(
         RequestDelegate next,
-        ITokenStorageService tokenStorageService,
-        ITokenRefreshService tokenRefreshService)
+        ITokenService tokenService,
+        IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
         _next = next;
-        _tokenStorageService = tokenStorageService;
-        _tokenRefreshService = tokenRefreshService;
+        _tokenService = tokenService;
+        _tokenHandlerOptions = tokenHandlerOptions.Value;
     }
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var sessionId = TokenHandlerSessionId.FromRequest(context.Request);
+        var sessionId = context.Request.GetSessionId(_tokenHandlerOptions.AuthenticationCookieName);
 
         if (sessionId is not null)
         {
-            var tokenResponse = await _tokenStorageService.GetAsync(sessionId, context.RequestAborted);
+            var accessToken = await _tokenService.GetAccessToken(sessionId, context.RequestAborted);
 
-            if (tokenResponse is not null)
+            if (accessToken is not null)
             {
                 // The Authorization header that may have carried the session id is replaced below; keep the id for
                 // later code (logout, the session authentication scheme).
                 context.Items[TokenHandlerSessionId.ItemKey] = sessionId;
-
-                var now = DateTimeOffset.UtcNow;
-                if (_tokenRefreshService.ShouldRefresh(tokenResponse, now))
-                {
-                    var refreshedToken = await _tokenRefreshService.RefreshAsync(tokenResponse, context.RequestAborted);
-                    if (refreshedToken is not null)
-                    {
-                        await _tokenStorageService.StoreAsync(sessionId, refreshedToken, context.RequestAborted);
-                        context.Request.Headers[AuthenticationHeaderName] = $"Bearer {refreshedToken.AccessToken}";
-                    }
-                }
-                else
-                {
-                    context.Request.Headers[AuthenticationHeaderName] = $"Bearer {tokenResponse.AccessToken}";
-                }
+                context.SetBearerToken(accessToken);
             }
         }
 

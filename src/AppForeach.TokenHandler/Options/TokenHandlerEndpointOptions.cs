@@ -1,4 +1,4 @@
-namespace AppForeach.TokenHandler.Extensions;
+namespace AppForeach.TokenHandler.Options;
 
 /// <summary>
 /// Routes of the endpoints mapped by <see cref="TokenHandlerEndpointRouteBuilderExtensions.MapTokenHandlerEndpoints"/>.

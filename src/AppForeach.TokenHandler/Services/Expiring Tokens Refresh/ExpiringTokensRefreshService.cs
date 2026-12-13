@@ -9,7 +9,6 @@ internal class ExpiringTokensRefreshService(
 {
     public async Task HandleAsync(CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
         var sessionIds = await tokenStorageService.GetSessionIdsAsync(cancellationToken);
         logger.LogDebug("Found {SessionCount} sessions to check for token refresh.", sessionIds.Count);
         logger.LogDebug("Session IDs to check for token refresh: {SessionIds}.", string.Join(",", sessionIds));
@@ -26,7 +25,7 @@ internal class ExpiringTokensRefreshService(
                     continue;
                 }
 
-                if (!tokenRefreshService.ShouldRefresh(tokenResponse, now))
+                if (!tokenRefreshService.ShouldRefresh(tokenResponse))
                 {
                     logger.LogDebug("Token for session {SessionId} does not need refresh.", sessionId);
                     continue;

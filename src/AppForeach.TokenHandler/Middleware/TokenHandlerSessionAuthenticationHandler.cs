@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -23,7 +24,8 @@ internal sealed class TokenHandlerSessionAuthenticationHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     ITokenStorageService tokenStorage,
-    IOptionsMonitor<OpenIdConnectOptions> oidcOptions)
+    IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
+    IOptions<TokenHandlerOptions> tokenHandlerOptions)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     private const string OidcScheme = "oidc";
@@ -32,7 +34,7 @@ internal sealed class TokenHandlerSessionAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var sessionId = TokenHandlerSessionId.Resolve(Context);
+        var sessionId = TokenHandlerSessionId.Resolve(Context, tokenHandlerOptions.Value.AuthenticationCookieName);
         if (sessionId is null)
         {
             return AuthenticateResult.NoResult();

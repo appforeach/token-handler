@@ -14,7 +14,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Session ID** — A random GUID generated in the OIDC `OnTokenValidated` event. It is the cache key for a user's tokens and the only credential the browser holds.
 
-**`session-id` cookie** — The HttpOnly, Secure cookie carrying the session ID (`ConfigurationExtensions.AuthenticationCookieName`). Not a token and not an ASP.NET Core auth cookie.
+**Session cookie** — The cookie carrying the session ID (`TokenHandlerOptions.AuthenticationCookieName`, default `session-id`). Its attributes are configured by `TokenHandlerOptions.CookieOptions`, which defaults to HttpOnly, Secure, and SameSite=Lax. It is not a token or the ASP.NET Core auth cookie.
 
 **Header substitution** — Replacing the request's `Authorization` header with the real access token looked up from the session. Done by `AuthenticationHeaderSubstitutionMiddleware`. The middleware also accepts a `Bearer <value>` header and treats `<value>` as a session ID.
 
@@ -40,6 +40,8 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **OIDC scheme (`"oidc"`)** — The name of the ASP.NET Core `OpenIdConnect` authentication scheme registered by `AddTokenHandler` for the BFF login. Token exchange does not use it; it has its own client settings in `TokenExchangeOptions`.
 
+**OIDC options** — Authority, client credentials, scopes, and callback paths configured through `TokenHandlerOptions.OidcOptions`, an `OpenIdConnectOptions` instance used by the BFF and token refresh worker. Authority, client ID, and client secret are required.
+
 **Authorization code flow** — The login flow used by the BFF: browser redirected to Keycloak, code returned to the callback (`/signin-oidc`), code redeemed for tokens server-side.
 
 **Access token** — Short-lived JWT presented to APIs. Its `exp` claim drives `ShouldRefresh`.
@@ -58,7 +60,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Exchange client** — The Keycloak client that requests the exchange, set in `TokenExchangeOptions` (`TokenExchange:Authority`, `ClientId`, `ClientSecret`, optional `TokenEndpoint`; the samples copy them from `Keycloak:*`). `bff` in Poc.Yarp, `api` in Poc.Api.
 
-**Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.AdditionalScopes`.
+**Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.OidcOptions.Scope` (often populated from `Keycloak:AdditionalScopes`).
 
 **Subject token** — The incoming token being exchanged (the user's current access token).
 

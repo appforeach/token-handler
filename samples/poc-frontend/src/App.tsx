@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import './App.css';
 
+const bffUrl = process.env.REACT_APP_BFF_URL ?? '';
+
 function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [loginStatus, setLoginStatus] = useState<string>('');
@@ -11,7 +13,7 @@ function App() {
   const handleLogin = async () => {
     setLoginStatus('');
 
-    window.location.href = 'http://localhost:5198/TokenHandler/authorize';
+    window.location.href = `${bffUrl}/TokenHandler/authorize`;
   };
 
     const handleWeather = async () => {
@@ -34,7 +36,7 @@ function App() {
 
 
     // Call weather API with Bearer token
-    const weatherResp = await fetch('http://localhost:5198/weatherforecast', {
+    const weatherResp = await fetch(`${bffUrl}/weatherforecast`, {
       // headers: { Authorization: `Bearer ${token}` },
       credentials: 'include', // This ensures browser cookies are sent
     });
@@ -55,7 +57,7 @@ function App() {
 
 
     // Call weather API with Bearer token
-    const internalDataResp = await fetch('http://localhost:5198/InternalDataProxy', {
+    const internalDataResp = await fetch(`${bffUrl}/InternalDataProxy`, {
       // headers: { Authorization: `Bearer ${token}` },
       credentials: 'include', // This ensures browser cookies are sent
     });

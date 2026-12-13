@@ -1,5 +1,7 @@
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Models;
+using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Globalization;
@@ -17,15 +19,20 @@ public class TokenRefreshService : ITokenRefreshService
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly TokenHandlerOptions _tokenHandlerOptions;
+    private readonly IDateTimeProvider _dateTimeProvider;
     private readonly JwtSecurityTokenHandler _tokenHandler = new();
 
-    public TokenRefreshService(IHttpClientFactory httpClientFactory, IOptions<TokenHandlerOptions> options)
+    public TokenRefreshService(
+        IHttpClientFactory httpClientFactory,
+        IOptions<TokenHandlerOptions> options,
+        IDateTimeProvider dateTimeProvider)
     {
         _httpClientFactory = httpClientFactory;
         _tokenHandlerOptions = options.Value;
+        _dateTimeProvider = dateTimeProvider;
     }
 
-    public bool ShouldRefresh(OpenIdConnectMessage tokenResponse, DateTimeOffset now)
+    public bool ShouldRefresh(OpenIdConnectMessage tokenResponse)
     {
         ArgumentNullException.ThrowIfNull(tokenResponse);
 
@@ -35,7 +42,8 @@ public class TokenRefreshService : ITokenRefreshService
         }
 
         var jwt = _tokenHandler.ReadJwtToken(tokenResponse.AccessToken);
-        return jwt.ValidTo <= now.Add(_tokenHandlerOptions.RefreshBeforeExpirationInMinutes).UtcDateTime;
+        return jwt.ValidTo <= _dateTimeProvider.GetUtcNow()
+            .Add(_tokenHandlerOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes).UtcDateTime;
     }
 
     public async Task<OpenIdConnectMessage?> RefreshAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
@@ -47,7 +55,7 @@ public class TokenRefreshService : ITokenRefreshService
             return null;
         }
 
-        var tokenEndpoint = $"{_tokenHandlerOptions.Authority.TrimEnd('/')}/protocol/openid-connect/token";
+        var tokenEndpoint = $"{_tokenHandlerOptions.OidcOptions.Authority!.TrimEnd('/')}/protocol/openid-connect/token";
 
         var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
         {
@@ -55,8 +63,8 @@ public class TokenRefreshService : ITokenRefreshService
             {
                 ["grant_type"] = "refresh_token",
                 ["refresh_token"] = tokenResponse.RefreshToken,
-                ["client_id"] = _tokenHandlerOptions.ClientId,
-                ["client_secret"] = _tokenHandlerOptions.ClientSecret
+                ["client_id"] = _tokenHandlerOptions.OidcOptions.ClientId!,
+                ["client_secret"] = _tokenHandlerOptions.OidcOptions.ClientSecret!
             })
         };
 
@@ -74,7 +82,7 @@ public class TokenRefreshService : ITokenRefreshService
             return null;
         }
 
-        refreshedToken.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(refreshedToken.ExpiresIn);
+        refreshedToken.ExpiresAt = _dateTimeProvider.GetUtcNow().AddSeconds(refreshedToken.ExpiresIn);
 
         return new OpenIdConnectMessage
         {
@@ -88,4 +96,5 @@ public class TokenRefreshService : ITokenRefreshService
                 : tokenResponse.ExpiresIn
         };
     }
+
 }

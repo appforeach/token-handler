@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenExchange.Extensions;
+using AppForeach.TokenExchange.Options;
+using AppForeach.TokenExchange.Extensions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;

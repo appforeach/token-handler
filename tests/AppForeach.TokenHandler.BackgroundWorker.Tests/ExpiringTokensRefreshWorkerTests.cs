@@ -1,4 +1,5 @@
-﻿using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
+using AppForeach.TokenHandler.BackgroundWorker.Options;
+using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.Extensions.Options;
 using Moq;
 
@@ -11,7 +12,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMinutes(1) });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMinutes(1) });
 
         // Act
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
@@ -25,7 +26,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.Zero });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.Zero });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 
@@ -40,7 +41,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromSeconds(-1) });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromSeconds(-1) });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 
@@ -55,7 +56,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 
@@ -78,7 +79,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 
@@ -101,7 +102,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 
@@ -133,7 +134,7 @@ public class ExpiringTokensRefreshWorkerTests
     {
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = TimeSpan.FromMilliseconds(10) });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 
@@ -170,7 +171,7 @@ public class ExpiringTokensRefreshWorkerTests
         // Arrange
         var mockService = new Mock<IExpiringTokensRefreshService>();
         var pollingInterval = TimeSpan.FromMilliseconds(50);
-        var options = Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = pollingInterval });
+        var options = Microsoft.Extensions.Options.Options.Create(new ExpiringTokensRefreshWorkerOptions { PollingIntervalInMinutes = pollingInterval });
         var worker = new ExpiringTokensRefreshWorker(mockService.Object, options);
         using var cts = new CancellationTokenSource();
 

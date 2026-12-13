@@ -16,10 +16,15 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
 ```csharp
   builder.Services.AddTokenHandler(options =>
         {
-            options.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-            options.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-            options.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
-            options.Realm = builder.Configuration.GetValue<string>("Keycloak:Realm");
+            var keycloak = builder.Configuration.GetSection("Keycloak");
+            options.OidcOptions.Authority = keycloak["Authority"];
+            options.OidcOptions.ClientId = keycloak["ClientId"];
+            options.OidcOptions.ClientSecret = keycloak["ClientSecret"];
+            foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+            {
+                options.OidcOptions.Scope.Add(scope);
+            }
+            options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
         });
 
   var app = builder.Build();
@@ -30,17 +35,13 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
   app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /TokenHandler/logout, /TokenHandler/userinfo
 ```
 
-`MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`. Login and logout always allow anonymous users. `/userinfo` requires a token handler session (the `session-id` cookie or `Authorization: Bearer <session-id>`) and answers 401 without one; authorization you add to the returned group (`.RequireAuthorization(...)`) applies to it as well. ASP.NET merges that policy with the session's, so it is evaluated against the session's user, which carries the claims of the ID token stored for the session (`preferred_username` as the name, `roles` as roles, as configured on the `oidc` scheme): `.RequireRole("admin")` works, while a policy that only requires an authenticated user is already met by the session. Logout ends the Keycloak session too, so the client needs `<bff origin>/signout-callback-oidc` among its *Valid post logout redirect URIs*.
+`MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`. Login and logout always allow anonymous users. `/userinfo` requires a token handler session (the `session-id` cookie or `Authorization: Bearer <session-id>`) and answers 401 without one; authorization you add to the returned group (`.RequireAuthorization(...)`) applies to it as well. ASP.NET merges that policy with the session's, so it is evaluated against the session's user, which carries the claims of the ID token stored for the session (`preferred_username` as the name, `roles` as roles, as configured on the `oidc` scheme): `.RequireRole("admin")` works, while a policy that only requires an authenticated user is already met by the session. Logout ends the Keycloak session too, so the client needs the configured signed-out callback among its *Valid post logout redirect URIs* (`/signout-callback-oidc` by default; Poc.Yarp uses `/gateway/signout-callback-oidc`).
 
 Call `app.UseAuthorization()` right after `app.UseRouting()` when your host calls `UseRouting()` itself. `WebApplication` adds `UseAuthorization` on its own, but in that case it runs before routing and can't see any endpoint: a policy on the group then fails every request with "contains authorization metadata, but a middleware was not found", and a fallback policy blocks `/TokenHandler/authorize` despite its `AllowAnonymous`. The same applies to other endpoint conventions such as `.RequireCors(...)`: their middleware has to run after `UseRouting()`.
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 
-Where
-- Authority is a URL to your Keycloak instance (for instance http://localhost:8080/realms/poc), 
-- ClientId is the ID of your Keycloak client
-- ClientSecret is the secret of your Keycloak client
-- Realm is the name of your Keycloak realm.
+Authority and client credentials are required. `AddTokenHandler` reports missing OIDC values when `TokenHandlerOptions` is first resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving the options fails if it is missing or whitespace. Configure OIDC values, scopes, and callback paths directly on `options.OidcOptions`; the refresh window and Redis connection remain on `TokenHandlerOptions`. The session cookie is configured with `options.AuthenticationCookieName` and `options.CookieOptions`; defaults are `session-id`, `HttpOnly = true`, `Secure = true`, and `SameSite = Lax`. These settings control session cookie issuance, request lookup, and logout deletion.
 
 ### Token exchange
 
@@ -105,7 +106,7 @@ docker-compose up -d
       - Copy the "Client secret"
 
 3. Access the application:
-   - Frontend: http://localhost:3000
+   - Frontend: https://localhost:3000
    - API: http://localhost:5000/api
    - Keycloak: http://localhost:8080
 4. Add keycloak host name to the hosts file
@@ -130,6 +131,20 @@ dotnet run
 ```bash
 cd samples\Poc.Yarp
 dotnet run
+```
+
+YARP is published on host port 5198, and Nginx always proxies to that port. To debug YARP in Visual Studio while the frontend and dependencies run in Compose, stop the Compose YARP container and start the `http` launch profile:
+
+```powershell
+docker-compose stop yarp
+docker-compose up -d frontend
+```
+
+Stop and restart the Visual Studio debug session with the `https` profile so it binds to `0.0.0.0:5198`; an already running process keeps its old binding. Nginx reaches that process through the published host port. To switch back, stop the Visual Studio debug session first, then start the Compose YARP service:
+
+```powershell
+docker-compose stop yarp
+docker-compose up -d frontend yarp
 ```
 
 ### Frontend

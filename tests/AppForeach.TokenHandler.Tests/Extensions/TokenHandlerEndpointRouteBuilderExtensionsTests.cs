@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authorization;
