@@ -11,7 +11,6 @@ internal class Program
         // Add services to the container.
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
         builder.Services.AddOpenApi();
-        builder.Services.AddControllers();
         builder.Services.AddHttpClient();
         builder.Services.AddReverseProxy()
             .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -68,9 +67,19 @@ internal class Program
         app.UseHttpsRedirection();
         app.UseRouting();
 
+        // After UseRouting, so endpoint metadata (the token handler's AllowAnonymous, RequireAuthorization) is enforced.
+        // Because this app calls UseRouting itself, the UseAuthorization WebApplication would add on its own runs before
+        // routing and can't see any endpoint.
+        app.UseAuthorization();
+
         app.UseTokenHandler();
 
-        app.MapControllers();
+        // /TokenHandler/authorize, /logout, /userinfo; their fixed segments win over the proxy's catch-all route.
+        app.MapTokenHandlerEndpoints(c =>
+        {
+            c.AuthorizePath = "/authorize";
+        });
+
         app.MapReverseProxy();
 
         app.Run();

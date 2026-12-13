@@ -8,17 +8,18 @@ using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Controllers;
 
-public class TokenHandlerControllerTests
+#pragma warning disable CS0618 // The legacy controller is obsolete; these tests cover it while it is kept.
+public class LegacyTokenHandlerControllerTests
 {
     private readonly Mock<IAuthenticationService> _authenticationServiceMock;
     private readonly Mock<ITokenStorageService> _tokenStorageServiceMock;
-    private readonly TokenHandlerController _controller;
+    private readonly LegacyTokenHandlerController _controller;
 
-    public TokenHandlerControllerTests()
+    public LegacyTokenHandlerControllerTests()
     {
         _authenticationServiceMock = new Mock<IAuthenticationService>();
         _tokenStorageServiceMock = new Mock<ITokenStorageService>();
-        _controller = new TokenHandlerController(_tokenStorageServiceMock.Object);
+        _controller = new LegacyTokenHandlerController(_tokenStorageServiceMock.Object);
 
         var httpContext = new DefaultHttpContext();
         httpContext.RequestServices = CreateServiceProvider(_authenticationServiceMock.Object);

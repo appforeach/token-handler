@@ -1,7 +1,7 @@
-﻿using AppForeach.TokenHandler.Controllers;
-using AppForeach.TokenHandler.Middleware;
+﻿using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -159,12 +159,20 @@ public static class ConfigurationExtensions
                    return Task.CompletedTask;
                }
            };
-       });
+       })
+       // Authenticates by the token handler session itself (401 when there is none); /userinfo requires it.
+       .AddScheme<AuthenticationSchemeOptions, TokenHandlerSessionAuthenticationHandler>(
+           TokenHandlerSessionDefaults.AuthenticationScheme, configureOptions: null);
 
-        services.AddControllers()
-          .AddApplicationPart(typeof(TokenHandlerController).Assembly);
+        // Authorization used to arrive as a side effect of AddControllers(); keep registering it. The endpoints'
+        // AllowAnonymous and a host's RequireAuthorization are enforced only if UseAuthorization runs after UseRouting:
+        // a host that calls UseRouting() itself must also call UseAuthorization() after it, because the one
+        // WebApplication adds on its own would run before routing.
+        services.AddAuthorization();
 
-
+        // The endpoints (/TokenHandler/authorize, /logout, ...) are mapped by the host with MapTokenHandlerEndpoints.
+        // No MVC or CORS services are registered: a host with its own controllers calls AddControllers(),
+        // and one that uses UseCors() calls AddCors().
         return services;
     }
 

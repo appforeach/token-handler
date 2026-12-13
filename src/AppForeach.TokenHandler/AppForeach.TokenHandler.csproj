@@ -10,4 +10,8 @@
     <PackageReference Include="StackExchange.Redis" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppForeach.TokenHandler.Tests" />
+  </ItemGroup>
+
 </Project>
