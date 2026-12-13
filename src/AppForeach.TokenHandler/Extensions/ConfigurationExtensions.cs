@@ -1,5 +1,6 @@
 ﻿using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
+using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -43,6 +44,7 @@ public static class ConfigurationExtensions
         services.AddHybridCache();
         services.AddHttpClient(TokenHandlerHttpClientName);
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
+        services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.TryAddSingleton<ITokenService, TokenService>();
         services.TryAddSingleton<ITokenRefreshService, TokenRefreshService>();
         services.TryAddSingleton<IExpiringTokensRefreshService, ExpiringTokensRefreshService>();

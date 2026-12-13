@@ -1,5 +1,6 @@
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
+using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -22,7 +23,7 @@ public class TokenRefreshServiceTests
             RefreshToken = "refresh-token"
         };
 
-        var result = service.ShouldRefresh(tokenResponse, DateTimeOffset.UtcNow);
+        var result = service.ShouldRefresh(tokenResponse);
 
         Assert.False(result);
     }
@@ -37,7 +38,7 @@ public class TokenRefreshServiceTests
             RefreshToken = "refresh-token"
         };
 
-        var result = service.ShouldRefresh(tokenResponse, DateTimeOffset.UtcNow);
+        var result = service.ShouldRefresh(tokenResponse);
 
         Assert.True(result);
     }
@@ -135,7 +136,8 @@ public class TokenRefreshServiceTests
             ClientSecret = "client-secret"
         };
 
-        return new TokenRefreshService(httpClientFactory, Options.Create(options));
+        var dateTimeProvider = Mock.Of<IDateTimeProvider>(provider => provider.GetUtcNow() == DateTimeOffset.UtcNow);
+        return new TokenRefreshService(httpClientFactory, Options.Create(options), dateTimeProvider);
     }
 
     private static string CreateJwtToken(DateTimeOffset expiration)

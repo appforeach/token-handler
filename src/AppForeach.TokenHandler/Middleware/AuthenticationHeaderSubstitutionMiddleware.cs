@@ -23,7 +23,7 @@ public class AuthenticationHeaderSubstitutionMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var sessionId = TokenHandlerSessionId.FromRequest(context.Request, _tokenHandlerOptions.AuthenticationCookieName);
+        var sessionId = context.Request.GetSessionId(_tokenHandlerOptions.AuthenticationCookieName);
 
         if (sessionId is not null)
         {
@@ -34,7 +34,6 @@ public class AuthenticationHeaderSubstitutionMiddleware
                 // The Authorization header that may have carried the session id is replaced below; keep the id for
                 // later code (logout, the session authentication scheme).
                 context.Items[TokenHandlerSessionId.ItemKey] = sessionId;
-
                 context.SetBearerToken(tokenResponse.AccessToken);
             }
         }

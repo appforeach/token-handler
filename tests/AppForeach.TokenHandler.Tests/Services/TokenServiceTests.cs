@@ -13,7 +13,7 @@ public class TokenServiceTests
         var storage = new Mock<ITokenStorageService>();
         var refresh = new Mock<ITokenRefreshService>();
         storage.Setup(service => service.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(token);
-        refresh.Setup(service => service.ShouldRefresh(token, It.IsAny<DateTimeOffset>())).Returns(false);
+        refresh.Setup(service => service.ShouldRefresh(token)).Returns(false);
         var service = new TokenService(storage.Object, refresh.Object);
 
         var result = await service.GetAsync("session-1");
@@ -34,7 +34,7 @@ public class TokenServiceTests
         var result = await service.GetAsync("missing");
 
         Assert.Null(result);
-        refresh.Verify(service => service.ShouldRefresh(It.IsAny<OpenIdConnectMessage>(), It.IsAny<DateTimeOffset>()), Times.Never);
+        refresh.Verify(service => service.ShouldRefresh(It.IsAny<OpenIdConnectMessage>()), Times.Never);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public class TokenServiceTests
         var storage = new Mock<ITokenStorageService>();
         var refresh = new Mock<ITokenRefreshService>();
         storage.Setup(service => service.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
-        refresh.Setup(service => service.ShouldRefresh(storedToken, It.IsAny<DateTimeOffset>())).Returns(true);
+        refresh.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
         refresh.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
         var service = new TokenService(storage.Object, refresh.Object);
 
@@ -62,7 +62,7 @@ public class TokenServiceTests
         var storage = new Mock<ITokenStorageService>();
         var refresh = new Mock<ITokenRefreshService>();
         storage.Setup(service => service.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
-        refresh.Setup(service => service.ShouldRefresh(storedToken, It.IsAny<DateTimeOffset>())).Returns(true);
+        refresh.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
         refresh.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>()))
             .ReturnsAsync((OpenIdConnectMessage?)null);
         var service = new TokenService(storage.Object, refresh.Object);
@@ -80,7 +80,7 @@ public class TokenServiceTests
         var storage = new Mock<ITokenStorageService>();
         var refresh = new Mock<ITokenRefreshService>();
         storage.Setup(service => service.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
-        refresh.Setup(service => service.ShouldRefresh(storedToken, It.IsAny<DateTimeOffset>())).Returns(false);
+        refresh.Setup(service => service.ShouldRefresh(storedToken)).Returns(false);
         var service = new TokenService(storage.Object, refresh.Object);
 
         var result = await service.GetAsync("session-1");

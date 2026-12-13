@@ -2,9 +2,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace AppForeach.TokenHandler.Services;
 
-public sealed class TokenService(
-    ITokenStorageService tokenStorageService,
-    ITokenRefreshService tokenRefreshService) : ITokenService
+public sealed class TokenService(ITokenStorageService tokenStorageService, ITokenRefreshService tokenRefreshService) : ITokenService
 {
     public async Task<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
     {
@@ -19,13 +17,9 @@ public sealed class TokenService(
     }
 
     // TODO: Decide whether to remove this request-time refresh method when hot access-token refresh is introduced.
-    private async Task<OpenIdConnectMessage?> RefreshTokenIfNeededAsync(
-        string sessionId,
-        OpenIdConnectMessage tokenResponse,
-        CancellationToken cancellationToken)
+    private async Task<OpenIdConnectMessage?> RefreshTokenIfNeededAsync(string sessionId, OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
-        if (tokenRefreshService.ShouldRefresh(tokenResponse, now))
+        if (tokenRefreshService.ShouldRefresh(tokenResponse))
         {
             var refreshedToken = await tokenRefreshService.RefreshAsync(tokenResponse, cancellationToken);
             if (refreshedToken is not null)
