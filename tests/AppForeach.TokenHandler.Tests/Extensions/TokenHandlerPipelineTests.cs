@@ -59,6 +59,17 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
+    public async Task UserInfo_WithConfiguredSessionCookieName_AuthenticatesTheSession()
+    {
+        await using var host = await StartHostAsync(authenticationCookieName: "custom-session");
+
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", "custom-session=session-1")));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("TBD", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task UserInfo_UnderCookieFallbackPolicy_AcceptsTheSession()
     {
         await using var host = await StartHostAsync(authorization: options => options.FallbackPolicy = SignedInWithCookie);
@@ -251,7 +262,8 @@ public class TokenHandlerPipelineTests
         Action<AuthorizationOptions>? authorization = null,
         Action<RouteGroupBuilder>? group = null,
         bool useAuthorizationAfterRouting = true,
-        string? endSessionEndpoint = IdpEndSessionEndpoint)
+        string? endSessionEndpoint = IdpEndSessionEndpoint,
+        string authenticationCookieName = "session-id")
     {
         // Production pins the behavior: in Development WebApplication would add the developer exception page.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -271,6 +283,7 @@ public class TokenHandlerPipelineTests
             options.OidcOptions.ClientId = "bff";
             options.OidcOptions.ClientSecret = "secret";
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
+            options.AuthenticationCookieName = authenticationCookieName;
         });
 
         // Static IdP metadata, so the OIDC handler never calls the authority.

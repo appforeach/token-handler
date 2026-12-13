@@ -41,7 +41,7 @@ Call `app.UseAuthorization()` right after `app.UseRouting()` when your host call
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 
-Authority and client credentials are required. `AddTokenHandler` reports missing OIDC values when `TokenHandlerOptions` is first resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving the options fails if it is missing or whitespace. Configure OIDC values, scopes, and callback paths directly on `options.OidcOptions`; the refresh window and Redis connection remain on `TokenHandlerOptions`.
+Authority and client credentials are required. `AddTokenHandler` reports missing OIDC values when `TokenHandlerOptions` is first resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving the options fails if it is missing or whitespace. Configure OIDC values, scopes, and callback paths directly on `options.OidcOptions`; the refresh window and Redis connection remain on `TokenHandlerOptions`. The session cookie is configured with `options.AuthenticationCookieName` and `options.CookieOptions`; defaults are `session-id`, `HttpOnly = true`, `Secure = true`, and `SameSite = Lax`. These settings control session cookie issuance, request lookup, and logout deletion.
 
 ### Token exchange
 

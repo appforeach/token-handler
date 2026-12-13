@@ -3,6 +3,7 @@ using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Controllers;
 
@@ -13,10 +14,12 @@ namespace AppForeach.TokenHandler.Controllers;
 public class LegacyTokenHandlerController : ControllerBase
 {
     private readonly ITokenStorageService _tokenStorage;
+    private readonly TokenHandlerOptions _tokenHandlerOptions;
 
-    public LegacyTokenHandlerController(ITokenStorageService tokenStorage)
+    public LegacyTokenHandlerController(ITokenStorageService tokenStorage, IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
         _tokenStorage = tokenStorage;
+        _tokenHandlerOptions = tokenHandlerOptions.Value;
     }
 
     [Route("authorize")]
@@ -28,11 +31,11 @@ public class LegacyTokenHandlerController : ControllerBase
     [Route("logout")]
     public async Task<IActionResult> Logout()
     {
-        if (HttpContext.Request.Cookies.TryGetValue(ConfigurationExtensions.AuthenticationCookieName, out var sessionId)
+        if (HttpContext.Request.Cookies.TryGetValue(_tokenHandlerOptions.AuthenticationCookieName, out var sessionId)
             && !string.IsNullOrWhiteSpace(sessionId))
         {
             await _tokenStorage.RemoveAsync(sessionId);
-            Response.Cookies.Delete(ConfigurationExtensions.AuthenticationCookieName);
+            Response.Cookies.Delete(_tokenHandlerOptions.AuthenticationCookieName);
         }
 
         await HttpContext.SignOutAsync("Cookies");

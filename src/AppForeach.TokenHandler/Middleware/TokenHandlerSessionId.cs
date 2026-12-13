@@ -21,7 +21,7 @@ internal static class TokenHandlerSessionId
     /// The session id sent with the request: the value of an <c>Authorization: Bearer &lt;value&gt;</c> header if there
     /// is one (it wins over the cookie), otherwise the session cookie. Null when neither carries a value.
     /// </summary>
-    public static string? FromRequest(HttpRequest request)
+    public static string? FromRequest(HttpRequest request, string authenticationCookieName)
     {
         var authorization = request.Headers.Authorization.ToString();
         if (authorization.StartsWith(BearerPrefix, StringComparison.Ordinal))
@@ -30,7 +30,7 @@ internal static class TokenHandlerSessionId
             return value.Length == 0 ? null : value;
         }
 
-        var cookie = request.Cookies[ConfigurationExtensions.AuthenticationCookieName];
+        var cookie = request.Cookies[authenticationCookieName];
         return string.IsNullOrWhiteSpace(cookie) ? null : cookie;
     }
 
@@ -38,6 +38,6 @@ internal static class TokenHandlerSessionId
     /// The session id the middleware already resolved for this request, or, if it hasn't run (or found no session),
     /// the one sent with the request.
     /// </summary>
-    public static string? Resolve(HttpContext context) =>
-        context.Items[ItemKey] as string ?? FromRequest(context.Request);
+    public static string? Resolve(HttpContext context, string authenticationCookieName) =>
+        context.Items[ItemKey] as string ?? FromRequest(context.Request, authenticationCookieName);
 }

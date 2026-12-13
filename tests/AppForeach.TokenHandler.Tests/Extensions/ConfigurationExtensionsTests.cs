@@ -7,11 +7,53 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Moq;
+using System.Security.Claims;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
 public class ConfigurationExtensionsTests
 {
+    [Fact]
+    public async Task OnTokenValidated_UsesConfiguredSessionCookieNameAndAttributes()
+    {
+        var tokenStorage = new Mock<ITokenStorageService>();
+        var services = new ServiceCollection();
+        services.AddSingleton(tokenStorage.Object);
+        RegisterTokenHandler(services, options =>
+        {
+            options.AuthenticationCookieName = "custom-session";
+            options.CookieOptions.HttpOnly = false;
+            options.CookieOptions.Secure = false;
+            options.CookieOptions.SameSite = SameSiteMode.Strict;
+            options.CookieOptions.Path = "/custom";
+        });
+        using var serviceProvider = services.BuildServiceProvider();
+        var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        var httpContext = new DefaultHttpContext { RequestServices = serviceProvider };
+        var context = new TokenValidatedContext(
+            httpContext,
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            oidcOptions,
+            new ClaimsPrincipal(),
+            new AuthenticationProperties())
+        {
+            TokenEndpointResponse = new OpenIdConnectMessage { AccessToken = "access-token" },
+            ProtocolMessage = new OpenIdConnectMessage()
+        };
+
+        await oidcOptions.Events.OnTokenValidated(context);
+
+        Assert.Contains(httpContext.Response.Headers.SetCookie, cookie =>
+            cookie!.StartsWith("custom-session=")
+            && cookie.Contains("path=/custom", StringComparison.OrdinalIgnoreCase)
+            && cookie.Contains("SameSite=Strict", StringComparison.OrdinalIgnoreCase)
+            && !cookie.Contains("httponly", StringComparison.OrdinalIgnoreCase)
+            && !cookie.Contains("secure", StringComparison.OrdinalIgnoreCase));
+        tokenStorage.Verify(storage => storage.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public void AddTokenHandler_RequestsAdditionalScopesAtLogin()
     {

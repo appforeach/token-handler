@@ -2,6 +2,7 @@ using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 
@@ -23,7 +24,8 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         _middleware = new AuthenticationHeaderSubstitutionMiddleware(
             _nextMock.Object,
             _tokenStorageServiceMock.Object,
-            _tokenRefreshServiceMock.Object);
+            _tokenRefreshServiceMock.Object,
+            Options.Create(new TokenHandlerOptions()));
     }
 
     [Fact]
@@ -32,7 +34,8 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         var middleware = new AuthenticationHeaderSubstitutionMiddleware(
             Mock.Of<RequestDelegate>(),
             Mock.Of<ITokenStorageService>(),
-            Mock.Of<ITokenRefreshService>());
+            Mock.Of<ITokenRefreshService>(),
+            Options.Create(new TokenHandlerOptions()));
 
         Assert.NotNull(middleware);
     }
@@ -141,7 +144,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
 
         context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string>
         {
-            { ConfigurationExtensions.AuthenticationCookieName, sessionToken }
+            { "session-id", sessionToken }
         });
 
         _tokenStorageServiceMock
@@ -155,6 +158,34 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
 
         Assert.Equal("Bearer valid-access-token", context.Request.Headers["Authorization"].ToString());
         _nextMock.Verify(next => next(context), Times.Once);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WithConfiguredCookieName_ExtractsTokenFromCookie()
+    {
+        const string sessionId = "custom-cookie-session";
+        var middleware = new AuthenticationHeaderSubstitutionMiddleware(
+            _nextMock.Object,
+            _tokenStorageServiceMock.Object,
+            _tokenRefreshServiceMock.Object,
+            Options.Create(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" }));
+        var context = new DefaultHttpContext();
+        context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string>
+        {
+            ["custom-session"] = sessionId
+        });
+        var tokenResponse = new OpenIdConnectMessage { AccessToken = "custom-access-token" };
+        _tokenStorageServiceMock
+            .Setup(store => store.GetAsync(sessionId, It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromResult<OpenIdConnectMessage?>(tokenResponse));
+        _tokenRefreshServiceMock
+            .Setup(service => service.ShouldRefresh(tokenResponse, It.IsAny<DateTimeOffset>()))
+            .Returns(false);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal("Bearer custom-access-token", context.Request.Headers.Authorization.ToString());
+        _tokenStorageServiceMock.Verify(store => store.GetAsync(sessionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -260,7 +291,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         context.Request.Headers["Authorization"] = "Basic something";
         context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string>
         {
-            { ConfigurationExtensions.AuthenticationCookieName, sessionToken }
+            { "session-id", sessionToken }
         });
 
         _tokenStorageServiceMock

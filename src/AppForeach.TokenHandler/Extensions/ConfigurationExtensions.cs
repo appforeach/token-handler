@@ -18,8 +18,6 @@ namespace AppForeach.TokenHandler.Extensions;
 
 public static class ConfigurationExtensions
 {
-    public static string AuthenticationCookieName = "session-id";
-
     /// <summary>
     /// Name of the <see cref="HttpClient"/> the token handler uses to call the token endpoint (refresh).
     /// </summary>
@@ -116,11 +114,12 @@ public static class ConfigurationExtensions
                    var sessionId = Guid.NewGuid().ToString();
                    await tokensStorage.StoreAsync(sessionId, context.TokenEndpointResponse);
 
-                   context.HttpContext.Response.Cookies.Append(AuthenticationCookieName, sessionId, new CookieOptions
-                   {
-                       HttpOnly = true,
-                       Secure = true
-                   });
+                   var tokenHandlerOptions = context.HttpContext.RequestServices
+                       .GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
+                   context.HttpContext.Response.Cookies.Append(
+                       tokenHandlerOptions.AuthenticationCookieName,
+                       sessionId,
+                       tokenHandlerOptions.CookieOptions);
 
                    if (context.Properties is not null)
                    {

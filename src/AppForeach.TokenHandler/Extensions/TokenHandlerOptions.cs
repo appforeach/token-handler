@@ -1,9 +1,17 @@
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Http;
 
 namespace AppForeach.TokenHandler.Extensions;
 
 public class TokenHandlerOptions
 {
+    public string AuthenticationCookieName { get; set; } = "session-id";
+    public CookieOptions CookieOptions { get; set; } = new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Lax
+    };
     public OpenIdConnectOptions OidcOptions { get; set; } = new();
     public CacheOptions CacheOptions { get; set; } = new();
     public AccessTokenOptions AccessTokenOptions { get; set; } = new();

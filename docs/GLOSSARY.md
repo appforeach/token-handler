@@ -14,7 +14,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Session ID** — A random GUID generated in the OIDC `OnTokenValidated` event. It is the cache key for a user's tokens and the only credential the browser holds.
 
-**`session-id` cookie** — The HttpOnly, Secure cookie carrying the session ID (`ConfigurationExtensions.AuthenticationCookieName`). Not a token and not an ASP.NET Core auth cookie.
+**Session cookie** — The cookie carrying the session ID (`TokenHandlerOptions.AuthenticationCookieName`, default `session-id`). Its attributes are configured by `TokenHandlerOptions.CookieOptions`, which defaults to HttpOnly, Secure, and SameSite=Lax. It is not a token or the ASP.NET Core auth cookie.
 
 **Header substitution** — Replacing the request's `Authorization` header with the real access token looked up from the session. Done by `AuthenticationHeaderSubstitutionMiddleware`. The middleware also accepts a `Bearer <value>` header and treats `<value>` as a session ID.
 

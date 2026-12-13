@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Endpoints;
 
@@ -56,17 +57,19 @@ internal static class TokenHandlerEndpoints
     public static async Task<Results<EmptyHttpResult, RedirectHttpResult>> Logout(
         HttpContext httpContext,
         [FromServices] ITokenStorageService tokenStorage,
-        [FromServices] ILoggerFactory loggerFactory)
+        [FromServices] ILoggerFactory loggerFactory,
+        [FromServices] IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
+        var cookieName = tokenHandlerOptions.Value.AuthenticationCookieName;
         var sessionIds = new HashSet<string>(StringComparer.Ordinal);
 
         // The middleware has replaced a session-carrying Authorization header by now; it keeps the id in Items.
-        if (TokenHandlerSessionId.Resolve(httpContext) is { } requestSessionId)
+        if (TokenHandlerSessionId.Resolve(httpContext, cookieName) is { } requestSessionId)
         {
             sessionIds.Add(requestSessionId);
         }
 
-        var hasSessionCookie = httpContext.Request.Cookies.TryGetValue(ConfigurationExtensions.AuthenticationCookieName, out var cookieSessionId)
+        var hasSessionCookie = httpContext.Request.Cookies.TryGetValue(cookieName, out var cookieSessionId)
             && !string.IsNullOrWhiteSpace(cookieSessionId);
         if (hasSessionCookie)
         {
@@ -80,7 +83,7 @@ internal static class TokenHandlerEndpoints
 
         if (hasSessionCookie)
         {
-            httpContext.Response.Cookies.Delete(ConfigurationExtensions.AuthenticationCookieName);
+            httpContext.Response.Cookies.Delete(cookieName);
         }
 
         await httpContext.SignOutAsync(CookieScheme);

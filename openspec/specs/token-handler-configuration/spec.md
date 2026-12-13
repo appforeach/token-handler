@@ -27,3 +27,21 @@ The BFF registration entry point MUST validate that OIDC authority, client ID, a
 #### Scenario: Required OIDC settings are present
 - **WHEN** BFF registration is configured with authority, client ID, and client secret
 - **THEN** registration completes without requiring a separate validation call
+
+### Requirement: Session cookie settings are configurable
+The BFF MUST use the authentication cookie name and cookie attributes configured through token handler options when issuing the session cookie. Session lookup and logout MUST use the same configured cookie name.
+
+#### Scenario: Custom cookie settings are configured
+- **GIVEN** token handler options specify a cookie name and cookie attributes
+- **WHEN** a user completes OIDC authentication
+- **THEN** the session cookie is issued with the configured name and attributes
+
+#### Scenario: Custom cookie name is used throughout the session lifecycle
+- **GIVEN** token handler options specify a custom authentication cookie name
+- **WHEN** a request carries that cookie or logout is performed
+- **THEN** the BFF reads the session from that cookie and deletes that cookie during logout
+
+#### Scenario: Default cookie settings are used
+- **GIVEN** the host does not override the cookie settings
+- **WHEN** a user completes OIDC authentication
+- **THEN** the session cookie is named `session-id` and has `HttpOnly`, `Secure`, and `SameSite=Lax`

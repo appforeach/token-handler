@@ -18,17 +18,14 @@
 
 ## 2. Session cookie settings
 
-**From:** [ConfigurationExtensions.cs:145](../src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs) (SameSite) and [TokenHandlerOptions.cs:5](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (Cookie Settings, Sliding ? Absolute Expiration, Cookie Name).
+**From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (cookie lifetime).
 
-**Now:** `OnTokenValidated` sets the `session-id` cookie with only `HttpOnly` and `Secure`: no `SameSite` (the browser's default applies), no expiry (it is a browser-session cookie), no path or domain. The name is a mutable `public static` field, `ConfigurationExtensions.AuthenticationCookieName`, read by the middleware and the controllers. The server-side session has no lifetime of its own beyond the cache entry and the refresh token.
+**Now:** Session cookie name and attributes are configurable through `TokenHandlerOptions`; defaults are `session-id`, HttpOnly, Secure, and SameSite=Lax. Issuance, lookup, and logout use the same configured name. The cookie has no explicit expiry (it is a browser-session cookie), and the server-side session has no lifetime of its own beyond the cache entry and refresh token.
 
 **Do:**
-- Add cookie options: name (default `session-id`; consider the `__Host-` prefix), `SameSite`, path, domain.
-- Choose the `SameSite` default and test it with the sample flow (Keycloak redirects back to `/signin-oidc`, then on to the frontend on :3000). `Strict` can leave the cookie off the first request after that cross-site redirect.
 - Decide the session lifetime model: sliding (extended on activity, e.g. by the middleware) or absolute (a hard cap, after which refresh stops). The cookie expiry and the cache entry lifetime from task 1 must agree with it.
-- Replace the static field with the option.
 
-**Done when:** name, `SameSite` and expiration are configurable with documented defaults, the middleware and the endpoints read the name from options, and tests cover the cookie attributes.
+**Done when:** session cookie lifetime is defined and coordinated with the cache entry lifetime.
 
 ## 3. Report why a token refresh failed
 

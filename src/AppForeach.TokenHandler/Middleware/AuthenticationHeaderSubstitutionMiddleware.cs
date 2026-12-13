@@ -1,5 +1,7 @@
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using AppForeach.TokenHandler.Extensions;
 
 namespace AppForeach.TokenHandler.Middleware;
 
@@ -8,22 +10,25 @@ public class AuthenticationHeaderSubstitutionMiddleware
     private readonly RequestDelegate _next;
     private readonly ITokenStorageService _tokenStorageService;
     private readonly ITokenRefreshService _tokenRefreshService;
+    private readonly TokenHandlerOptions _tokenHandlerOptions;
 
     const string AuthenticationHeaderName = "Authorization";
 
     public AuthenticationHeaderSubstitutionMiddleware(
         RequestDelegate next,
         ITokenStorageService tokenStorageService,
-        ITokenRefreshService tokenRefreshService)
+        ITokenRefreshService tokenRefreshService,
+        IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
         _next = next;
         _tokenStorageService = tokenStorageService;
         _tokenRefreshService = tokenRefreshService;
+        _tokenHandlerOptions = tokenHandlerOptions.Value;
     }
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var sessionId = TokenHandlerSessionId.FromRequest(context.Request);
+        var sessionId = TokenHandlerSessionId.FromRequest(context.Request, _tokenHandlerOptions.AuthenticationCookieName);
 
         if (sessionId is not null)
         {
