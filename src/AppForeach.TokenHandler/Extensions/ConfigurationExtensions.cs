@@ -41,7 +41,7 @@ public static class ConfigurationExtensions
         services.AddStackExchangeRedisCache(options => options.InstanceName = "TokenHandler_");
         services.AddOptions<RedisCacheOptions>()
             .Configure<IOptions<TokenHandlerOptions>>((redisOptions, tokenHandlerOptions) =>
-                redisOptions.Configuration = tokenHandlerOptions.Value.RedisConnectionString);
+                redisOptions.Configuration = tokenHandlerOptions.Value.CacheOptions.RedisConnectionString);
 
         services.AddHybridCache();
         services.AddHttpClient(TokenHandlerHttpClientName);

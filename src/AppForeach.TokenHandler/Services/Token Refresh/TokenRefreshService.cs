@@ -35,7 +35,7 @@ public class TokenRefreshService : ITokenRefreshService
         }
 
         var jwt = _tokenHandler.ReadJwtToken(tokenResponse.AccessToken);
-        return jwt.ValidTo <= now.Add(_tokenHandlerOptions.RefreshBeforeExpirationInMinutes).UtcDateTime;
+        return jwt.ValidTo <= now.Add(_tokenHandlerOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes).UtcDateTime;
     }
 
     public async Task<OpenIdConnectMessage?> RefreshAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)

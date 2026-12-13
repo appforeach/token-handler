@@ -270,7 +270,7 @@ public class TokenHandlerPipelineTests
             options.OidcOptions.Authority = "https://idp.test/realms/poc";
             options.OidcOptions.ClientId = "bff";
             options.OidcOptions.ClientSecret = "secret";
-            options.RedisConnectionString = "redis.example:6379";
+            options.CacheOptions.RedisConnectionString = "redis.example:6379";
         });
 
         // Static IdP metadata, so the OIDC handler never calls the authority.

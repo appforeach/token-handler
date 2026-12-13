@@ -30,7 +30,7 @@ internal class Program
             {
                 options.OidcOptions.Scope.Add(scope);
             }
-            options.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
+            options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
         });
 
         // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".

@@ -18,8 +18,8 @@ public static class ExpiringTokensRefreshWorkerExtensions
             options.OidcOptions.Authority = configuration.GetValue<string>("Keycloak:Authority");
             options.OidcOptions.ClientId = configuration.GetValue<string>("Keycloak:ClientId");
             options.OidcOptions.ClientSecret = configuration.GetValue<string>("Keycloak:ClientSecret");
-            options.RefreshBeforeExpirationInMinutes = refreshWorkerOptions?.RefreshBeforeExpirationInMinutes ?? TimeSpan.FromMinutes(5);
-            options.RedisConnectionString = configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
+            options.AccessTokenOptions.RefreshBeforeExpirationInMinutes = refreshWorkerOptions?.RefreshBeforeExpirationInMinutes ?? TimeSpan.FromMinutes(5);
+            options.CacheOptions.RedisConnectionString = configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
         });
 
         services.AddHostedService<ExpiringTokensRefreshWorker>();

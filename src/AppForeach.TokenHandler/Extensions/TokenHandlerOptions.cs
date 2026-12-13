@@ -5,13 +5,14 @@ namespace AppForeach.TokenHandler.Extensions;
 public class TokenHandlerOptions
 {
     public OpenIdConnectOptions OidcOptions { get; set; } = new();
-    public TimeSpan RefreshBeforeExpirationInMinutes { get; set; } = TimeSpan.FromMinutes(5);
-    public string RedisConnectionString { get; set; } = string.Empty;
+    public CacheOptions CacheOptions { get; set; } = new();
+    public AccessTokenOptions AccessTokenOptions { get; set; } = new();
+    public RefreshTokenOptions RefreshTokenOptions { get; set; } = new();
 
     internal void ValidateRequiredOptions()
     {
         var missingOptions = new List<string>();
-        if (string.IsNullOrWhiteSpace(RedisConnectionString))
+        if (string.IsNullOrWhiteSpace(CacheOptions?.RedisConnectionString))
             missingOptions.Add("Redis:ConnectionString");
 
         if (string.IsNullOrWhiteSpace(OidcOptions?.Authority))

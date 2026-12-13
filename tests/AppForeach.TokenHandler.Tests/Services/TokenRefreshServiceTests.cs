@@ -86,7 +86,10 @@ public class TokenRefreshServiceTests
                 ClientId = "client-id",
                 ClientSecret = "client-secret"
             },
-            RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
+            AccessTokenOptions = new AccessTokenOptions
+            {
+                RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
+            }
         });
 
         var service = CreateService(httpClientFactory.Object, options.Value);
@@ -116,7 +119,10 @@ public class TokenRefreshServiceTests
 
         return CreateService(httpClientFactory.Object, new TokenHandlerOptions
         {
-            RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
+            AccessTokenOptions = new AccessTokenOptions
+            {
+                RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
+            }
         });
     }
 

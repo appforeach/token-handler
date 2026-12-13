@@ -39,7 +39,7 @@ public class ConfigurationExtensionsTests
     public void AddTokenHandler_ThrowsWhenRequiredOidcOptionsAreMissing()
     {
         var services = new ServiceCollection();
-        services.AddTokenHandler(options => options.RedisConnectionString = "redis.example:6379");
+        services.AddTokenHandler(options => options.CacheOptions.RedisConnectionString = "redis.example:6379");
         using var serviceProvider = services.BuildServiceProvider();
 
         var exception = Assert.Throws<InvalidOperationException>(
@@ -83,7 +83,7 @@ public class ConfigurationExtensionsTests
             options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
             options.OidcOptions.RequireHttpsMetadata = false;
             options.OidcOptions.Events = customEvents;
-            options.RedisConnectionString = "redis.example:6379";
+            options.CacheOptions.RedisConnectionString = "redis.example:6379";
         });
 
         // Assert
@@ -102,7 +102,7 @@ public class ConfigurationExtensionsTests
         Assert.NotNull(configuredOptions.Events.OnTokenValidated);
 
         var infrastructureOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-        Assert.Equal("redis.example:6379", infrastructureOptions.RedisConnectionString);
+        Assert.Equal("redis.example:6379", infrastructureOptions.CacheOptions.RedisConnectionString);
         Assert.Equal(
             "redis.example:6379",
             serviceProvider.GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>().Value.Configuration);
@@ -118,7 +118,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
-            options.RedisConnectionString = connectionString!;
+            options.CacheOptions.RedisConnectionString = connectionString!;
             options.OidcOptions.Authority = "https://idp.example/realms/test";
             options.OidcOptions.ClientId = "refresh-worker";
             options.OidcOptions.ClientSecret = "test-secret";
@@ -137,7 +137,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
-            options.RedisConnectionString = "redis.example:6379";
+            options.CacheOptions.RedisConnectionString = "redis.example:6379";
             options.OidcOptions.Authority = "https://idp.example/realms/test";
             options.OidcOptions.ClientId = "refresh-worker";
             options.OidcOptions.ClientSecret = "test-secret";
@@ -307,14 +307,14 @@ public class ConfigurationExtensionsTests
             options.OidcOptions.Authority = "https://idp.example/realms/test";
             options.OidcOptions.ClientId = "refresh-worker";
             options.OidcOptions.ClientSecret = "test-secret";
-            options.RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(2);
-            options.RedisConnectionString = "redis.example:6379";
+            options.AccessTokenOptions.RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(2);
+            options.CacheOptions.RedisConnectionString = "redis.example:6379";
         });
 
         var serviceProvider = services.BuildServiceProvider();
         var configuredOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
 
-        Assert.Equal(TimeSpan.FromMinutes(2), configuredOptions.RefreshBeforeExpirationInMinutes);
+        Assert.Equal(TimeSpan.FromMinutes(2), configuredOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
     }
 
     private static IServiceCollection RegisterTokenHandler(
@@ -326,7 +326,7 @@ public class ConfigurationExtensionsTests
             options.OidcOptions.Authority = "https://idp.example/realms/test";
             options.OidcOptions.ClientId = "test-client";
             options.OidcOptions.ClientSecret = "test-secret";
-            options.RedisConnectionString = "redis.example:6379";
+            options.CacheOptions.RedisConnectionString = "redis.example:6379";
             configureOptions?.Invoke(options);
         });
     }

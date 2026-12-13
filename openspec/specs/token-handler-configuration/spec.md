@@ -7,14 +7,14 @@ Defines the required configuration and validation behavior for token handler reg
 ## Requirements
 
 ### Requirement: Redis configuration is required for token persistence
-The token persistence and refresh infrastructure MUST require a non-empty Redis connection string and MUST fail options resolution when the value is absent or whitespace.
+The token persistence and refresh infrastructure MUST require a non-empty Redis connection string in the cache options group and MUST fail options resolution when the value is absent or whitespace.
 
 #### Scenario: Redis connection string is omitted
-- **WHEN** token handler options are resolved with token persistence and refresh infrastructure configured without a Redis connection string
+- **WHEN** token handler options are resolved with token persistence and refresh infrastructure configured without a Redis connection string in cache options
 - **THEN** options resolution fails with an exception identifying the missing Redis connection string
 
 #### Scenario: Redis connection string is configured
-- **WHEN** the token persistence and refresh infrastructure is configured with a non-empty Redis connection string
+- **WHEN** the token persistence and refresh infrastructure is configured with a non-empty Redis connection string in cache options
 - **THEN** the distributed cache uses that connection string for token persistence
 
 ### Requirement: BFF registration validates required OIDC settings

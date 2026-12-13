@@ -33,8 +33,8 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         Assert.Equal("test-secret", oidcOptions.ClientSecret);
 
         var infrastructureOptions = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-        Assert.Equal("redis.example:6379", infrastructureOptions.RedisConnectionString);
-        Assert.Equal(TimeSpan.FromMinutes(8), infrastructureOptions.RefreshBeforeExpirationInMinutes);
+        Assert.Equal("redis.example:6379", infrastructureOptions.CacheOptions.RedisConnectionString);
+        Assert.Equal(TimeSpan.FromMinutes(8), infrastructureOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
 
         var workerOptions = provider.GetRequiredService<IOptions<ExpiringTokensRefreshWorkerOptions>>().Value;
         Assert.Equal(TimeSpan.FromSeconds(30), workerOptions.PollingIntervalInMinutes);
