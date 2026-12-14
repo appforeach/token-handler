@@ -21,20 +21,20 @@ internal class Program
 
         builder.Services.AddTokenHandler(options =>
         {
-        options.ConfigureOidcOptions = oidcOptions =>
-        {
-            oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-            oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-            oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
-            // The local sample Keycloak endpoint uses HTTP. Keep HTTPS metadata enforcement in every other environment.
-            oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-            oidcOptions.CallbackPath = "/gateway/signin-oidc";
-            oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
-            foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
+            options.ConfigureOidcOptions = oidcOptions =>
             {
-                oidcOptions.Scope.Add(scope);
-            }
-        };
+                oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
+                oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
+                oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
+                // The local sample Keycloak endpoint uses HTTP. Keep HTTPS metadata enforcement in every other environment.
+                oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+                oidcOptions.CallbackPath = "/gateway/signin-oidc";
+                oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+                foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
+                {
+                    oidcOptions.Scope.Add(scope);
+                }
+            };
             options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
         });
 
