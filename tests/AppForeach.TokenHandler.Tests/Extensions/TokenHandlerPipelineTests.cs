@@ -46,18 +46,42 @@ public class TokenHandlerPipelineTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData("Cookie", SessionCookie)]
-    [InlineData("Authorization", JwtBearerDefaults.AuthenticationScheme + " session-1")]
-    public async Task UserInfo_WithSession_ReturnsThePlaceholderAsText(string header, string value)
+    [Fact]
+    public async Task UserInfo_WithSessionCookie_ReturnsThePlaceholderAsText()
     {
         await using var host = await StartHostAsync();
 
-        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", (header, value)));
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie)));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("TBD", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task UserInfo_WithBearerAccessTokenButNoCookie_Returns401()
+    {
+        await using var host = await StartHostAsync();
+
+        var response = await host.Client.SendAsync(Get(
+            "/TokenHandler/userinfo",
+            ("Authorization", JwtBearerDefaults.AuthenticationScheme + " access-token")));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UserInfo_WithSessionCookieAndBearerHeader_AuthenticatesCookieSession()
+    {
+        await using var host = await StartHostAsync();
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/TokenHandler/userinfo");
+        request.Headers.TryAddWithoutValidation("Cookie", SessionCookie);
+        request.Headers.TryAddWithoutValidation("Authorization", JwtBearerDefaults.AuthenticationScheme + " caller-access-token");
+
+        var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -173,13 +197,13 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
-    public async Task Logout_WithHeaderSession_RemovesIt()
+    public async Task Logout_WithBearerAccessTokenAndNoCookie_LeavesSessionInStorage()
     {
         await using var host = await StartHostAsync();
 
-        await host.Client.SendAsync(Get("/TokenHandler/logout", ("Authorization", JwtBearerDefaults.AuthenticationScheme + " session-1")));
+        await host.Client.SendAsync(Get("/TokenHandler/logout", ("Authorization", JwtBearerDefaults.AuthenticationScheme + " access-token")));
 
-        Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
+        Assert.True(host.Storage.Sessions.ContainsKey("session-1"));
     }
 
     [Fact]
@@ -216,7 +240,7 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync();
 
-        var response = await host.Client.PostAsync("/TokenHandler/something-else", null);
+        var response = await host.Client.SendAsync(Get("/TokenHandler/something-else", ("Cookie", SessionCookie)));
 
         Assert.Equal(Proxied, await response.Content.ReadAsStringAsync());
     }
@@ -228,7 +252,8 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync(useAuthorizationAfterRouting: false);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Client.GetAsync("/TokenHandler/userinfo"));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie))));
 
         Assert.Contains("authorization", exception.Message);
     }

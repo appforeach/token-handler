@@ -45,7 +45,7 @@ The BFF registration entry point MUST apply host-provided OIDC configuration to 
 - **THEN** options resolution fails with an exception identifying each missing setting
 
 ### Requirement: Session cookie settings are configurable
-The BFF MUST use the authentication cookie name and cookie attributes configured through token handler options when issuing the session cookie. Session lookup and logout MUST use the same configured cookie name.
+The BFF MUST use the authentication cookie name and cookie attributes configured through token handler options when issuing the session cookie. Session lookup and logout MUST use the same configured cookie name. A Bearer Authorization value MUST NOT be interpreted as a session ID.
 
 #### Scenario: Custom cookie settings are configured
 - **GIVEN** token handler options specify a cookie name and cookie attributes
@@ -61,3 +61,13 @@ The BFF MUST use the authentication cookie name and cookie attributes configured
 - **GIVEN** the host does not override the cookie settings
 - **WHEN** a user completes OIDC authentication
 - **THEN** the session cookie is named `session-id` and has `HttpOnly`, `Secure`, and `SameSite=Lax`
+
+#### Scenario: Bearer access token is not used as a session ID
+- **GIVEN** a request has an `Authorization: Bearer` value but no configured session cookie
+- **WHEN** the BFF resolves the session for token substitution or session authentication
+- **THEN** the Bearer value is not looked up as a session ID and no session is resolved from it
+
+#### Scenario: Cookie session is used when a Bearer header is also present
+- **GIVEN** a request has a valid configured session cookie and an `Authorization: Bearer` header
+- **WHEN** the BFF resolves the session
+- **THEN** it resolves the session from the cookie

@@ -14,7 +14,7 @@ namespace AppForeach.TokenHandler.Middleware;
 
 /// <summary>
 /// The <see cref="TokenHandlerSessionDefaults.AuthenticationScheme"/> scheme: the request is authenticated when its
-/// session id (see <see cref="TokenHandlerSessionId"/>) names a session in token storage. The principal carries the
+/// configured session cookie names a session in token storage. The principal carries the
 /// session id and the claims of the session's stored ID token, with the name and role claim types of the OIDC
 /// scheme, so role and claim requirements work as they would against the user who logged in. The challenge is the
 /// base class's 401.
@@ -34,7 +34,7 @@ internal sealed class TokenHandlerSessionAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var sessionId = TokenHandlerSessionId.Resolve(Context, tokenHandlerOptions.Value.AuthenticationCookieName);
+        var sessionId = Context.Request.GetSessionId(tokenHandlerOptions.Value.AuthenticationCookieName);
         if (sessionId is null)
         {
             return AuthenticateResult.NoResult();
