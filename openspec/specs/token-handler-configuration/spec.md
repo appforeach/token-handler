@@ -18,15 +18,31 @@ The token persistence and refresh infrastructure MUST require a non-empty Redis 
 - **THEN** the distributed cache uses that connection string for token persistence
 
 ### Requirement: BFF registration validates required OIDC settings
-The BFF registration entry point MUST validate that OIDC authority, client ID, and client secret are present and report missing values during configuration.
+The BFF registration entry point MUST apply host-provided OIDC configuration to the named OIDC options after applying library defaults, and MUST validate that authority, client ID, and client secret are present in the configured options. The refresh worker MUST configure and validate the same required OIDC values without registering an authentication scheme.
 
-#### Scenario: Required OIDC setting is missing
-- **WHEN** BFF registration is configured with one or more missing required OIDC settings
+#### Scenario: Required OIDC setting is missing in BFF registration
+- **WHEN** BFF registration resolves its token handler settings with one or more required OIDC values missing from `ConfigureOidcOptions`
 - **THEN** registration fails with an exception identifying each missing setting
 
-#### Scenario: Required OIDC settings are present
-- **WHEN** BFF registration is configured with authority, client ID, and client secret
-- **THEN** registration completes without requiring a separate validation call
+#### Scenario: Required OIDC settings are present in BFF registration
+- **WHEN** the BFF callback configures authority, client ID, and client secret
+- **THEN** the named OIDC options contain those values and registration can resolve them successfully
+
+#### Scenario: Host OIDC configuration overrides library defaults
+- **WHEN** the BFF callback sets an OIDC option also assigned by the library
+- **THEN** the resolved named OIDC options contain the host callback's value
+
+#### Scenario: Host OIDC event handlers coexist with token session creation
+- **WHEN** the BFF callback configures OIDC event handlers
+- **THEN** host handlers run and successful token validation still creates the token handler session and cookie
+
+#### Scenario: Refresh worker configures OIDC without authentication
+- **WHEN** the refresh worker callback configures authority, client ID, and client secret
+- **THEN** the refresh service can resolve those values from the named OIDC options without an OIDC authentication scheme being registered
+
+#### Scenario: Required OIDC setting is missing in refresh worker registration
+- **WHEN** refresh worker registration resolves its token handler settings with one or more required OIDC values missing from `ConfigureOidcOptions`
+- **THEN** options resolution fails with an exception identifying each missing setting
 
 ### Requirement: Session cookie settings are configurable
 The BFF MUST use the authentication cookie name and cookie attributes configured through token handler options when issuing the session cookie. Session lookup and logout MUST use the same configured cookie name.

@@ -17,14 +17,17 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
   builder.Services.AddTokenHandler(options =>
         {
             var keycloak = builder.Configuration.GetSection("Keycloak");
-            options.OidcOptions.Authority = keycloak["Authority"];
-            options.OidcOptions.ClientId = keycloak["ClientId"];
-            options.OidcOptions.ClientSecret = keycloak["ClientSecret"];
-            foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+            options.ConfigureOidcOptions = oidcOptions =>
             {
-                options.OidcOptions.Scope.Add(scope);
-            }
-            options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
+                oidcOptions.Authority = keycloak["Authority"];
+                oidcOptions.ClientId = keycloak["ClientId"];
+                oidcOptions.ClientSecret = keycloak["ClientSecret"];
+                foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+                {
+                    oidcOptions.Scope.Add(scope);
+                }
+            };
+            options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
         });
 
   var app = builder.Build();
@@ -41,7 +44,7 @@ Call `app.UseAuthorization()` right after `app.UseRouting()` when your host call
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 
-Authority and client credentials are required. `AddTokenHandler` reports missing OIDC values when `TokenHandlerOptions` is first resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving the options fails if it is missing or whitespace. Configure OIDC values, scopes, and callback paths directly on `options.OidcOptions`; the refresh window and Redis connection remain on `TokenHandlerOptions`. The session cookie is configured with `options.AuthenticationCookieName` and `options.CookieOptions`; defaults are `session-id`, `HttpOnly = true`, `Secure = true`, and `SameSite = Lax`. These settings control session cookie issuance, request lookup, and logout deletion.
+Authority and client credentials are required. Configure OIDC settings through `TokenHandlerOptions.ConfigureOidcOptions`; the action is applied to the named `"oidc"` options after library defaults, so host values take precedence. The library preserves its session event handlers alongside host event handlers. Missing OIDC values are reported when the named OIDC options are resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving `TokenHandlerOptions` fails if it is absent or whitespace. The refresh window and Redis connection remain on `TokenHandlerOptions`. The session cookie is configured with `options.AuthenticationCookieName` and `options.CookieOptions`; defaults are `session-id`, `HttpOnly = true`, `Secure = true`, and `SameSite = Lax`. These settings control session cookie issuance, request lookup, and logout deletion.
 
 ### Token exchange
 

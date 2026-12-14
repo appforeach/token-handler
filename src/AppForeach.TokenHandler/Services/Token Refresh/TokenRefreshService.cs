@@ -2,6 +2,7 @@ using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Models;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Globalization;
@@ -19,16 +20,19 @@ public class TokenRefreshService : ITokenRefreshService
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly TokenHandlerOptions _tokenHandlerOptions;
+    private readonly IOptionsMonitor<OpenIdConnectOptions> _oidcOptions;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly JwtSecurityTokenHandler _tokenHandler = new();
 
     public TokenRefreshService(
         IHttpClientFactory httpClientFactory,
         IOptions<TokenHandlerOptions> options,
+        IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
         IDateTimeProvider dateTimeProvider)
     {
         _httpClientFactory = httpClientFactory;
         _tokenHandlerOptions = options.Value;
+        _oidcOptions = oidcOptions;
         _dateTimeProvider = dateTimeProvider;
     }
 
@@ -55,7 +59,8 @@ public class TokenRefreshService : ITokenRefreshService
             return null;
         }
 
-        var tokenEndpoint = $"{_tokenHandlerOptions.OidcOptions.Authority!.TrimEnd('/')}/protocol/openid-connect/token";
+        var oidcOptions = _oidcOptions.Get("oidc");
+        var tokenEndpoint = $"{oidcOptions.Authority!.TrimEnd('/')}/protocol/openid-connect/token";
 
         var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
         {
@@ -63,8 +68,8 @@ public class TokenRefreshService : ITokenRefreshService
             {
                 ["grant_type"] = "refresh_token",
                 ["refresh_token"] = tokenResponse.RefreshToken,
-                ["client_id"] = _tokenHandlerOptions.OidcOptions.ClientId!,
-                ["client_secret"] = _tokenHandlerOptions.OidcOptions.ClientSecret!
+                ["client_id"] = oidcOptions.ClientId!,
+                ["client_secret"] = oidcOptions.ClientSecret!
             })
         };
 

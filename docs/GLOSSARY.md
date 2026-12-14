@@ -40,7 +40,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **OIDC scheme (`"oidc"`)** — The name of the ASP.NET Core `OpenIdConnect` authentication scheme registered by `AddTokenHandler` for the BFF login. Token exchange does not use it; it has its own client settings in `TokenExchangeOptions`.
 
-**OIDC options** — Authority, client credentials, scopes, and callback paths configured through `TokenHandlerOptions.OidcOptions`, an `OpenIdConnectOptions` instance used by the BFF and token refresh worker. Authority, client ID, and client secret are required.
+**OIDC options** — Authority, client credentials, scopes, and callback paths configured by `TokenHandlerOptions.ConfigureOidcOptions`, an `Action<OpenIdConnectOptions>` applied to the named `"oidc"` options used by the BFF and token refresh worker. Authority, client ID, and client secret are required.
 
 **Authorization code flow** — The login flow used by the BFF: browser redirected to Keycloak, code returned to the callback (`/signin-oidc`), code redeemed for tokens server-side.
 
@@ -60,7 +60,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Exchange client** — The Keycloak client that requests the exchange, set in `TokenExchangeOptions` (`TokenExchange:Authority`, `ClientId`, `ClientSecret`, optional `TokenEndpoint`; the samples copy them from `Keycloak:*`). `bff` in Poc.Yarp, `api` in Poc.Api.
 
-**Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.OidcOptions.Scope` (often populated from `Keycloak:AdditionalScopes`).
+**Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.ConfigureOidcOptions` (often populated from `Keycloak:AdditionalScopes`).
 
 **Subject token** — The incoming token being exchanged (the user's current access token).
 

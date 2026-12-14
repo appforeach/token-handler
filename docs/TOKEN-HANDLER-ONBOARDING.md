@@ -21,7 +21,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | What | Where |
 |---|---|
 | Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Extensions/ConfigurationExtensions.cs](../src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs) |
-| OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.OidcOptions` (`OpenIdConnectOptions`) |
+| OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.ConfigureOidcOptions` (`Action<OpenIdConnectOptions>`) |
 | Infrastructure and session cookie options: refresh window, Redis connection, cookie name and attributes | [Extensions/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) |
 | Cookie → bearer swap, inline refresh | [Middleware/AuthenticationHeaderSubstitutionMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/AuthenticationHeaderSubstitutionMiddleware.cs) |
 | `MapTokenHandlerEndpoints`, `TokenHandlerEndpointOptions` (route prefix and paths) | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
@@ -58,22 +58,25 @@ builder.Services.AddReverseProxy()
 builder.Services.AddTokenHandler(options =>
 {
     var keycloak = builder.Configuration.GetSection("Keycloak");
-    options.OidcOptions.Authority = keycloak["Authority"];      // http://localhost:8080/realms/poc
-    options.OidcOptions.ClientId = keycloak["ClientId"];        // bff
-    options.OidcOptions.ClientSecret = keycloak["ClientSecret"];
-    options.OidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment(); // Local Keycloak uses HTTP.
-    foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+    options.ConfigureOidcOptions = oidcOptions =>
     {
-        options.OidcOptions.Scope.Add(scope);
-    }
-    options.OidcOptions.CallbackPath = "/gateway/signin-oidc";
-    options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+        oidcOptions.Authority = keycloak["Authority"];      // http://localhost:8080/realms/poc
+        oidcOptions.ClientId = keycloak["ClientId"];        // bff
+        oidcOptions.ClientSecret = keycloak["ClientSecret"];
+        oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment(); // Local Keycloak uses HTTP.
+        foreach (var scope in keycloak.GetSection("AdditionalScopes").Get<List<string>>() ?? [])
+        {
+            oidcOptions.Scope.Add(scope);
+        }
+        oidcOptions.CallbackPath = "/gateway/signin-oidc";
+        oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+    };
     // Defaults: name = "session-id", HttpOnly = true, Secure = true, SameSite = Lax.
     // Override options.AuthenticationCookieName and options.CookieOptions when needed.
-    options.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
+    options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
 });
 
-`Authority`, `ClientId`, and `ClientSecret` are required. `AddTokenHandler` validates them when `TokenHandlerOptions` is first resolved and lists missing `OidcOptions` values. Set `Redis:ConnectionString` explicitly as well; resolving the options fails if it is absent or whitespace. Neither OIDC nor Redis configuration has a placeholder fallback.
+`Authority`, `ClientId`, and `ClientSecret` are required. The callback configures the named `"oidc"` options after library defaults, so host values override defaults; library session event handlers are composed with host handlers. Missing OIDC settings are reported when those named options are resolved. Set `Redis:ConnectionString` explicitly as well; resolving `TokenHandlerOptions` fails if it is absent or whitespace. Neither OIDC nor Redis configuration has a placeholder fallback. The refresh worker sets the same `ConfigureOidcOptions` property from its Keycloak configuration and reads the resulting named options without registering authentication.
 
 The opaque session cookie uses `TokenHandlerOptions.AuthenticationCookieName` and `TokenHandlerOptions.CookieOptions`. The same configured name is used when the BFF resolves a session from a request and when logout deletes the cookie. Hosts that used the former `ConfigurationExtensions.AuthenticationCookieName` field should set `options.AuthenticationCookieName` in the `AddTokenHandler` callback instead.
 

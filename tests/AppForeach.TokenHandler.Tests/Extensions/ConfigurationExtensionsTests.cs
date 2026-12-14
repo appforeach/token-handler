@@ -25,22 +25,24 @@ public class ConfigurationExtensionsTests
             .ReturnsAsync("session-from-token-service");
         var services = new ServiceCollection();
         services.AddSingleton(tokenService.Object);
-        RegisterTokenHandler(services, options =>
-        {
-            options.AuthenticationCookieName = "custom-session";
-            options.CookieOptions.HttpOnly = false;
-            options.CookieOptions.Secure = false;
-            options.CookieOptions.SameSite = SameSiteMode.Strict;
-            options.CookieOptions.Path = "/custom";
-            options.OidcOptions.Events = new OpenIdConnectEvents
+        RegisterTokenHandler(
+            services,
+            options =>
+            {
+                options.AuthenticationCookieName = "custom-session";
+                options.CookieOptions.HttpOnly = false;
+                options.CookieOptions.Secure = false;
+                options.CookieOptions.SameSite = SameSiteMode.Strict;
+                options.CookieOptions.Path = "/custom";
+            },
+            oidcOptions => oidcOptions.Events = new OpenIdConnectEvents
             {
                 OnTokenValidated = _ =>
                 {
                     configuredEventInvoked = true;
                     return Task.CompletedTask;
                 }
-            };
-        });
+            });
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
         var httpContext = new DefaultHttpContext { RequestServices = serviceProvider };
@@ -75,10 +77,10 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        RegisterTokenHandler(services, options =>
+        RegisterTokenHandler(services, configureOidcOptions: options =>
         {
-            options.OidcOptions.Scope.Add("api-audience");
-            options.OidcOptions.Scope.Add("internalapi-audience");
+            options.Scope.Add("api-audience");
+            options.Scope.Add("internalapi-audience");
         });
 
         // Assert
@@ -95,15 +97,16 @@ public class ConfigurationExtensionsTests
     public void AddTokenHandler_ThrowsWhenRequiredOidcOptionsAreMissing()
     {
         var services = new ServiceCollection();
-        services.AddTokenHandler(options => options.CacheOptions.RedisConnectionString = "redis.example:6379");
+        services.AddTokenHandler(
+            options => options.CacheOptions.RedisConnectionString = "redis.example:6379");
         using var serviceProvider = services.BuildServiceProvider();
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
-        Assert.Contains("OidcOptions.Authority", exception.Message);
-        Assert.Contains("OidcOptions.ClientId", exception.Message);
-        Assert.Contains("OidcOptions.ClientSecret", exception.Message);
+        Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
+        Assert.Contains("ConfigureOidcOptions.ClientId", exception.Message);
+        Assert.Contains("ConfigureOidcOptions.ClientSecret", exception.Message);
     }
 
     [Fact]
@@ -129,18 +132,23 @@ public class ConfigurationExtensionsTests
         };
 
         // Act
-        var result = RegisterTokenHandler(services, options =>
-        {
-            configureCalls++;
-            options.OidcOptions.Authority = expectedAuthority;
-            options.OidcOptions.ClientId = expectedClientId;
-            options.OidcOptions.ClientSecret = expectedClientSecret;
-            options.OidcOptions.CallbackPath = "/gateway/signin-oidc";
-            options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
-            options.OidcOptions.RequireHttpsMetadata = false;
-            options.OidcOptions.Events = customEvents;
-            options.CacheOptions.RedisConnectionString = "redis.example:6379";
-        });
+        var result = RegisterTokenHandler(
+            services,
+            options =>
+            {
+                options.CacheOptions.RedisConnectionString = "redis.example:6379";
+            },
+            oidcOptions =>
+            {
+                configureCalls++;
+                oidcOptions.Authority = expectedAuthority;
+                oidcOptions.ClientId = expectedClientId;
+                oidcOptions.ClientSecret = expectedClientSecret;
+                oidcOptions.CallbackPath = "/gateway/signin-oidc";
+                oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+                oidcOptions.RequireHttpsMetadata = false;
+                oidcOptions.Events = customEvents;
+            });
 
         // Assert
         Assert.Same(services, result);
@@ -162,7 +170,7 @@ public class ConfigurationExtensionsTests
         Assert.Equal(
             "redis.example:6379",
             serviceProvider.GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>().Value.Configuration);
-        Assert.Equal(1, configureCalls);
+        Assert.Equal(2, configureCalls); // Once during TokenHandlerOptions validation and once for the named OIDC options.
     }
 
     [Theory]
@@ -172,13 +180,17 @@ public class ConfigurationExtensionsTests
     public void AddExpiringTokensRefreshInfrastructure_ThrowsWhenOptionsAreResolvedWithoutRedisConnectionString(string? connectionString)
     {
         var services = new ServiceCollection();
-        services.AddExpiringTokensRefreshInfrastructure(options =>
-        {
-            options.CacheOptions.RedisConnectionString = connectionString!;
-            options.OidcOptions.Authority = "https://idp.example/realms/test";
-            options.OidcOptions.ClientId = "refresh-worker";
-            options.OidcOptions.ClientSecret = "test-secret";
-        });
+        services.AddExpiringTokensRefreshInfrastructure(
+            options =>
+            {
+                options.CacheOptions.RedisConnectionString = connectionString!;
+                options.ConfigureOidcOptions = oidcOptions =>
+                {
+                    oidcOptions.Authority = "https://idp.example/realms/test";
+                    oidcOptions.ClientId = "refresh-worker";
+                    oidcOptions.ClientSecret = "test-secret";
+                };
+            });
         using var serviceProvider = services.BuildServiceProvider();
 
         var exception = Assert.Throws<InvalidOperationException>(
@@ -191,13 +203,17 @@ public class ConfigurationExtensionsTests
     public void AddExpiringTokensRefreshInfrastructure_UsesConfiguredRedisConnectionString()
     {
         var services = new ServiceCollection();
-        services.AddExpiringTokensRefreshInfrastructure(options =>
-        {
-            options.CacheOptions.RedisConnectionString = "redis.example:6379";
-            options.OidcOptions.Authority = "https://idp.example/realms/test";
-            options.OidcOptions.ClientId = "refresh-worker";
-            options.OidcOptions.ClientSecret = "test-secret";
-        });
+        services.AddExpiringTokensRefreshInfrastructure(
+            options =>
+            {
+                options.CacheOptions.RedisConnectionString = "redis.example:6379";
+                options.ConfigureOidcOptions = oidcOptions =>
+                {
+                    oidcOptions.Authority = "https://idp.example/realms/test";
+                    oidcOptions.ClientId = "refresh-worker";
+                    oidcOptions.ClientSecret = "test-secret";
+                };
+            });
 
         using var serviceProvider = services.BuildServiceProvider();
         var redisOptions = serviceProvider
@@ -289,12 +305,7 @@ public class ConfigurationExtensionsTests
         var services = new ServiceCollection();
 
         // Act
-        RegisterTokenHandler(services, options =>
-        {
-            options.OidcOptions.Authority = "https://test.authority.com";
-            options.OidcOptions.ClientId = "test-client";
-            options.OidcOptions.ClientSecret = "test-secret";
-        });
+        RegisterTokenHandler(services);
 
         // Assert
         var serviceProvider = services.BuildServiceProvider();
@@ -362,9 +373,12 @@ public class ConfigurationExtensionsTests
 
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
-            options.OidcOptions.Authority = "https://idp.example/realms/test";
-            options.OidcOptions.ClientId = "refresh-worker";
-            options.OidcOptions.ClientSecret = "test-secret";
+            options.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = "https://idp.example/realms/test";
+                oidcOptions.ClientId = "refresh-worker";
+                oidcOptions.ClientSecret = "test-secret";
+            };
             options.AccessTokenOptions.RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(2);
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
         });
@@ -377,14 +391,19 @@ public class ConfigurationExtensionsTests
 
     private static IServiceCollection RegisterTokenHandler(
         IServiceCollection services,
-        Action<TokenHandlerOptions>? configureOptions = null)
+        Action<TokenHandlerOptions>? configureOptions = null,
+        Action<OpenIdConnectOptions>? configureOidcOptions = null)
     {
         return services.AddTokenHandler(options =>
         {
-            options.OidcOptions.Authority = "https://idp.example/realms/test";
-            options.OidcOptions.ClientId = "test-client";
-            options.OidcOptions.ClientSecret = "test-secret";
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
+            options.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = "https://idp.example/realms/test";
+                oidcOptions.ClientId = "test-client";
+                oidcOptions.ClientSecret = "test-secret";
+                configureOidcOptions?.Invoke(oidcOptions);
+            };
             configureOptions?.Invoke(options);
         });
     }
