@@ -45,22 +45,22 @@ The BFF registration entry point MUST apply host-provided OIDC configuration to 
 - **THEN** options resolution fails with an exception identifying each missing setting
 
 ### Requirement: Session cookie settings are configurable
-The BFF MUST use the authentication cookie name and cookie attributes configured through token handler options when issuing the session cookie. Session lookup and logout MUST use the same configured cookie name. A Bearer Authorization value MUST NOT be interpreted as a session ID.
+The BFF MUST use the configured session cookie name when issuing, looking up, and deleting the session cookie. The session cookie MUST use the cookie attributes configured through the host's cookie authentication configuration. A Bearer Authorization value MUST NOT be interpreted as a session ID.
 
 #### Scenario: Custom cookie settings are configured
-- **GIVEN** token handler options specify a cookie name and cookie attributes
+- **GIVEN** token handler options specify a custom session cookie name and the host cookie configuration sets cookie attributes
 - **WHEN** a user completes OIDC authentication
-- **THEN** the session cookie is issued with the configured name and attributes
+- **THEN** the session cookie is issued with the configured name and cookie attributes
 
 #### Scenario: Custom cookie name is used throughout the session lifecycle
-- **GIVEN** token handler options specify a custom authentication cookie name
+- **GIVEN** token handler options specify a custom session cookie name
 - **WHEN** a request carries that cookie or logout is performed
 - **THEN** the BFF reads the session from that cookie and deletes that cookie during logout
 
 #### Scenario: Default cookie settings are used
 - **GIVEN** the host does not override the cookie settings
 - **WHEN** a user completes OIDC authentication
-- **THEN** the session cookie is named `session-id` and has `HttpOnly`, `Secure`, and `SameSite=Lax`
+- **THEN** the session cookie is named `session-id`, has `HttpOnly` and `SameSite=Lax`, and is marked `Secure` when the request uses HTTPS
 
 #### Scenario: Bearer access token is not used as a session ID
 - **GIVEN** a request has an `Authorization: Bearer` value but no configured session cookie
@@ -71,6 +71,56 @@ The BFF MUST use the authentication cookie name and cookie attributes configured
 - **GIVEN** a request has a valid configured session cookie and an `Authorization: Bearer` header
 - **WHEN** the BFF resolves the session
 - **THEN** it resolves the session from the cookie
+
+### Requirement: Cookie authentication is the default scheme and OIDC login is explicit
+The BFF MUST use cookie authentication as its default authentication scheme. The BFF authorize endpoint MUST explicitly challenge the configured OIDC scheme to start identity-provider login.
+
+#### Scenario: An authorize request starts OIDC login
+- **WHEN** an unauthenticated user requests the configured authorize endpoint
+- **THEN** the BFF challenges the OIDC scheme and redirects the user to the identity provider
+
+#### Scenario: An authorize request does not request a persistent ticket by default
+- **WHEN** the authorize endpoint creates its OIDC challenge
+- **THEN** the authentication properties do not mark the local cookie ticket persistent
+
+#### Scenario: A default challenge uses cookie authentication
+- **WHEN** an endpoint issues an unqualified challenge
+- **THEN** the cookie scheme handles the challenge using its configured login path
+
+### Requirement: Cookie authentication options are configurable
+The BFF MUST allow hosts to configure cookie authentication options through token handler configuration after library defaults are applied. Sliding expiration MUST be enabled by default, and the host configuration MUST be able to override it.
+
+#### Scenario: Default sliding expiration is enabled
+- **WHEN** the BFF is registered without a host cookie configuration callback
+- **THEN** sliding expiration is enabled
+
+#### Scenario: Host configures cookie authentication options
+- **GIVEN** a host cookie configuration callback sets cookie authentication options
+- **WHEN** the BFF resolves the cookie authentication options
+- **THEN** the resolved options contain the host values, including an override of the sliding-expiration setting
+
+### Requirement: Sliding authentication-cookie renewal renews the session cookie
+By default, the BFF MUST issue browser-session authentication and session cookies without persistence attributes. When sliding expiration renews the authentication ticket, the BFF MUST reissue the configured session cookie when the request contains a non-empty session cookie, regardless of whether its server-side session remains available, using the configured cookie attributes.
+
+#### Scenario: Authentication ticket is renewed after the sliding threshold
+- **GIVEN** a valid authentication cookie and a non-empty configured session cookie
+- **WHEN** the sliding-expiration threshold is reached
+- **THEN** the response renews the authentication ticket and reissues the session cookie without `Expires` or `Max-Age`
+
+#### Scenario: Authentication ticket is not renewed before the sliding threshold
+- **GIVEN** a valid authentication cookie and a configured session cookie
+- **WHEN** the sliding-expiration threshold has not been reached
+- **THEN** the response does not reissue the session cookie
+
+#### Scenario: Sliding renewal has no resolvable token-handler session
+- **GIVEN** an authentication cookie and a non-empty session cookie that does not identify a stored token-handler session
+- **WHEN** the sliding-expiration threshold is reached
+- **THEN** the response reissues the session cookie without `Expires` or `Max-Age`
+
+#### Scenario: Sliding renewal has no session cookie
+- **GIVEN** a valid authentication cookie and no configured session cookie in the request
+- **WHEN** the sliding-expiration threshold is reached
+- **THEN** the response does not issue a session cookie
 
 ### Requirement: Endpoint routes are configured at BFF registration
 The token handler options MUST hold the route prefix and the authorize, logout, and userinfo paths of the token handler endpoints, set in the same BFF registration callback as the other token handler settings. That callback MUST be the only place to configure these routes. The defaults MUST be prefix `/TokenHandler` with paths `authorize`, `logout`, and `userinfo`.

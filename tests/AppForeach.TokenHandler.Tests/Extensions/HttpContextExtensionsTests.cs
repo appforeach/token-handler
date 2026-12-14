@@ -1,6 +1,5 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using AppForeach.TokenHandler.Extensions;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
@@ -9,7 +8,7 @@ public class HttpContextExtensionsTests
     [Fact]
     public void SetBearerToken_SetsStandardAuthorizationHeader()
     {
-        var context = new DefaultHttpContext();
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
 
         context.SetBearerToken("access-token");
 

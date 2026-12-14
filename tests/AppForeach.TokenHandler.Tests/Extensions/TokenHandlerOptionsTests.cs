@@ -3,19 +3,20 @@ using AppForeach.TokenHandler.Extensions;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
-using Microsoft.AspNetCore.Http;
-
 public class TokenHandlerOptionsTests
 {
     [Fact]
-    public void SessionCookieOptions_DefaultToSecureValues()
+    public void SessionCookieName_DefaultsToSessionId()
     {
         var options = new TokenHandlerOptions();
 
         Assert.Equal("session-id", options.AuthenticationCookieName);
-        Assert.True(options.CookieOptions.HttpOnly);
-        Assert.True(options.CookieOptions.Secure);
-        Assert.Equal(SameSiteMode.Lax, options.CookieOptions.SameSite);
+        Assert.True(options.CookieOptions.Cookie.HttpOnly);
+        Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, options.CookieOptions.Cookie.SecurePolicy);
+        Assert.Equal(Microsoft.AspNetCore.Http.SameSiteMode.Lax, options.CookieOptions.Cookie.SameSite);
+        Assert.Equal(TimeSpan.FromDays(14), options.CookieOptions.ExpireTimeSpan);
+        Assert.Null(options.CookieOptions.Cookie.MaxAge);
+        Assert.True(options.CookieOptions.SlidingExpiration);
     }
 
     [Fact]

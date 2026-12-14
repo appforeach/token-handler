@@ -1,6 +1,8 @@
 using AppForeach.TokenHandler.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
+using System.Security.Claims;
 
 namespace AppForeach.TokenHandler.Tests.Services;
 
@@ -34,6 +36,31 @@ public class TokenServiceTests
             () => service.CreateSession(token));
 
         Assert.Equal("Storage failed.", exception.Message);
+    }
+
+    [Fact]
+    public async Task TicketMethods_SerializeAndRestoreAuthenticationTicket()
+    {
+        var storage = new Mock<ITokenStorageService>();
+        var refresh = new Mock<ITokenRefreshService>();
+        var ticket = new AuthenticationTicket(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "Cookies")),
+            new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(15) },
+            "Cookies");
+        byte[]? serializedTicket = null;
+        storage.Setup(store => store.StoreTicketAsync("session-1", It.IsAny<byte[]>(), ticket.Properties.ExpiresUtc, It.IsAny<CancellationToken>()))
+            .Callback<string, byte[], DateTimeOffset?, CancellationToken>((_, bytes, _, _) => serializedTicket = bytes)
+            .Returns(Task.CompletedTask);
+        storage.Setup(store => store.GetTicketAsync("session-1", It.IsAny<CancellationToken>()))
+            .Returns(() => ValueTask.FromResult(serializedTicket));
+        var service = new TokenService(storage.Object, refresh.Object);
+
+        await service.StoreTicketAsync("session-1", ticket);
+        var restored = await service.GetTicketAsync("session-1");
+
+        Assert.Equal("alice", restored?.Principal.Identity?.Name);
+        Assert.Equal("Cookies", restored?.AuthenticationScheme);
+        Assert.Equal(ticket.Properties.ExpiresUtc, restored?.Properties.ExpiresUtc);
     }
 
     [Fact]

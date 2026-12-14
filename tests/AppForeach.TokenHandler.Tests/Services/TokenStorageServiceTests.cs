@@ -46,6 +46,20 @@ public class TokenStorageServiceTests
         Assert.DoesNotContain("session-1", sessionIds);
     }
 
+    [Fact]
+    public async Task StoreTicketAsync_RoundTripsPayloadAndRemoveAsyncDeletesIt()
+    {
+        var store = new TokenStorageService(new TestHybridCache(), new TestDistributedCache());
+        var payload = new byte[] { 1, 2, 3, 4 };
+        await store.StoreAsync("session-1", new OpenIdConnectMessage { AccessToken = "access-token" });
+
+        await store.StoreTicketAsync("session-1", payload, DateTimeOffset.UtcNow.AddMinutes(10));
+
+        Assert.Equal(payload, await store.GetTicketAsync("session-1"));
+        await store.RemoveAsync("session-1");
+        Assert.Null(await store.GetTicketAsync("session-1"));
+    }
+
     private sealed class TestDistributedCache : IDistributedCache
     {
         private readonly Dictionary<string, byte[]> _values = new(StringComparer.Ordinal);

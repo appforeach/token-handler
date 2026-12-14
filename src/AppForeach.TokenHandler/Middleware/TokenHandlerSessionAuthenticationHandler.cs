@@ -1,10 +1,10 @@
-using AppForeach.TokenHandler.Options;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -14,8 +14,8 @@ namespace AppForeach.TokenHandler.Middleware;
 
 /// <summary>
 /// The <see cref="TokenHandlerSessionDefaults.AuthenticationScheme"/> scheme: the request is authenticated when its
-/// configured session cookie names a session in token storage. The principal carries the
-/// session id and the claims of the session's stored ID token, with the name and role claim types of the OIDC
+/// configured opaque authentication cookie resolves to a ticket and token session. The principal carries the
+/// session id and claims of the session's stored ID token, with the name and role claim types of the OIDC
 /// scheme, so role and claim requirements work as they would against the user who logged in. The challenge is the
 /// base class's 401.
 /// </summary>
@@ -24,8 +24,7 @@ internal sealed class TokenHandlerSessionAuthenticationHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     ITokenStorageService tokenStorage,
-    IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
-    IOptions<TokenHandlerOptions> tokenHandlerOptions)
+    IOptionsMonitor<OpenIdConnectOptions> oidcOptions)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     private const string OidcScheme = "oidc";
@@ -34,7 +33,8 @@ internal sealed class TokenHandlerSessionAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var sessionId = Context.Request.GetSessionId(tokenHandlerOptions.Value.AuthenticationCookieName);
+        var cookieAuthentication = await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        var sessionId = cookieAuthentication.GetSessionId();
         if (sessionId is null)
         {
             return AuthenticateResult.NoResult();

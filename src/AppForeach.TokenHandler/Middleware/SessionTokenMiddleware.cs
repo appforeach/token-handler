@@ -1,13 +1,13 @@
 using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Middleware;
 
-public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenService, IOptions<TokenHandlerOptions> tokenHandlerOptions)
+public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenService)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -17,7 +17,8 @@ public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenSer
             return;
         }
 
-        var sessionId = context.Request.GetSessionId(tokenHandlerOptions.Value.AuthenticationCookieName);
+        var authentication = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        var sessionId = authentication.GetSessionId();
         if (sessionId is null)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;

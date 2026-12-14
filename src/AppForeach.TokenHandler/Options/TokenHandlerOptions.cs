@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 
@@ -10,12 +11,15 @@ public class TokenHandlerOptions
     // TODO: Validate redirect URLs against this gateway allowlist.
     public List<string> AllowedRedirectUrls { get; set; } = [];
 
-    //TODO: Expiration settings are needed
-    public CookieOptions CookieOptions { get; set; } = new()
+    public CookieAuthenticationOptions CookieOptions { get; set; } = new()
     {
-        HttpOnly = true,
-        Secure = true,
-        SameSite = SameSiteMode.Lax
+        Cookie = 
+        {
+            SecurePolicy = CookieSecurePolicy.Always,
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+        }
     };
     public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();

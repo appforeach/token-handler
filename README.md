@@ -27,6 +27,8 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
                     oidcOptions.Scope.Add(scope);
                 }
             };
+            options.CookieOptions.ExpireTimeSpan = TimeSpan.FromDays(30);
+            options.CookieOptions.SlidingExpiration = true;
             options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
             // Optional: options.EndpointOptions.RoutePrefix / AuthorizePath / LogoutPath / UserInfoPath
             // Optional: options.PostLogoutRedirectUri = "https://localhost:3000/";  // after logout; default "/"
@@ -40,13 +42,17 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
                                     // /TokenHandler/authorize, /TokenHandler/logout, /TokenHandler/userinfo
 ```
 
-`UseTokenHandler` maps the login, logout and user info endpoints with minimal APIs; no `AddControllers()` is needed and there is no separate mapping call. Change their route prefix or paths in `AddTokenHandler` through `options.EndpointOptions` (default `/TokenHandler` + `authorize`, `logout`, `userinfo`), e.g. `options.EndpointOptions.RoutePrefix = "/bff"`. Invalid routes (a null prefix, an empty path, two equal paths) and missing Redis or OIDC settings make `UseTokenHandler` throw `InvalidOperationException` at startup. Login and logout always allow anonymous users. `/userinfo` requires a token handler session from the configured session cookie (default `session-id`) and answers 401 without one; an Authorization Bearer value is not a session ID. Hosts can't add their own policies or other conventions to these endpoints. Logout accepts only POST (submit a form from the frontend; a link, GET or `fetch` won't do). It revokes the session's refresh token at Keycloak (best effort: a failure is logged and logout continues), removes the session and its cookie, and redirects to Keycloak's end-session endpoint with the session's stored ID token as `id_token_hint`, so the Keycloak session ends too. The client therefore needs the configured signed-out callback among its *Valid post logout redirect URIs* (`/signout-callback-oidc` by default; Poc.Yarp uses `/gateway/signout-callback-oidc`). Where the browser ends up afterwards is `options.PostLogoutRedirectUri` (a local path or an absolute http(s) URL such as the SPA's origin, default `/`); it never comes from the request. The access token is not revoked: APIs validate it locally and accept it until it expires. Tokens are never stored in the browser: the OIDC scheme runs with `SaveTokens = false`, so `HttpContext.GetTokenAsync(...)` returns `null`; read them from `ITokenStorageService` by session ID.
+`MapTokenHandlerEndpoints` maps the login and logout endpoints with minimal APIs; no `AddControllers()` is needed. Pass a callback to change the route prefix or paths, e.g. `app.MapTokenHandlerEndpoints(o => o.RoutePrefix = "/bff")`. Login and logout always allow anonymous users. `/userinfo` requires a token handler session from the configured session cookie (default `session-id`) and answers 401 without one; an Authorization Bearer value is not a session ID. Authorization you add to the returned group (`.RequireAuthorization(...)`) applies to it as well. ASP.NET merges that policy with the session's, so it is evaluated against the session's user, which carries the claims of the ID token stored for the session (`preferred_username` as the name, `roles` as roles, as configured on the `oidc` scheme): `.RequireRole("admin")` works, while a policy that only requires an authenticated user is already met by the session. Logout accepts only POST (submit a form from the frontend; a link, GET or `fetch` won't do). It revokes the session's refresh token at Keycloak (best effort: a failure is logged and logout continues), removes the session and its cookie, and redirects to Keycloak's end-session endpoint with the session's stored ID token as `id_token_hint`, so the Keycloak session ends too. The client therefore needs the configured signed-out callback among its *Valid post logout redirect URIs* (`/signout-callback-oidc` by default; Poc.Yarp uses `/gateway/signout-callback-oidc`). Where the browser ends up afterwards is `options.PostLogoutRedirectUri` (a local path or an absolute http(s) URL such as the SPA's origin, default `/`); it never comes from the request. The access token is not revoked: APIs validate it locally and accept it until it expires. Tokens are never stored in the browser: the OIDC scheme runs with `SaveTokens = false`, so `HttpContext.GetTokenAsync(...)` returns `null`; read them from `ITokenStorageService` by session ID.
+
+`AddTokenHandler` uses `Cookies` as the default authentication scheme and `oidc` as the default challenge scheme, so unqualified challenges redirect to Keycloak. `/TokenHandler/authorize` explicitly challenges `oidc` and starts Keycloak login. The browser has one opaque authentication cookie (default name `session-id`) whose server-side ticket and token session use the same session ID. Cookie attributes are configured through `TokenHandlerOptions.CookieOptions`: `HttpOnly` defaults to true, `Secure` to true, `SameSite` to Lax, and sliding expiration to true. The ticket lifetime defaults to 14 days; `MaxAge` defaults to that same `ExpireTimeSpan`, so the browser cookie persists for the ticket lifetime. Hosts can override these values in `AddTokenHandler`. The cookie middleware renews the ticket under the same session ID when sliding expiration applies.
 
 Call `app.UseAuthorization()` right after `app.UseRouting()` when your host calls `UseRouting()` itself. `WebApplication` adds `UseAuthorization` on its own, but in that case it runs before routing and can't see any endpoint: `/userinfo`'s own session policy then fails every request with "contains authorization metadata, but a middleware was not found", and a fallback policy blocks `/TokenHandler/authorize` despite its `AllowAnonymous`.
 
 `AddTokenHandler` registers authentication and authorization, but no longer MVC or CORS services (it used to call `AddControllers()`). If your host has its own controllers, call `builder.Services.AddControllers()`; if it uses `app.UseCors()`, call `builder.Services.AddCors(...)`.
 
-Authority and client credentials are required. Configure OIDC settings through `TokenHandlerOptions.ConfigureOidcOptions`; the action is applied to the named `"oidc"` options after library defaults, so host values take precedence. The library preserves its session event handlers alongside host event handlers. Missing OIDC values are reported when the named OIDC options are resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving `TokenHandlerOptions` fails if it is absent or whitespace. The refresh window and Redis connection remain on `TokenHandlerOptions`. The session cookie is configured with `options.AuthenticationCookieName` and `options.CookieOptions`; defaults are `session-id`, `HttpOnly = true`, `Secure = true`, and `SameSite = Lax`. These settings control session cookie issuance, request lookup, and logout deletion.
+Authority and client credentials are required. Configure OIDC settings through `TokenHandlerOptions.ConfigureOidcOptions`; the action is applied to named `"oidc"` options after library defaults, so host scalar values take precedence. The token handler installs its own `OpenIdConnectEvents` implementation after this callback; event callbacks assigned by the host are replaced. Missing OIDC values are reported when the named options are resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving `TokenHandlerOptions` fails if it is absent or whitespace. The refresh window and Redis connection remain on `TokenHandlerOptions`. The cookie name is configured with `AuthenticationCookieName` (default `session-id`), and its attributes and lifetime use `CookieOptions`.
+
+The Data Protection key ring is stored in Redis using `CacheOptions.RedisConnectionString` and `CacheOptions.DataProtectionKeysRedisKey` (default `TokenHandler:DataProtectionKeys`). BFF instances sharing cookies must use the same Redis key and Data Protection application name. Redis persistence should be enabled so a restart does not discard the key ring; Redis storage does not encrypt key material at rest.
 
 ### Token exchange
 
@@ -202,15 +208,15 @@ sequenceDiagram
     Keycloak->>YARP: 10. Access + Refresh tokens
     
     Note over YARP,Cache: Token Storage
-    YARP->>Cache: 11. Store tokens with session-id<br/>#40;OnTokenValidated#41;
-    YARP->>Browser: 12. Set session-id cookie #40;HttpOnly, Secure#41;
+    YARP->>Cache: 11. Store tokens and ticket under session-id<br/>#40;TokenHandlerOpenIdConnectEvents + SessionStore#41;
+    YARP->>Browser: 12. Set one protected opaque session-id cookie<br/>#40;HttpOnly, Secure, SameSite=Lax#41;
     YARP->>Browser: 13. Redirect to original URL
 
     Note over Browser,API: Subsequent API Calls
 
     Browser->>YARP: 14. API request with session-id cookie
-    YARP->>TokenHandler: 15. AuthenticationHeaderSubstitutionMiddleware
-    TokenHandler->>Cache: 16. Retrieve tokens by session-id
+    YARP->>TokenHandler: 15. SessionTokenMiddleware authenticates cookie ticket
+    TokenHandler->>Cache: 16. Retrieve ticket and tokens by session-id
     Cache->>TokenHandler: 17. Return OAuthTokenResponse
     TokenHandler->>TokenHandler: 18. Add Authorization: Bearer {#35;access_token{#35;}
     TokenHandler->>API: 19. Proxied request with Bearer token

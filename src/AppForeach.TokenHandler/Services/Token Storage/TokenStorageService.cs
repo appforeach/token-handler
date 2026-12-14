@@ -9,6 +9,7 @@ namespace AppForeach.TokenHandler.Services;
 public class TokenStorageService : ITokenStorageService
 {
     internal const string SessionIndexCacheKey = "token-handler:sessions";
+    private const string TicketCacheKeyPrefix = "token-handler:ticket:";
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -37,6 +38,26 @@ public class TokenStorageService : ITokenStorageService
         return _cache.GetOrDefaultAsync<OpenIdConnectMessage>(sessionId, default, cancellationToken);
     }
 
+    public Task StoreTicketAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(ticket);
+
+        var options = new DistributedCacheEntryOptions();
+        if (expiresAt.HasValue)
+        {
+            options.AbsoluteExpiration = expiresAt.Value;
+        }
+
+        return _distributedCache.SetAsync(TicketCacheKeyPrefix + sessionId, ticket, options, cancellationToken);
+    }
+
+    public ValueTask<byte[]?> GetTicketAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        return new ValueTask<byte[]?>(_distributedCache.GetAsync(TicketCacheKeyPrefix + sessionId, cancellationToken));
+    }
+
     public async Task<IReadOnlyCollection<string>> GetSessionIdsAsync(CancellationToken cancellationToken = default)
     {
         var sessionIds = await ReadSessionIdsAsync(cancellationToken);
@@ -48,6 +69,7 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
         await _cache.RemoveAsync(sessionId, cancellationToken);
+        await _distributedCache.RemoveAsync(TicketCacheKeyPrefix + sessionId, cancellationToken);
         await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Remove, cancellationToken);
     }
 
