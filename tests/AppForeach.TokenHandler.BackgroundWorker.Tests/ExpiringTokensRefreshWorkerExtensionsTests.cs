@@ -2,6 +2,8 @@ using AppForeach.TokenHandler.BackgroundWorker.Options;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -29,7 +31,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         services.AddExpiringTokensRefreshWorker(configuration);
 
         using var provider = services.BuildServiceProvider();
-        var oidcOptions = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.OidcOptions;
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
         Assert.Equal("https://idp.example/realms/test", oidcOptions.Authority);
         Assert.Equal("refresh-worker", oidcOptions.ClientId);
         Assert.Equal("test-secret", oidcOptions.ClientSecret);
@@ -40,6 +42,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
 
         var workerOptions = provider.GetRequiredService<IOptions<ExpiringTokensRefreshWorkerOptions>>().Value;
         Assert.Equal(TimeSpan.FromSeconds(30), workerOptions.PollingIntervalInMinutes);
+        Assert.Null(provider.GetService<IAuthenticationSchemeProvider>());
     }
 
     [Fact]
@@ -59,8 +62,8 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         var exception = Assert.Throws<InvalidOperationException>(
             () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
-        Assert.Contains("OidcOptions.Authority", exception.Message);
-        Assert.Contains("OidcOptions.ClientId", exception.Message);
-        Assert.Contains("OidcOptions.ClientSecret", exception.Message);
+        Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
+        Assert.Contains("ConfigureOidcOptions.ClientId", exception.Message);
+        Assert.Contains("ConfigureOidcOptions.ClientSecret", exception.Message);
     }
 }

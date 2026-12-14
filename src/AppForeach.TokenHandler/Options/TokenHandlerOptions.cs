@@ -17,7 +17,7 @@ public class TokenHandlerOptions
         Secure = true,
         SameSite = SameSiteMode.Lax
     };
-    public OpenIdConnectOptions OidcOptions { get; set; } = new();
+    public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();
     public AccessTokenOptions AccessTokenOptions { get; set; } = new();
     public RefreshTokenOptions RefreshTokenOptions { get; set; } = new();
@@ -28,14 +28,17 @@ public class TokenHandlerOptions
         if (string.IsNullOrWhiteSpace(CacheOptions?.RedisConnectionString))
             missingOptions.Add("Redis:ConnectionString");
 
-        if (string.IsNullOrWhiteSpace(OidcOptions?.Authority))
-            missingOptions.Add($"OidcOptions.{nameof(OidcOptions.Authority)}");
+        var oidcOptions = new OpenIdConnectOptions();
+        ConfigureOidcOptions?.Invoke(oidcOptions);
 
-        if (string.IsNullOrWhiteSpace(OidcOptions?.ClientId))
-            missingOptions.Add($"OidcOptions.{nameof(OidcOptions.ClientId)}");
+        if (string.IsNullOrWhiteSpace(oidcOptions.Authority))
+            missingOptions.Add($"ConfigureOidcOptions.{nameof(oidcOptions.Authority)}");
 
-        if (string.IsNullOrWhiteSpace(OidcOptions?.ClientSecret))
-            missingOptions.Add($"OidcOptions.{nameof(OidcOptions.ClientSecret)}");
+        if (string.IsNullOrWhiteSpace(oidcOptions.ClientId))
+            missingOptions.Add($"ConfigureOidcOptions.{nameof(oidcOptions.ClientId)}");
+
+        if (string.IsNullOrWhiteSpace(oidcOptions.ClientSecret))
+            missingOptions.Add($"ConfigureOidcOptions.{nameof(oidcOptions.ClientSecret)}");
 
         if (missingOptions.Count > 0)
             throw new InvalidOperationException($"Required configuration is missing: {string.Join(", ", missingOptions)}.");

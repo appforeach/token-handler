@@ -1,6 +1,8 @@
 using AppForeach.TokenHandler.BackgroundWorker.Options;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.BackgroundWorker;
 
@@ -17,12 +19,19 @@ public static class ExpiringTokensRefreshWorkerExtensions
 
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
-            options.OidcOptions.Authority = configuration.GetValue<string>("Keycloak:Authority");
-            options.OidcOptions.ClientId = configuration.GetValue<string>("Keycloak:ClientId");
-            options.OidcOptions.ClientSecret = configuration.GetValue<string>("Keycloak:ClientSecret");
             options.AccessTokenOptions.RefreshBeforeExpirationInMinutes = refreshWorkerOptions?.RefreshBeforeExpirationInMinutes ?? TimeSpan.FromMinutes(5);
             options.CacheOptions.RedisConnectionString = configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
+            options.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = configuration.GetValue<string>("Keycloak:Authority");
+                oidcOptions.ClientId = configuration.GetValue<string>("Keycloak:ClientId");
+                oidcOptions.ClientSecret = configuration.GetValue<string>("Keycloak:ClientSecret");
+            };
         });
+
+        services.AddOptions<OpenIdConnectOptions>("oidc")
+            .Configure<IOptions<TokenHandlerOptions>>((oidcOptions, tokenHandlerOptions) =>
+                tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(oidcOptions));
 
         services.AddHostedService<ExpiringTokensRefreshWorker>();
         return services;

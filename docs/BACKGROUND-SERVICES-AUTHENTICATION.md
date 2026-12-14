@@ -39,7 +39,22 @@ sequenceDiagram
 
 ### Option 1: Using Existing Named OpenID Connect Options (Recommended)
 
-If your project already uses `AddTokenHandler`, you can use the same named `OpenIdConnectOptions` for background services.
+If your project already uses `AddTokenHandler`, configure its named `OpenIdConnectOptions` through `TokenHandlerOptions.ConfigureOidcOptions` and read the same named options in background services:
+
+```csharp
+builder.Services.AddTokenHandler(options =>
+{
+    options.ConfigureOidcOptions = oidcOptions =>
+    {
+        oidcOptions.Authority = configuration["Keycloak:Authority"];
+        oidcOptions.ClientId = configuration["Keycloak:ClientId"];
+        oidcOptions.ClientSecret = configuration["Keycloak:ClientSecret"];
+    };
+    options.CacheOptions.RedisConnectionString = configuration["Redis:ConnectionString"] ?? string.Empty;
+});
+```
+
+The token handler's refresh worker uses the same callback property. Its `AddExpiringTokensRefreshWorker` registration populates it from `Keycloak:*` configuration and registers named OIDC options without adding an authentication scheme. The `Poc.BackgroundWorker` client-credentials sample below is a separate worker and configures its own named options directly.
 
 #### Step 1: Create a Client Credentials Token Service
 

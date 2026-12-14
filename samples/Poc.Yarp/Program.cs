@@ -21,17 +21,20 @@ internal class Program
 
         builder.Services.AddTokenHandler(options =>
         {
-            options.OidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-            options.OidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-            options.OidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
+        options.ConfigureOidcOptions = oidcOptions =>
+        {
+            oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
+            oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
+            oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
             // The local sample Keycloak endpoint uses HTTP. Keep HTTPS metadata enforcement in every other environment.
-            options.OidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-            options.OidcOptions.CallbackPath = "/gateway/signin-oidc";
-            options.OidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+            oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+            oidcOptions.CallbackPath = "/gateway/signin-oidc";
+            oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
             foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
             {
-                options.OidcOptions.Scope.Add(scope);
+                oidcOptions.Scope.Add(scope);
             }
+        };
             options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
         });
 

@@ -1,5 +1,5 @@
-using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Middleware;
+using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
@@ -13,7 +13,6 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.Diagnostics;
-using System.Reflection;
 
 namespace AppForeach.TokenHandler.Extensions;
 
@@ -49,7 +48,6 @@ public static class ConfigurationExtensions
         services.TryAddSingleton<ITokenService, TokenService>();
         services.TryAddSingleton<ITokenRefreshService, TokenRefreshService>();
         services.TryAddSingleton<IExpiringTokensRefreshService, ExpiringTokensRefreshService>();
-
         return services;
     }
 
@@ -57,9 +55,6 @@ public static class ConfigurationExtensions
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
         services.AddExpiringTokensRefreshInfrastructure(configureOptions);
-        services.AddOptions<OpenIdConnectOptions>("oidc")
-            .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
-                CopyOpenIdConnectOptions(tokenHandlerOptions.Value.OidcOptions, options));
 
         services.AddHttpContextAccessor();
 
@@ -94,85 +89,61 @@ public static class ConfigurationExtensions
            options.TokenValidationParameters.NameClaimType = "preferred_username";
            options.TokenValidationParameters.RoleClaimType = "roles";
 
-           var configuredEvents = options.Events ?? new OpenIdConnectEvents();
-           var configuredOnAuthorizationCodeReceived = configuredEvents.OnAuthorizationCodeReceived;
-           var configuredOnTokenValidated = configuredEvents.OnTokenValidated;
-           var configuredOnAuthenticationFailed = configuredEvents.OnAuthenticationFailed;
-           options.Events = configuredEvents;
-           options.Events.OnAuthorizationCodeReceived = async context =>
-           {
-               Debug.WriteLine($"Received auth code: {context.ProtocolMessage.Code}");
-               if (configuredOnAuthorizationCodeReceived is not null)
-               {
-                   await configuredOnAuthorizationCodeReceived(context);
-               }
-           };
-           options.Events.OnTokenValidated = async context =>
-           {
-               Debug.WriteLine($"Authenticated user: {context.Principal?.Identity?.Name}");
-
-               if (context.TokenEndpointResponse is not null)
-               {
-                   var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
-                   var sessionId = await tokenService.CreateSession(context.TokenEndpointResponse);
-                   context.SetCookie(sessionId);
-               }
-
-               if (configuredOnTokenValidated is not null)
-               {
-                   await configuredOnTokenValidated(context);
-               }
-           };
-           options.Events.OnAuthenticationFailed = async context =>
-           {
-               Debug.WriteLine("Authentication failed: " + context.Exception.Message);
-               if (configuredOnAuthenticationFailed is not null)
-               {
-                   await configuredOnAuthenticationFailed(context);
-               }
-           };
        })
-       // Authenticates by the token handler session itself (401 when there is none); /userinfo requires it.
        .AddScheme<AuthenticationSchemeOptions, TokenHandlerSessionAuthenticationHandler>(
            TokenHandlerSessionDefaults.AuthenticationScheme, configureOptions: null);
 
-        // Authorization used to arrive as a side effect of AddControllers(); keep registering it. The endpoints'
-        // AllowAnonymous and a host's RequireAuthorization are enforced only if UseAuthorization runs after UseRouting:
-        // a host that calls UseRouting() itself must also call UseAuthorization() after it, because the one
-        // WebApplication adds on its own would run before routing.
+        services.AddOptions<OpenIdConnectOptions>("oidc")
+            .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
+            {
+                tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(options);
+                ConfigureTokenHandlerEvents(options);
+            });
+        
         services.AddAuthorization();
 
-        // The endpoints (/TokenHandler/authorize, /logout, ...) are mapped by the host with MapTokenHandlerEndpoints.
-        // No MVC or CORS services are registered: a host with its own controllers calls AddControllers(),
-        // and one that uses UseCors() calls AddCors().
         return services;
     }
 
-    private static void CopyOpenIdConnectOptions(OpenIdConnectOptions source, OpenIdConnectOptions destination)
+    private static void ConfigureTokenHandlerEvents(OpenIdConnectOptions options)
     {
-        foreach (var property in typeof(OpenIdConnectOptions).GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        var configuredEvents = options.Events ?? new OpenIdConnectEvents();
+        var configuredOnAuthorizationCodeReceived = configuredEvents.OnAuthorizationCodeReceived;
+        var configuredOnTokenValidated = configuredEvents.OnTokenValidated;
+        var configuredOnAuthenticationFailed = configuredEvents.OnAuthenticationFailed;
+        options.Events = configuredEvents;
+        options.Events.OnAuthorizationCodeReceived = async context =>
         {
-            if (property.GetIndexParameters().Length != 0 || property.GetMethod?.IsPublic != true)
+            Debug.WriteLine($"Received auth code: {context.ProtocolMessage.Code}");
+            if (configuredOnAuthorizationCodeReceived is not null)
             {
-                continue;
+                await configuredOnAuthorizationCodeReceived(context);
+            }
+        };
+        options.Events.OnTokenValidated = async context =>
+        {
+            Debug.WriteLine($"Authenticated user: {context.Principal?.Identity?.Name}");
+
+            if (context.TokenEndpointResponse is not null)
+            {
+                var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
+                var sessionId = await tokenService.CreateSession(context.TokenEndpointResponse);
+                context.SetCookie(sessionId);
             }
 
-            var sourceValue = property.GetValue(source);
-            if (sourceValue is IEnumerable<string> sourceValues
-                && property.GetValue(destination) is ICollection<string> destinationValues)
+            if (configuredOnTokenValidated is not null)
             {
-                var values = sourceValues.ToArray();
-                destinationValues.Clear();
-                foreach (var value in values)
-                {
-                    destinationValues.Add(value);
-                }
+                await configuredOnTokenValidated(context);
             }
-            else if (property.SetMethod?.IsPublic == true)
+        };
+        options.Events.OnAuthenticationFailed = async context =>
+        {
+            Debug.WriteLine("Authentication failed: " + context.Exception.Message);
+            if (configuredOnAuthenticationFailed is not null)
             {
-                property.SetValue(destination, sourceValue);
+                await configuredOnAuthenticationFailed(context);
             }
-        }
+        };
     }
 
     public static IApplicationBuilder UseTokenHandler(this IApplicationBuilder app)

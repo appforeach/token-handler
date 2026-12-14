@@ -82,19 +82,20 @@ public class TokenRefreshServiceTests
 
         var options = Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions
         {
-            OidcOptions = new OpenIdConnectOptions
-            {
-                Authority = "https://example.com/realms/poc",
-                ClientId = "client-id",
-                ClientSecret = "client-secret"
-            },
             AccessTokenOptions = new AccessTokenOptions
             {
                 RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
             }
         });
 
-        var service = CreateService(httpClientFactory.Object, options.Value);
+        var oidcOptions = new Mock<IOptionsMonitor<OpenIdConnectOptions>>();
+        oidcOptions.Setup(monitor => monitor.Get("oidc")).Returns(new OpenIdConnectOptions
+        {
+            Authority = "https://example.com/realms/poc",
+            ClientId = "client-id",
+            ClientSecret = "client-secret"
+        });
+        var service = CreateService(httpClientFactory.Object, options.Value, oidcOptions.Object);
         var tokenResponse = new OpenIdConnectMessage
         {
             AccessToken = CreateJwtToken(DateTimeOffset.UtcNow.AddMinutes(-1)),
@@ -119,26 +120,30 @@ public class TokenRefreshServiceTests
             .Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName))
             .Returns(new HttpClient(new Mock<HttpMessageHandler>().Object));
 
+        var oidcOptions = new Mock<IOptionsMonitor<OpenIdConnectOptions>>();
+        oidcOptions.Setup(monitor => monitor.Get("oidc")).Returns(new OpenIdConnectOptions
+        {
+            Authority = "https://example.com/realms/poc",
+            ClientId = "client-id",
+            ClientSecret = "client-secret"
+        });
+
         return CreateService(httpClientFactory.Object, new TokenHandlerOptions
         {
             AccessTokenOptions = new AccessTokenOptions
             {
                 RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4)
             }
-        });
+        }, oidcOptions.Object);
     }
 
-    private static TokenRefreshService CreateService(IHttpClientFactory httpClientFactory, TokenHandlerOptions options)
+    private static TokenRefreshService CreateService(
+        IHttpClientFactory httpClientFactory,
+        TokenHandlerOptions options,
+        IOptionsMonitor<OpenIdConnectOptions> oidcOptions)
     {
-        options.OidcOptions = new OpenIdConnectOptions
-        {
-            Authority = "https://example.com/realms/poc",
-            ClientId = "client-id",
-            ClientSecret = "client-secret"
-        };
-
         var dateTimeProvider = Mock.Of<IDateTimeProvider>(provider => provider.GetUtcNow() == DateTimeOffset.UtcNow);
-        return new TokenRefreshService(httpClientFactory, Microsoft.Extensions.Options.Options.Create(options), dateTimeProvider);
+        return new TokenRefreshService(httpClientFactory, Microsoft.Extensions.Options.Options.Create(options), oidcOptions, dateTimeProvider);
     }
 
     private static string CreateJwtToken(DateTimeOffset expiration)
