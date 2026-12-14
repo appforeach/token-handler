@@ -1,6 +1,5 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -51,8 +50,8 @@ internal static class TokenHandlerEndpoints
     }
 
     /// <summary>
-    /// Removes the session (the one the request carries, by header or cookie, and the cookie's), deletes the cookie,
-    /// signs out of the auth cookie and sends the browser to the identity provider's end-session endpoint. If that
+    /// Removes the session named by the configured cookie, deletes the cookie, signs out of the auth cookie and sends
+    /// the browser to the identity provider's end-session endpoint. If that
     /// last step fails (e.g. the identity provider is unreachable), the local logout still completes.
     /// </summary>
     public static async Task<Results<EmptyHttpResult, RedirectHttpResult>> Logout(
@@ -62,28 +61,9 @@ internal static class TokenHandlerEndpoints
         [FromServices] IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
         var cookieName = tokenHandlerOptions.Value.AuthenticationCookieName;
-        var sessionIds = new HashSet<string>(StringComparer.Ordinal);
-
-        // The middleware has replaced a session-carrying Authorization header by now; it keeps the id in Items.
-        if (TokenHandlerSessionId.Resolve(httpContext, cookieName) is { } requestSessionId)
-        {
-            sessionIds.Add(requestSessionId);
-        }
-
-        var hasSessionCookie = httpContext.Request.Cookies.TryGetValue(cookieName, out var cookieSessionId)
-            && !string.IsNullOrWhiteSpace(cookieSessionId);
-        if (hasSessionCookie)
-        {
-            sessionIds.Add(cookieSessionId!);
-        }
-
-        foreach (var sessionId in sessionIds)
+        if (httpContext.Request.GetSessionId(cookieName) is { } sessionId)
         {
             await tokenStorage.RemoveAsync(sessionId);
-        }
-
-        if (hasSessionCookie)
-        {
             httpContext.Response.Cookies.Delete(cookieName);
         }
 

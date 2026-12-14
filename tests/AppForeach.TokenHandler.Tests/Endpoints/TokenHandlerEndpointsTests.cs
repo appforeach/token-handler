@@ -2,7 +2,6 @@ using AppForeach.TokenHandler.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -145,39 +144,28 @@ public class TokenHandlerEndpointsTests
     }
 
     [Fact]
-    public async Task Logout_WithSessionTheMiddlewareResolvedFromTheHeader_RemovesIt()
+    public async Task Logout_WithBearerAccessTokenAndNoCookie_DoesNotRemoveSession()
     {
-        // The middleware has replaced "Authorization: Bearer header-session" with the access token by now.
-        _httpContext.Items[TokenHandlerSessionId.ItemKey] = "header-session";
         _httpContext.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " access-token";
 
         await Logout();
 
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("header-session", It.IsAny<CancellationToken>()), Times.Once);
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("access-token", It.IsAny<CancellationToken>()), Times.Never);
+        _tokenStorageServiceMock.Verify(
+            storage => storage.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
         Assert.Equal(0, _httpContext.Response.Headers.SetCookie.Count);
     }
 
     [Fact]
-    public async Task Logout_WithBearerSessionAndNoMiddleware_RemovesIt()
+    public async Task Logout_WithBearerHeaderAndCookie_RemovesOnlyCookieSession()
     {
-        _httpContext.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " header-session";
-
-        await Logout();
-
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("header-session", It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Logout_WithDifferentHeaderAndCookieSessions_RemovesBoth()
-    {
-        _httpContext.Items[TokenHandlerSessionId.ItemKey] = "header-session";
+        _httpContext.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " access-token";
         _httpContext.Request.Headers.Cookie = "session-id=cookie-session";
 
         await Logout();
 
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("header-session", It.IsAny<CancellationToken>()), Times.Once);
         _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("cookie-session", It.IsAny<CancellationToken>()), Times.Once);
+        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("access-token", It.IsAny<CancellationToken>()), Times.Never);
         Assert.Contains(
             _httpContext.Response.Headers.SetCookie,
             cookie => cookie!.StartsWith("session-id=;"));

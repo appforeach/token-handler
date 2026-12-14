@@ -47,59 +47,58 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithAuthenticationHeaderButNoStoredToken_PassesThrough()
+    public async Task InvokeAsync_WithBearerHeaderAndNoCookie_PassesThroughWithoutLookup()
     {
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " session-token-123";
-        SetupToken("session-token-123", null);
+        context.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " access-token-value";
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " session-token-123", context.Request.Headers.Authorization.ToString());
-        Assert.False(context.Items.ContainsKey(TokenHandlerSessionId.ItemKey));
+        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " access-token-value", context.Request.Headers.Authorization.ToString());
+        _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Once);
     }
 
     [Fact]
-    public async Task InvokeAsync_WithStoredToken_SetsAuthorizationAndPreservesSessionId()
+    public async Task InvokeAsync_WithCookieSession_SetsAuthorizationFromStoredToken()
     {
         const string sessionId = "session-token-123";
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} {sessionId}";
+        context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string> { ["session-id"] = sessionId });
         SetupToken(sessionId, new OpenIdConnectMessage { AccessToken = "valid-access-token" });
 
         await _middleware.InvokeAsync(context);
 
         Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
-        Assert.Equal(sessionId, context.Items[TokenHandlerSessionId.ItemKey]);
+        Assert.False(context.Items.Any());
         _nextMock.Verify(next => next(context), Times.Once);
     }
 
     [Fact]
-    public async Task InvokeAsync_WithUnknownSession_DoesNotRecordIt()
+    public async Task InvokeAsync_WithCookieForUnknownSession_DoesNotSubstituteAuthorization()
     {
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " unknown";
+        context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string> { ["session-id"] = "unknown" });
         SetupToken("unknown", null);
 
         await _middleware.InvokeAsync(context);
 
-        Assert.False(context.Items.ContainsKey(TokenHandlerSessionId.ItemKey));
+        Assert.Equal(string.Empty, context.Request.Headers.Authorization.ToString());
     }
 
     [Fact]
-    public async Task InvokeAsync_WhenRefreshFails_LeavesSessionHeaderWithoutRecordingSession()
+    public async Task InvokeAsync_WhenRefreshFails_LeavesIncomingAuthorizationHeaderUnchanged()
     {
-        const string sessionId = "session-token-123";
+        const string sessionId = "cookie-session-123";
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} {sessionId}";
+        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} caller-token";
+        context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string> { ["session-id"] = sessionId });
         _tokenServiceMock.Setup(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((string?)null);
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal($"{JwtBearerDefaults.AuthenticationScheme} {sessionId}", context.Request.Headers.Authorization.ToString());
-        Assert.False(context.Items.ContainsKey(TokenHandlerSessionId.ItemKey));
+        Assert.Equal($"{JwtBearerDefaults.AuthenticationScheme} caller-token", context.Request.Headers.Authorization.ToString());
     }
 
     [Fact]
@@ -128,7 +127,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
         await _middleware.InvokeAsync(context);
 
         Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
-        Assert.Equal(sessionId, context.Items[TokenHandlerSessionId.ItemKey]);
+        Assert.False(context.Items.Any());
     }
 
     [Fact]
@@ -153,11 +152,11 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithAuthorizationHeaderWithoutBearer_UsesCookieSession()
+    public async Task InvokeAsync_WithCookieAndBearerHeader_UsesCookieSession()
     {
         const string sessionId = "cookie-session-token";
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = "Basic something";
+        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} caller-access-token";
         context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string>
         {
             ["session-id"] = sessionId
@@ -173,9 +172,9 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     [Fact]
     public async Task InvokeAsync_WithExpiringToken_UsesCurrentlyStoredToken()
     {
-        const string sessionId = "session-token-123";
+        const string sessionId = "expiring-cookie-session";
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} {sessionId}";
+        context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string> { ["session-id"] = sessionId });
         var token = new OpenIdConnectMessage { AccessToken = "expiring-access-token", RefreshToken = "refresh-token" };
         SetupToken(sessionId, token);
 
@@ -185,16 +184,15 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithBearerTokenWithExtraSpaces_ExtractsTokenCorrectly()
+    public async Task InvokeAsync_WithBearerAccessTokenAndNoCookie_PassesThroughWithoutLookup()
     {
-        const string sessionId = "session-token-123";
         var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} {sessionId}   ";
-        SetupToken(sessionId, new OpenIdConnectMessage { AccessToken = "valid-access-token" });
+        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} access-token-value   ";
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
+        Assert.Equal($"{JwtBearerDefaults.AuthenticationScheme} access-token-value   ", context.Request.Headers.Authorization.ToString());
+        _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private void SetupToken(string sessionId, OpenIdConnectMessage? token) =>

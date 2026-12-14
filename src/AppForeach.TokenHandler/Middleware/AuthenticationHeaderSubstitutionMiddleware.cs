@@ -32,9 +32,6 @@ public class AuthenticationHeaderSubstitutionMiddleware
 
             if (accessToken is not null)
             {
-                // The Authorization header that may have carried the session id is replaced below; keep the id for
-                // later code (logout, the session authentication scheme).
-                context.Items[TokenHandlerSessionId.ItemKey] = sessionId;
                 context.SetBearerToken(accessToken);
             }
         }

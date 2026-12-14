@@ -8,7 +8,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Token handler endpoints** — The BFF's own HTTP endpoints: `/TokenHandler/authorize` (starts the OIDC login), `/TokenHandler/logout` and `/TokenHandler/userinfo` (placeholder). Mapped by the host with `MapTokenHandlerEndpoints`; prefix and paths in `TokenHandlerEndpointOptions`, handlers in `TokenHandlerEndpoints`. They replaced `TokenHandlerController`, which is kept as `LegacyTokenHandlerController` and no longer routed.
 
-**`TokenHandlerSession` scheme** — The authentication scheme `AddTokenHandler` registers for the token handler session itself (`TokenHandlerSessionDefaults.AuthenticationScheme`): a request is authenticated when its session id (cookie, or `Authorization: Bearer <session-id>`) is in token storage, and a challenge answers 401 instead of redirecting to Keycloak. Its user carries the session id and the claims of the session's stored ID token (name `preferred_username`, roles `roles`). `/TokenHandler/userinfo` requires it. Not the same as the ASP.NET auth cookie (`Cookies` scheme) that the OIDC login also sets.
+**`TokenHandlerSession` scheme** — The authentication scheme `AddTokenHandler` registers for the token handler session itself (`TokenHandlerSessionDefaults.AuthenticationScheme`): a request is authenticated when the session id from the configured cookie is in token storage, and a challenge answers 401 instead of redirecting to Keycloak. Authorization Bearer values are access tokens, not session IDs. The principal carries the session ID and the claims of the session's stored ID token (name `preferred_username`, roles `roles`). `/TokenHandler/userinfo` requires it. Not the same as the ASP.NET auth cookie (`Cookies` scheme) that the OIDC login also sets.
 
 **BFF (Backend for Frontend)** — A server-side component that sits between the browser and the APIs and owns authentication for the frontend. In the samples this is `Poc.Yarp`.
 
@@ -16,7 +16,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Session cookie** — The cookie carrying the session ID (`TokenHandlerOptions.AuthenticationCookieName`, default `session-id`). Its attributes are configured by `TokenHandlerOptions.CookieOptions`, which defaults to HttpOnly, Secure, and SameSite=Lax. It is not a token or the ASP.NET Core auth cookie.
 
-**Header substitution** — Replacing the request's `Authorization` header with the real access token looked up from the session. Done by `AuthenticationHeaderSubstitutionMiddleware`. The middleware also accepts a `Bearer <value>` header and treats `<value>` as a session ID.
+**Header substitution** — Replacing the request's `Authorization` header with the real access token looked up from the session cookie. Done by `AuthenticationHeaderSubstitutionMiddleware`. A Bearer header without a session cookie is passed through and is not treated as a session ID.
 
 **Session index** — A JSON set of all active session IDs stored in `IDistributedCache` under `token-handler:sessions`. It exists because `HybridCache` cannot enumerate keys; the background refresher iterates it. See `TokenStorageService`.
 

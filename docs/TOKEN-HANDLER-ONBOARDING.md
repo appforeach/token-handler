@@ -88,7 +88,7 @@ app.MapTokenHandlerEndpoints();   // /TokenHandler/authorize, /logout, /userinfo
 app.MapReverseProxy();
 ```
 
-- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireAuthorization(...)`. Bad options (a null prefix, an empty path, two equal paths) throw at startup. Authorize and logout allow anonymous access, so they work under a fallback authorization policy. Userinfo requires a token handler session through the `TokenHandlerSession` authentication scheme (`TokenHandlerSessionDefaults`): the configured session cookie (default `session-id`) or `Authorization: Bearer <session-id>`, not the ASP.NET auth cookie, and 401 without one; a host fallback policy doesn't apply to it. Authorization added to the group applies to userinfo only, on top of that: ASP.NET merges the policies, so its requirements are checked for the user the session (and any scheme the host policy names) authenticates. The session's user carries the claims of the ID token stored for the session, with `preferred_username` as the name and `roles` as roles (the `oidc` scheme's settings), so `.RequireRole(...)` and claim requirements work; a requirement of just an authenticated user is met by the session alone. Other methods on the three paths (`POST /authorize`, `PUT /logout`, ... ; not OPTIONS) get 405 with an `Allow` header rather than falling through to the proxy. Endpoint names are `TokenHandler.Authorize` etc. for the default prefix and include the prefix otherwise (`TokenHandler[/bff].Authorize`), so the endpoints can be mapped under two prefixes. Conventions that act through middleware (`.RequireCors(...)`, `.RequireRateLimiting(...)`) need that middleware after `UseRouting()`; Poc.Yarp's `UseCors()` runs before it and applies the default policy to every request. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
+- `MapTokenHandlerEndpoints` takes an optional callback to change the route prefix and paths (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`), and returns the route group for host conventions such as `.RequireAuthorization(...)`. Bad options (a null prefix, an empty path, two equal paths) throw at startup. Authorize and logout allow anonymous access, so they work under a fallback authorization policy. Userinfo requires a token handler session through the `TokenHandlerSession` authentication scheme (`TokenHandlerSessionDefaults`): the configured session cookie (default `session-id`), not the ASP.NET auth cookie or an Authorization Bearer value, and 401 without one; a host fallback policy doesn't apply to it. Authorization added to the group applies to userinfo only, on top of that: ASP.NET merges the policies, so its requirements are checked for the user the session (and any scheme the host policy names) authenticates. The session's user carries the claims of the ID token stored for the session, with `preferred_username` as the name and `roles` as roles (the `oidc` scheme's settings), so `.RequireRole(...)` and claim requirements work; a requirement of just an authenticated user is met by the session alone. Other methods on the three paths (`POST /authorize`, `PUT /logout`, ... ; not OPTIONS) get 405 with an `Allow` header rather than falling through to the proxy. Endpoint names are `TokenHandler.Authorize` etc. for the default prefix and include the prefix otherwise (`TokenHandler[/bff].Authorize`), so the endpoints can be mapped under two prefixes. Conventions that act through middleware (`.RequireCors(...)`, `.RequireRateLimiting(...)`) need that middleware after `UseRouting()`; Poc.Yarp's `UseCors()` runs before it and applies the default policy to every request. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
 
 - No `UseAuthentication()` needed: `WebApplication` adds it because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`). It adds `UseAuthorization` too, but a host that calls `UseRouting()` itself, like this one, gets it in front of routing, where no endpoint is known yet. So call `app.UseAuthorization()` after `app.UseRouting()`: without it a policy on the token handler endpoints fails every request ("contains authorization metadata, but a middleware was not found"), and a fallback policy blocks `/TokenHandler/authorize`.
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
@@ -108,7 +108,7 @@ app.MapReverseProxy();
 | Log in | Full-page navigation to `<bff>/TokenHandler/authorize` |
 | Call an API | `fetch('<bff>/...', { credentials: 'include' })` |
 | Log out | Navigate to (GET) or post to `<bff>/TokenHandler/logout` |
-| Scripts, `.http` files, Postman | Header `Authorization: Bearer <session-id>`; it wins over the cookie |
+| Scripts, `.http` files, Postman | Header `Cookie: session-id=<session-id>` (or the configured cookie name) |
 
 ## 5. What happens at runtime
 
@@ -116,9 +116,9 @@ app.MapReverseProxy();
 
 **Every request** (`AuthenticationHeaderSubstitutionMiddleware`):
 
-1. Session id = the value of `Authorization: Bearer …` if present, else the `session-id` cookie.
+1. Session id = the configured session cookie (`session-id` by default); Authorization Bearer values are not used as session IDs.
 2. Not in the cache → the request passes through untouched.
-3. Found → `Authorization` is replaced with `Bearer <access token>`, and the session id is kept in `HttpContext.Items` for logout.
+3. Found → `Authorization` is replaced with `Bearer <access token>`. The cookie remains available to authentication and logout handlers.
 4. The access token expires within `RefreshBeforeExpirationInMinutes` (default 5 min) → it is refreshed and stored first. If the refresh fails, the header stays as it came in and the API answers 401.
 
 **Storage** (Redis, key prefix `TokenHandler_`):
@@ -134,7 +134,7 @@ Reads don't extend the TTL; only a refresh writes the entry again. Hence:
 
 A session ends when its refresh token stops working (Keycloak session timeouts): the worker logs `Token refresh failed for session …` and the entry expires within 5 min.
 
-**Logout** removes the request's session (from the `Authorization: Bearer` header or the cookie, and the cookie's if it differs) from Redis and the index, deletes the cookie, signs out of the cookie scheme and redirects to Keycloak's end-session endpoint with `id_token_hint`. That ends the Keycloak SSO session; Keycloak then returns to `/signout-callback-oidc`, which redirects to `/`. If Keycloak can't be reached (or advertises no end-session endpoint), the local logout still completes, a warning is logged and the response redirects to `/`; the Keycloak session then survives. The refresh token is not revoked (backlog task 6).
+**Logout** removes the session named by the configured cookie from Redis and the index, deletes the cookie, signs out of the cookie scheme and redirects to Keycloak's end-session endpoint with `id_token_hint`. An Authorization Bearer value without the session cookie does not identify a BFF session to remove. That ends the Keycloak SSO session; Keycloak then returns to `/signout-callback-oidc`, which redirects to `/`. If Keycloak can't be reached (or advertises no end-session endpoint), the local logout still completes, a warning is logged and the response redirects to `/`; the Keycloak session then survives. The refresh token is not revoked (backlog task 6).
 
 ## 6. Debugging
 
@@ -157,7 +157,7 @@ A session ends when its refresh token stops working (Keycloak session timeouts):
 
 ```http
 GET http://localhost:5198/weatherforecast
-Authorization: Bearer <session-id>
+Cookie: session-id=<session-id>
 ```
 
 **Look at Redis**
@@ -182,7 +182,7 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 
 | Symptom | Cause / check |
 |---|---|
-| API 401 with `Bearer error="invalid_token"` and no description, or a bare `Bearer` challenge | Session not found (expired, deleted, wrong cookie), so the session id or nothing was forwarded. Check the key's `ttl`. |
+| API 401 with `Bearer error="invalid_token"` and no description, or a bare `Bearer` challenge | The BFF did not inject a stored access token (missing or stale session cookie, or missing token entry). Check the cookie and the key's `ttl`. |
 | API 401 `The audience '(null)' is invalid` | The token lacks the API's audience: exchange is off and `AdditionalScopes` doesn't list it, or the exchange failed (see AGENTS.md → *Token exchange*). |
 | `The issuer '…' is invalid` | Keycloak reached under two host names. Compose pins `KC_HOSTNAME`; keep it. |
 | Logged in, then 401 after about 5 min | The worker isn't running (§5). |

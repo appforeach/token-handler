@@ -2,7 +2,7 @@ namespace AppForeach.TokenHandler.Extensions;
 
 /// <summary>
 /// Names for the authentication scheme <see cref="ConfigurationExtensions.AddTokenHandler"/> registers for the token
-/// handler session (the <c>session-id</c> cookie, or <c>Authorization: Bearer &lt;session id&gt;</c>).
+/// handler session, identified by the configured session cookie.
 /// </summary>
 public static class TokenHandlerSessionDefaults
 {
