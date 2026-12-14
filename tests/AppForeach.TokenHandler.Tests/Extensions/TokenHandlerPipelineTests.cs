@@ -240,7 +240,7 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync();
 
-        var response = await host.Client.PostAsync("/TokenHandler/something-else", null);
+        var response = await host.Client.SendAsync(Get("/TokenHandler/something-else", ("Cookie", SessionCookie)));
 
         Assert.Equal(Proxied, await response.Content.ReadAsStringAsync());
     }
@@ -252,7 +252,8 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync(useAuthorizationAfterRouting: false);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Client.GetAsync("/TokenHandler/userinfo"));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie))));
 
         Assert.Contains("authorization", exception.Message);
     }
