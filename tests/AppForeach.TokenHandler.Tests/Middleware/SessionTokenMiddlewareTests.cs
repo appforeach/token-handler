@@ -10,15 +10,15 @@ using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Middleware;
 
-public class AuthenticationHeaderSubstitutionMiddlewareTests
+public class SessionTokenMiddlewareTests
 {
     private readonly Mock<RequestDelegate> _nextMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
-    private readonly AuthenticationHeaderSubstitutionMiddleware _middleware;
+    private readonly SessionTokenMiddleware _middleware;
 
-    public AuthenticationHeaderSubstitutionMiddlewareTests()
+    public SessionTokenMiddlewareTests()
     {
-        _middleware = new AuthenticationHeaderSubstitutionMiddleware(
+        _middleware = new SessionTokenMiddleware(
             _nextMock.Object,
             _tokenServiceMock.Object,
             Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()));
@@ -27,7 +27,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     [Fact]
     public void Constructor_WithValidParameters_InitializesMiddleware()
     {
-        var middleware = new AuthenticationHeaderSubstitutionMiddleware(
+        var middleware = new SessionTokenMiddleware(
             Mock.Of<RequestDelegate>(),
             Mock.Of<ITokenService>(),
             Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()));
@@ -36,27 +36,28 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithNoAuthenticationHeader_CallsNextDelegate()
+    public async Task InvokeAsync_WithoutSession_Returns401AndDoesNotCallNext()
     {
         var context = new DefaultHttpContext();
 
         await _middleware.InvokeAsync(context);
 
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        _nextMock.Verify(next => next(context), Times.Once);
+        _nextMock.Verify(next => next(context), Times.Never);
     }
 
     [Fact]
-    public async Task InvokeAsync_WithBearerHeaderAndNoCookie_PassesThroughWithoutLookup()
+    public async Task InvokeAsync_WithBearerHeaderAndNoCookie_Returns401()
     {
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme + " access-token-value";
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " access-token-value", context.Request.Headers.Authorization.ToString());
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        _nextMock.Verify(next => next(context), Times.Once);
+        _nextMock.Verify(next => next(context), Times.Never);
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithCookieForUnknownSession_DoesNotSubstituteAuthorization()
+    public async Task InvokeAsync_WithCookieForUnknownSession_Returns401()
     {
         var context = new DefaultHttpContext();
         context.Request.Cookies = new MockRequestCookieCollection(new Dictionary<string, string> { ["session-id"] = "unknown" });
@@ -83,7 +84,8 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(string.Empty, context.Request.Headers.Authorization.ToString());
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        _nextMock.Verify(next => next(context), Times.Never);
     }
 
     [Fact]
@@ -102,15 +104,16 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithBareBearerScheme_CallsNextWithoutLookup()
+    public async Task InvokeAsync_WithBareBearerSchemeAndNoCookie_Returns401()
     {
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = JwtBearerDefaults.AuthenticationScheme;
 
         await _middleware.InvokeAsync(context);
 
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        _nextMock.Verify(next => next(context), Times.Once);
+        _nextMock.Verify(next => next(context), Times.Never);
     }
 
     [Fact]
@@ -134,7 +137,7 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     public async Task InvokeAsync_WithConfiguredCookieName_ExtractsTokenFromCookie()
     {
         const string sessionId = "custom-cookie-session";
-        var middleware = new AuthenticationHeaderSubstitutionMiddleware(
+        var middleware = new SessionTokenMiddleware(
             _nextMock.Object,
             _tokenServiceMock.Object,
             Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" }));
@@ -184,15 +187,16 @@ public class AuthenticationHeaderSubstitutionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WithBearerAccessTokenAndNoCookie_PassesThroughWithoutLookup()
+    public async Task InvokeAsync_WithBearerAccessTokenAndNoCookie_Returns401()
     {
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} access-token-value   ";
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal($"{JwtBearerDefaults.AuthenticationScheme} access-token-value   ", context.Request.Headers.Authorization.ToString());
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _nextMock.Verify(next => next(context), Times.Never);
     }
 
     private void SetupToken(string sessionId, OpenIdConnectMessage? token) =>

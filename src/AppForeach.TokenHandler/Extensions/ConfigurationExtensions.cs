@@ -148,7 +148,7 @@ public static class ConfigurationExtensions
 
     public static IApplicationBuilder UseTokenHandler(this IApplicationBuilder app)
     {
-        app.UseMiddleware<AuthenticationHeaderSubstitutionMiddleware>();
+        app.UseMiddleware<SessionTokenMiddleware>();
         return app;
     }
 }

@@ -1,6 +1,7 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -38,6 +39,7 @@ internal static class TokenHandlerEndpoints
     }
 
     /// <summary>Starts the OIDC code flow; <c>OnTokenValidated</c> creates the session when Keycloak redirects back.</summary>
+    [AllowAnonymous]
     public static ChallengeHttpResult Authorize(string? returnUrl)
     {
         var properties = new AuthenticationProperties
@@ -54,6 +56,7 @@ internal static class TokenHandlerEndpoints
     /// the browser to the identity provider's end-session endpoint. If that
     /// last step fails (e.g. the identity provider is unreachable), the local logout still completes.
     /// </summary>
+    [AllowAnonymous]
     public static async Task<Results<EmptyHttpResult, RedirectHttpResult>> Logout(
         HttpContext httpContext,
         [FromServices] ITokenStorageService tokenStorage,
