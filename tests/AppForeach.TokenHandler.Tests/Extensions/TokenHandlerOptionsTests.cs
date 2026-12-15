@@ -29,4 +29,16 @@ public class TokenHandlerOptionsTests
         Assert.NotNull(options.RefreshTokenOptions);
         Assert.Equal(TimeSpan.Zero, options.RefreshTokenOptions.AbsoluteExpirationInMinutes);
     }
+
+    [Fact]
+    public void EndpointOptions_DefaultToTheTokenHandlerRoutes()
+    {
+        var options = new TokenHandlerOptions();
+
+        Assert.NotNull(options.EndpointOptions);
+        Assert.Equal("/TokenHandler", options.EndpointOptions.RoutePrefix);
+        Assert.Equal("authorize", options.EndpointOptions.AuthorizePath);
+        Assert.Equal("logout", options.EndpointOptions.LogoutPath);
+        Assert.Equal("userinfo", options.EndpointOptions.UserInfoPath);
+    }
 }

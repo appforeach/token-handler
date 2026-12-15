@@ -322,7 +322,7 @@ public class ConfigurationExtensionsTests
         // Act
         RegisterTokenHandler(services);
 
-        // Assert: the host maps the endpoints with MapTokenHandlerEndpoints instead.
+        // Assert: UseTokenHandler maps the token handler endpoints with minimal APIs instead.
         Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartManager));
         Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.Extensions.Options.IConfigureOptions<Microsoft.AspNetCore.Mvc.MvcOptions>));
     }
@@ -340,17 +340,26 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void UseTokenHandler_RegistersMiddleware()
+    public void UseTokenHandler_ReturnsTheAppAndMapsTheEndpoints()
     {
         // Arrange
-        var services = new ServiceCollection();
-        var appBuilder = new ApplicationBuilder(services.BuildServiceProvider());
+        using var app = WebApplication.CreateSlimBuilder().Build();
 
         // Act
-        var result = appBuilder.UseTokenHandler();
+        var result = app.UseTokenHandler();
 
         // Assert
-        Assert.Same(appBuilder, result);
+        Assert.Same(app, result);
+        var names = ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints)
+            .Select(endpoint => endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName)
+            .OfType<string>()
+            .ToList();
+        Assert.Equal(
+            [AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.AuthorizeEndpointName,
+             AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LogoutEndpointName,
+             AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.UserInfoEndpointName],
+            names);
     }
 
     [Fact]

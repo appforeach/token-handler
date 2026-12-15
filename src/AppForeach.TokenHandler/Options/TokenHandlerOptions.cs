@@ -22,6 +22,9 @@ public class TokenHandlerOptions
     public AccessTokenOptions AccessTokenOptions { get; set; } = new();
     public RefreshTokenOptions RefreshTokenOptions { get; set; } = new();
 
+    /// <summary>Routes of the token handler endpoints that <c>UseTokenHandler</c> maps.</summary>
+    public TokenHandlerEndpointOptions EndpointOptions { get; set; } = new();
+
     internal void ValidateRequiredOptions()
     {
         var missingOptions = new List<string>();

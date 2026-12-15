@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace AppForeach.TokenHandler.Endpoints;
 
 /// <summary>
-/// Handlers of the endpoints mapped by <see cref="TokenHandlerEndpointRouteBuilderExtensions.MapTokenHandlerEndpoints"/>.
+/// Handlers of the token handler endpoints, mapped by <see cref="ConfigurationExtensions.UseTokenHandler"/>.
 /// </summary>
 internal static class TokenHandlerEndpoints
 {

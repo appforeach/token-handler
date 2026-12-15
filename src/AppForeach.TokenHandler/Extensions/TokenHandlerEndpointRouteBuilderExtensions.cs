@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace AppForeach.TokenHandler.Extensions;
 
-public static class TokenHandlerEndpointRouteBuilderExtensions
+internal static class TokenHandlerEndpointRouteBuilderExtensions
 {
     // The methods answered with 405 on the token handler paths when not mapped there, instead of falling through to
     // the host's other routes (e.g. a YARP catch-all that would forward them with the user's access token).
@@ -20,30 +20,18 @@ public static class TokenHandlerEndpointRouteBuilderExtensions
 
     /// <summary>
     /// Maps the token handler endpoints (login, logout, user info) under <see cref="TokenHandlerEndpointOptions.RoutePrefix"/>.
-    /// Call it after <see cref="ConfigurationExtensions.UseTokenHandler"/>; it needs the services registered by
-    /// <see cref="ConfigurationExtensions.AddTokenHandler"/>, and <c>UseAuthorization()</c> after <c>UseRouting()</c>
-    /// when the host calls <c>UseRouting()</c> itself.
+    /// Called by <see cref="ConfigurationExtensions.UseTokenHandler"/>.
     /// </summary>
-    /// <returns>
-    /// The route group, so the host can add its own conventions (CORS, rate limiting, OpenAPI, authorization).
-    /// Login and logout always allow anonymous users, so authorization added to the group applies to user info only,
-    /// on top of the token handler session it always requires.
-    /// Conventions enforced by middleware take effect only if that middleware runs after <c>UseRouting</c>: a host that
-    /// calls <c>UseRouting()</c> itself must also call <c>UseAuthorization()</c> (and <c>UseCors()</c>, ...) after it.
-    /// </returns>
-    /// <exception cref="ArgumentException">The options have a null prefix, an empty path, or two paths that are the same.</exception>
-    public static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, Action<TokenHandlerEndpointOptions>? configure = null)
+    /// <exception cref="InvalidOperationException">The options have a null prefix, an empty path, or two paths that are the same.</exception>
+    internal static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, TokenHandlerEndpointOptions options)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-
-        var options = new TokenHandlerEndpointOptions();
-        configure?.Invoke(options);
-        Validate(options);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
 
         var group = endpoints.MapGroup(options.RoutePrefix);
 
         // Login and logout must work for anonymous users, even when the host sets a fallback authorization policy.
-        // AllowAnonymous goes on these two only: on the group it would override any RequireAuthorization the host adds.
         group.MapGet(options.AuthorizePath, TokenHandlerEndpoints.Authorize)
             .WithName(TokenHandlerEndpoints.EndpointName(options.RoutePrefix, "Authorize"))
             .AllowAnonymous();
@@ -75,38 +63,5 @@ public static class TokenHandlerEndpointRouteBuilderExtensions
             })
             .AllowAnonymous()
             .ExcludeFromDescription();
-    }
-
-    private static void Validate(TokenHandlerEndpointOptions options)
-    {
-        if (options.RoutePrefix is null)
-        {
-            throw new ArgumentException($"{nameof(TokenHandlerEndpointOptions)}.{nameof(options.RoutePrefix)} must not be null.", nameof(options));
-        }
-
-        (string Name, string Path)[] paths =
-        [
-            (nameof(options.AuthorizePath), options.AuthorizePath),
-            (nameof(options.LogoutPath), options.LogoutPath),
-            (nameof(options.UserInfoPath), options.UserInfoPath)
-        ];
-
-        foreach (var (name, path) in paths)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                throw new ArgumentException($"{nameof(TokenHandlerEndpointOptions)}.{name} must not be empty.", nameof(options));
-            }
-        }
-
-        var clash = paths
-            .GroupBy(entry => entry.Path.Trim('/'), StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(group => group.Count() > 1);
-        if (clash is not null)
-        {
-            throw new ArgumentException(
-                $"{nameof(TokenHandlerEndpointOptions)}.{string.Join(" and ", clash.Select(entry => entry.Name))} are the same path '{clash.Key}'.",
-                nameof(options));
-        }
     }
 }

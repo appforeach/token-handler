@@ -35,6 +35,7 @@ internal class Program
                 }
             };
             options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
+            options.EndpointOptions.AuthorizePath = "/authorize";
         });
 
         // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".
@@ -85,13 +86,9 @@ internal class Program
         // routing and can't see any endpoint.
         app.UseAuthorization();
 
+        // Swaps the session cookie for the access token and maps /TokenHandler/authorize, /logout, /userinfo;
+        // their fixed segments win over the proxy's catch-all route.
         app.UseTokenHandler();
-
-        // /TokenHandler/authorize, /logout, /userinfo; their fixed segments win over the proxy's catch-all route.
-        app.MapTokenHandlerEndpoints(c =>
-        {
-            c.AuthorizePath = "/authorize";
-        });
 
         app.MapReverseProxy();
 
