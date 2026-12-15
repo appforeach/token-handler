@@ -146,9 +146,26 @@ public static class ConfigurationExtensions
         };
     }
 
-    public static IApplicationBuilder UseTokenHandler(this IApplicationBuilder app)
+    /// <summary>
+    /// Adds the token handler to the request pipeline: the middleware that swaps the session cookie for the access
+    /// token, and the token handler endpoints (login, logout, user info) at the routes in
+    /// <see cref="TokenHandlerOptions.EndpointOptions"/>. Call it once, after <c>UseRouting()</c> and
+    /// <c>UseAuthorization()</c> when the host calls <c>UseRouting()</c> itself, and before <c>MapReverseProxy()</c>.
+    /// It needs the services registered by <see cref="AddTokenHandler"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The endpoint routes are invalid (a null prefix, an empty path, or two paths that are the same), or required
+    /// Redis or OIDC settings are missing.
+    /// </exception>
+    public static WebApplication UseTokenHandler(this WebApplication app)
     {
+        ArgumentNullException.ThrowIfNull(app);
+
         app.UseMiddleware<SessionTokenMiddleware>();
+
+        var endpointOptions = app.Services.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.EndpointOptions;
+        app.MapTokenHandlerEndpoints(endpointOptions);
+
         return app;
     }
 }

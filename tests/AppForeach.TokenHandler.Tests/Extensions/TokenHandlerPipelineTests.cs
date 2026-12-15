@@ -10,7 +10,8 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -20,9 +21,9 @@ using Moq;
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
 /// <summary>
-/// Requests through a host shaped like Poc.Yarp (explicit UseRouting, UseAuthorization, UseTokenHandler,
-/// MapTokenHandlerEndpoints, then a catch-all route standing in for YARP), with in-memory token storage and static
-/// identity provider metadata.
+/// Requests through a host shaped like Poc.Yarp (explicit UseRouting, UseAuthorization, UseTokenHandler, which also
+/// maps the token handler endpoints, then a catch-all route standing in for YARP), with in-memory token storage and
+/// static identity provider metadata.
 /// </summary>
 public class TokenHandlerPipelineTests
 {
@@ -30,6 +31,7 @@ public class TokenHandlerPipelineTests
     private const string IdpEndSessionEndpoint = "https://idp.test/logout";
     private const string Proxied = "proxied";
     private const string SessionCookie = "session-id=session-1";
+    private const string WhoAmIPath = "/test/whoami";
 
     // A policy that challenges with the cookie scheme rather than the IdP, which tells "blocked by authorization"
     // (401, or a redirect to the cookie LoginPath /Account/Login/) apart from "login started" (redirect to the IdP).
@@ -108,45 +110,17 @@ public class TokenHandlerPipelineTests
         Assert.Equal(HttpStatusCode.Unauthorized, withoutSession.StatusCode);
     }
 
-    [Fact]
-    public async Task PolicyOnTheGroup_IsEnforcedOnUserInfo()
-    {
-        await using var host = await StartHostAsync(
-            authorization: options => options.AddPolicy("nobody", policy => policy.RequireAssertion(_ => false)),
-            group: group => group.RequireAuthorization("nobody"));
-
-        // A session alone isn't enough: the host policy's requirements are checked for the session's user too.
-        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie)));
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
+    // The session's user carries the claims of its stored ID token, with the oidc scheme's name and role claim types.
     [Theory]
-    [InlineData("session-id=admin-session", HttpStatusCode.OK)]
-    [InlineData(SessionCookie, HttpStatusCode.Forbidden)]
-    public async Task RolePolicyOnTheGroup_UsesTheRolesFromTheSessionsIdToken(string cookie, HttpStatusCode expected)
+    [InlineData("session-id=admin-session", "bob", true)]
+    [InlineData(SessionCookie, "alice", false)]
+    public async Task SessionScheme_UsesTheNameAndRolesFromTheSessionsIdToken(string cookie, string expectedName, bool expectedAdmin)
     {
-        // A host policy that names no scheme: ASP.NET evaluates it against the session's user, which must carry the
-        // user's claims for this to work for anyone.
-        await using var host = await StartHostAsync(
-            authorization: options => options.AddPolicy("admins", policy => policy.RequireRole("admin")),
-            group: group => group.RequireAuthorization("admins"));
+        await using var host = await StartHostAsync();
 
-        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+        var response = await host.Client.SendAsync(Get(WhoAmIPath, ("Cookie", cookie)));
 
-        Assert.Equal(expected, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task NamePolicyOnTheGroup_UsesTheNameClaimOfTheOidcScheme()
-    {
-        await using var host = await StartHostAsync(
-            authorization: options => options.AddPolicy("alice", policy => policy.RequireAssertion(context => context.User.Identity?.Name == "alice")),
-            group: group => group.RequireAuthorization("alice"));
-
-        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", SessionCookie)));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal($"{expectedName}|{expectedAdmin}", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -160,16 +134,21 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
-    public async Task PolicyOnTheGroup_LeavesLoginAnonymous()
+    public async Task CustomRoutes_ServeLoginAndLeaveTheDefaultRouteToTheCatchAll()
     {
-        await using var host = await StartHostAsync(
-            authorization: options => options.AddPolicy("bff-user", SignedInWithCookie),
-            group: group => group.RequireAuthorization("bff-user"));
+        await using var host = await StartHostAsync(configure: options =>
+        {
+            options.EndpointOptions.RoutePrefix = "/bff";
+            options.EndpointOptions.AuthorizePath = "login";
+        });
 
-        var response = await host.Client.GetAsync("/TokenHandler/authorize");
+        var login = await host.Client.GetAsync("/bff/login");
+        // With a session, as the catch-all route (the proxy) needs one.
+        var defaultRoute = await host.Client.SendAsync(Get("/TokenHandler/authorize", ("Cookie", SessionCookie)));
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.StartsWith(IdpAuthorizationEndpoint, response.Headers.Location?.ToString());
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.StartsWith(IdpAuthorizationEndpoint, login.Headers.Location?.ToString());
+        Assert.Equal(Proxied, await defaultRoute.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -287,7 +266,7 @@ public class TokenHandlerPipelineTests
 
     private static async Task<TestHost> StartHostAsync(
         Action<AuthorizationOptions>? authorization = null,
-        Action<RouteGroupBuilder>? group = null,
+        Action<TokenHandlerOptions>? configure = null,
         bool useAuthorizationAfterRouting = true,
         string? endSessionEndpoint = IdpEndSessionEndpoint,
         string authenticationCookieName = "session-id")
@@ -314,6 +293,7 @@ public class TokenHandlerPipelineTests
                 oidcOptions.ClientId = "bff";
                 oidcOptions.ClientSecret = "secret";
             };
+            configure?.Invoke(options);
         });
 
         // Static IdP metadata, so the OIDC handler never calls the authority.
@@ -337,8 +317,12 @@ public class TokenHandlerPipelineTests
         }
         app.UseTokenHandler();
 
-        var routeGroup = app.MapTokenHandlerEndpoints();
-        group?.Invoke(routeGroup);
+        // Test-only route that shows the user the token handler session scheme authenticates.
+        app.MapGet(WhoAmIPath, async (HttpContext context) =>
+        {
+            var result = await context.AuthenticateAsync(TokenHandlerSessionDefaults.AuthenticationScheme);
+            return $"{result.Principal?.Identity?.Name}|{result.Principal?.IsInRole("admin") ?? false}";
+        }).AllowAnonymous();
 
         // Stands in for YARP's "/{**catch-all}" route.
         app.Map("/{**catch-all}", () => Proxied);

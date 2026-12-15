@@ -11,7 +11,7 @@ namespace AppForeach.TokenHandler.Controllers;
 [ApiController]
 [Route("[controller]")]
 [NonController] // Kept for reference only: the Web SDK makes this assembly an application part of every host, so without it MVC would route it.
-[Obsolete("Replaced by MapTokenHandlerEndpoints (Endpoints/TokenHandlerEndpoints.cs).")]
+[Obsolete("Replaced by the endpoints UseTokenHandler maps (Endpoints/TokenHandlerEndpoints.cs).")]
 public class LegacyTokenHandlerController : ControllerBase
 {
     private readonly ITokenStorageService _tokenStorage;

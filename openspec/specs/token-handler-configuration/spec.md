@@ -71,3 +71,60 @@ The BFF MUST use the authentication cookie name and cookie attributes configured
 - **GIVEN** a request has a valid configured session cookie and an `Authorization: Bearer` header
 - **WHEN** the BFF resolves the session
 - **THEN** it resolves the session from the cookie
+
+### Requirement: Endpoint routes are configured at BFF registration
+The token handler options MUST hold the route prefix and the authorize, logout, and userinfo paths of the token handler endpoints, set in the same BFF registration callback as the other token handler settings. That callback MUST be the only place to configure these routes. The defaults MUST be prefix `/TokenHandler` with paths `authorize`, `logout`, and `userinfo`.
+
+#### Scenario: Default routes are used
+- **GIVEN** the BFF registration does not change the endpoint routes
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the endpoints are served at `/TokenHandler/authorize`, `/TokenHandler/logout`, and `/TokenHandler/userinfo`
+
+#### Scenario: Custom routes are set at registration
+- **GIVEN** the BFF registration sets the route prefix to `/bff` and the authorize, logout, and userinfo paths to `login`, `signout`, and `me`
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the endpoints are served at `/bff/login`, `/bff/signout`, and `/bff/me`
+
+#### Scenario: A custom route replaces the default one
+- **GIVEN** the BFF registration sets the route prefix to `/bff` and the authorize path to `login`
+- **WHEN** an anonymous browser requests `/bff/login` and then `/TokenHandler/authorize`
+- **THEN** `/bff/login` starts the OIDC login, and `/TokenHandler/authorize` is not handled by the token handler
+
+### Requirement: One pipeline call adds the session middleware and the endpoints
+Adding the token handler to the host's request pipeline MUST, in a single call, enable session token substitution and map the authorize, logout, and userinfo endpoints at the configured routes. The library MUST NOT offer a separate way to map the endpoints.
+
+#### Scenario: The pipeline call maps the endpoints
+- **GIVEN** a BFF host that registered the token handler and added it to its pipeline with the single call
+- **WHEN** an anonymous browser requests the authorize route
+- **THEN** the BFF starts the OIDC login
+
+#### Scenario: The pipeline call substitutes the access token
+- **GIVEN** a BFF host that registered the token handler and added it to its pipeline with the single call
+- **WHEN** a request to a proxied route carries a valid session cookie
+- **THEN** the request is forwarded with the session's access token as its `Authorization: Bearer` value
+
+### Requirement: Endpoint route settings are validated when the token handler is added to the pipeline
+Adding the token handler to the request pipeline MUST fail at startup with an exception that names each offending endpoint setting when the route prefix is null, a path is empty or whitespace, or two paths are the same once case and leading or trailing slashes are ignored.
+
+#### Scenario: Route prefix is null
+- **GIVEN** the BFF registration sets the route prefix to null
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the call fails with an exception naming the route prefix setting
+
+#### Scenario: A path is empty
+- **GIVEN** the BFF registration sets one endpoint path to an empty or whitespace value
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the call fails with an exception naming that path setting
+
+#### Scenario: Two paths are the same
+- **GIVEN** the BFF registration sets the logout path to `/Logout/` while the authorize path is `logout`
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the call fails with an exception naming both path settings and the shared path
+
+### Requirement: Adding the token handler to the pipeline resolves the required configuration
+When a host that registered the BFF adds the token handler to its request pipeline, the call MUST resolve the token handler options, so missing required Redis or OIDC settings MUST fail the host at startup rather than on the first request.
+
+#### Scenario: Required setting is missing when the pipeline is built
+- **GIVEN** the BFF registration omits the Redis connection string or a required OIDC setting
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the call fails with the exception identifying each missing setting

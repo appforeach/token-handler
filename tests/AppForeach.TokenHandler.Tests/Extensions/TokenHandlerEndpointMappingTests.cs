@@ -3,19 +3,20 @@ using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
-public class TokenHandlerEndpointRouteBuilderExtensionsTests
+/// <summary>The endpoints <see cref="ConfigurationExtensions.UseTokenHandler"/> maps, read from the route table.</summary>
+public class TokenHandlerEndpointMappingTests
 {
     [Theory]
     [InlineData(TokenHandlerEndpoints.AuthorizeEndpointName, "/TokenHandler/authorize", new[] { "GET" })]
     [InlineData(TokenHandlerEndpoints.LogoutEndpointName, "/TokenHandler/logout", new[] { "GET", "POST" })]
     [InlineData(TokenHandlerEndpoints.UserInfoEndpointName, "/TokenHandler/userinfo", new[] { "GET" })]
-    public void MapTokenHandlerEndpoints_WithDefaults_MapsEachEndpointUnderTokenHandler(string name, string expectedRoute, string[] expectedMethods)
+    public void UseTokenHandler_WithDefaults_MapsEachEndpointUnderTokenHandler(string name, string expectedRoute, string[] expectedMethods)
     {
         var endpoint = FindEndpoint(MapEndpoints(), name);
 
@@ -24,7 +25,7 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
-    public void MapTokenHandlerEndpoints_WithCustomOptions_UsesTheirPrefixAndPaths()
+    public void UseTokenHandler_WithCustomEndpointOptions_UsesTheirPrefixAndPaths()
     {
         var endpoints = MapEndpoints(options =>
         {
@@ -40,7 +41,7 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
-    public void MapTokenHandlerEndpoints_LoginAndLogoutAllowAnonymous_UserInfoRequiresTheSession()
+    public void UseTokenHandler_LoginAndLogoutAllowAnonymous_UserInfoRequiresTheSession()
     {
         var endpoints = MapEndpoints();
 
@@ -58,7 +59,7 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
     [InlineData("/TokenHandler/authorize", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
     [InlineData("/TokenHandler/logout", new[] { "PUT", "PATCH", "DELETE", "HEAD" })]
     [InlineData("/TokenHandler/userinfo", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
-    public void MapTokenHandlerEndpoints_MapsTheOtherMethodsToAnUnnamedAnonymousEndpoint(string route, string[] otherMethods)
+    public void UseTokenHandler_MapsTheOtherMethodsToAnUnnamedAnonymousEndpoint(string route, string[] otherMethods)
     {
         var notAllowed = Assert.Single(
             MapEndpoints(),
@@ -68,72 +69,61 @@ public class TokenHandlerEndpointRouteBuilderExtensionsTests
         Assert.NotNull(notAllowed.Metadata.GetMetadata<IAllowAnonymous>());
     }
 
-    [Fact]
-    public void MapTokenHandlerEndpoints_MappedUnderTwoPrefixes_GivesEveryEndpointAUniqueName()
-    {
-        using var app = WebApplication.CreateSlimBuilder().Build();
-
-        app.MapTokenHandlerEndpoints();
-        app.MapTokenHandlerEndpoints(options => options.RoutePrefix = "/bff");
-
-        var names = ((IEndpointRouteBuilder)app).DataSources
-            .SelectMany(source => source.Endpoints)
-            .Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName)
-            .OfType<string>()
-            .ToList();
-        Assert.Equal(6, names.Count);
-        Assert.Equal(names.Count, names.Distinct().Count());
-    }
-
     [Theory]
-    [InlineData("authorize", "authorize", "userinfo")]
-    [InlineData("logout", "/Logout/", "userinfo")]
-    [InlineData("authorize", "", "userinfo")]
-    [InlineData("authorize", "logout", " ")]
-    public void MapTokenHandlerEndpoints_WithEmptyOrClashingPaths_Throws(string authorizePath, string logoutPath, string userInfoPath)
+    [InlineData("authorize", "authorize", "userinfo", "TokenHandlerOptions.EndpointOptions.AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath")]
+    [InlineData("logout", "/Logout/", "userinfo", "TokenHandlerOptions.EndpointOptions.AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath")]
+    [InlineData("authorize", "", "userinfo", "TokenHandlerOptions.EndpointOptions.LogoutPath")]
+    [InlineData("authorize", "logout", " ", "TokenHandlerOptions.EndpointOptions.UserInfoPath")]
+    public void UseTokenHandler_WithEmptyOrClashingPaths_Throws(string authorizePath, string logoutPath, string userInfoPath, string expectedSettings)
     {
-        using var app = WebApplication.CreateSlimBuilder().Build();
-
-        Assert.Throws<ArgumentException>(() => app.MapTokenHandlerEndpoints(options =>
+        var exception = Assert.Throws<InvalidOperationException>(() => MapEndpoints(options =>
         {
             options.AuthorizePath = authorizePath;
             options.LogoutPath = logoutPath;
             options.UserInfoPath = userInfoPath;
         }));
+
+        Assert.Contains(expectedSettings, exception.Message);
     }
 
     [Fact]
-    public void MapTokenHandlerEndpoints_WithNullPrefix_Throws()
+    public void UseTokenHandler_WithNullPrefix_Throws()
     {
-        using var app = WebApplication.CreateSlimBuilder().Build();
+        var exception = Assert.Throws<InvalidOperationException>(() => MapEndpoints(options => options.RoutePrefix = null!));
 
-        Assert.Throws<ArgumentException>(() => app.MapTokenHandlerEndpoints(options => options.RoutePrefix = null!));
+        Assert.Contains("TokenHandlerOptions.EndpointOptions.RoutePrefix", exception.Message);
     }
 
     [Fact]
-    // Metadata only; TokenHandlerPipelineTests checks that it is enforced on requests.
-    public void MapTokenHandlerEndpoints_AuthorizationAddedToGroup_LandsOnUserInfoOnly()
+    public void UseTokenHandler_WithoutRedisConnectionString_ThrowsAtStartup()
     {
-        var endpoints = MapEndpoints(group: group => group.RequireAuthorization("bff-user"));
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddTokenHandler(options => options.ConfigureOidcOptions = oidcOptions =>
+        {
+            oidcOptions.Authority = "https://idp.test/realms/poc";
+            oidcOptions.ClientId = "bff";
+            oidcOptions.ClientSecret = "secret";
+        });
+        using var app = builder.Build();
 
-        var userInfo = FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName);
-        Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.Contains(userInfo.Metadata.GetOrderedMetadata<IAuthorizeData>(), data => data.Policy == "bff-user");
+        var exception = Assert.Throws<InvalidOperationException>(() => app.UseTokenHandler());
 
-        // AllowAnonymous wins over the group's policy, so login and logout stay reachable.
-        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.AuthorizeEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.Contains("Redis:ConnectionString", exception.Message);
     }
 
     private static RouteEndpoint FindEndpoint(IReadOnlyList<RouteEndpoint> endpoints, string name) =>
         Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
 
-    private static List<RouteEndpoint> MapEndpoints(Action<TokenHandlerEndpointOptions>? configure = null, Action<RouteGroupBuilder>? group = null)
+    private static List<RouteEndpoint> MapEndpoints(Action<TokenHandlerEndpointOptions>? configure = null)
     {
-        using var app = WebApplication.CreateSlimBuilder().Build();
+        var builder = WebApplication.CreateSlimBuilder();
+        if (configure is not null)
+        {
+            builder.Services.Configure<TokenHandlerOptions>(options => configure(options.EndpointOptions));
+        }
+        using var app = builder.Build();
 
-        var routeGroup = app.MapTokenHandlerEndpoints(configure);
-        group?.Invoke(routeGroup);
+        app.UseTokenHandler();
 
         return ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints)

@@ -64,7 +64,7 @@
 - Move the logic into a service the endpoint calls.
 - Read the session's tokens before removing it, and revoke the refresh token at `{Authority}/protocol/openid-connect/revoke` (RFC 7009) with the client credentials.
 - Take `id_token_hint` from the session's stored tokens, and make where the browser ends up after logout configurable (today `/` on the BFF, which YARP forwards to the API).
-- Consider dropping GET from logout (`MapTokenHandlerEndpoints` maps it for GET and POST) so another site can't trigger it with a link; the frontend would then post to it.
+- Consider dropping GET from logout (`UseTokenHandler` maps it for GET and POST) so another site can't trigger it with a link; the frontend would then post to it.
 
 **Done when:** after logout Keycloak rejects the old refresh token and the SSO session is gone (signing in again asks for credentials); the service has tests.
 
@@ -103,15 +103,3 @@
 - Mind several BFF instances running it at once: each polls the same session index and refreshes the same sessions, and there is no distributed lock (see "Token storage" in AGENTS.md).
 
 **Done when:** one call adds the worker to any host and the worker tests still pass.
-
-## 9. Configure token handler endpoint routes through `UseTokenHandler`
-
-**From:** [Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs), which separately calls `app.MapTokenHandlerEndpoints(c => { c.AuthorizePath = "/authorize"; });`.
-
-**Now:** Hosts configure the middleware with `app.UseTokenHandler()` and separately map token handler endpoints, splitting related setup across two calls.
-
-**Do:**
-- Move endpoint route configuration, including `AuthorizePath`, into the `UseTokenHandler` setup so the sample can configure the authorize path through `app.UseTokenHandler()`.
-- Preserve endpoint mapping and middleware ordering requirements, and update endpoint pipeline tests and host documentation for the revised API.
-
-**Done when:** a host configures the token handler endpoints and middleware through `UseTokenHandler`, with the sample's `/authorize` route retained.
