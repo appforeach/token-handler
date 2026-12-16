@@ -6,6 +6,7 @@ using System.Net;
 using System.Security.Claims;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
@@ -29,6 +31,8 @@ public class TokenHandlerPipelineTests
 {
     private const string IdpAuthorizationEndpoint = "https://idp.test/auth";
     private const string IdpEndSessionEndpoint = "https://idp.test/logout";
+    private const string IdpTokenEndpoint = "https://idp.test/realms/poc/protocol/openid-connect/token";
+    private const string IdpRevocationEndpoint = "https://idp.test/realms/poc/protocol/openid-connect/revoke";
     private const string Proxied = "proxied";
     private const string SessionCookie = "session-id=session-1";
     private const string WhoAmIPath = "/test/whoami";
@@ -167,7 +171,7 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync();
 
-        var response = await host.Client.SendAsync(Get("/TokenHandler/logout", ("Cookie", SessionCookie)));
+        var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", SessionCookie)));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.StartsWith(IdpEndSessionEndpoint, response.Headers.Location?.ToString());
@@ -176,11 +180,108 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
+    public async Task Logout_SendsTheStoredIdTokenAsIdTokenHint()
+    {
+        await using var host = await StartHostAsync();
+        var storedIdToken = host.Storage.Sessions["session-1"].IdToken;
+
+        var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", SessionCookie)));
+
+        var query = System.Web.HttpUtility.ParseQueryString(response.Headers.Location!.Query);
+        Assert.Equal(storedIdToken, query["id_token_hint"]);
+    }
+
+    [Fact]
+    public async Task Logout_RevokesTheSessionsRefreshTokenAtTheIdentityProvider()
+    {
+        await using var host = await StartHostAsync();
+
+        await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", SessionCookie)));
+
+        var revocation = Assert.Single(host.Idp.Requests, request => request.Uri == IdpRevocationEndpoint);
+        Assert.Equal("refresh-token-1", revocation.Form["token"]);
+        Assert.Equal("refresh_token", revocation.Form["token_type_hint"]);
+        Assert.Equal("bff", revocation.Form["client_id"]);
+    }
+
+    [Fact]
+    public async Task Logout_WhenRevocationFails_StillEndsTheSession()
+    {
+        await using var host = await StartHostAsync();
+        host.Idp.RevocationStatus = HttpStatusCode.ServiceUnavailable;
+
+        var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", SessionCookie)));
+
+        Assert.StartsWith(IdpEndSessionEndpoint, response.Headers.Location?.ToString());
+        Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
+    }
+
+    [Fact]
+    public async Task Logout_WithoutSession_RedirectsToTheConfiguredUrl_WhateverTheRequestAsksFor()
+    {
+        await using var host = await StartHostAsync(configure: options => options.PostLogoutRedirectUri = "https://localhost:3000/");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/TokenHandler/logout?returnUrl=https://evil.test/")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["returnUrl"] = "https://evil.test/",
+                ["redirect_uri"] = "https://evil.test/"
+            })
+        };
+
+        var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("https://localhost:3000/", response.Headers.Location?.ToString());
+        Assert.Empty(host.Idp.Requests);
+    }
+
+    [Fact]
+    public async Task Login_PutsNoTokenInAnyCookie_AndStoresTheTokensForTheSession()
+    {
+        await using var host = await StartHostAsync();
+
+        // Start the code flow: the BFF redirects to the IdP and sets its correlation and nonce cookies.
+        var challenge = await host.Client.GetAsync("/TokenHandler/authorize");
+        var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
+        host.Idp.Nonce = authorizeQuery["nonce"];
+
+        // The IdP posts the code back (form_post); the BFF redeems it at the stub token endpoint.
+        var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["code"] = "auth-code",
+                ["state"] = authorizeQuery["state"]!
+            })
+        };
+        callback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(challenge));
+        var response = await host.Client.SendAsync(callback);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var setCookies = response.Headers.GetValues("Set-Cookie").ToList();
+        var sessionId = CookieValue(setCookies, "session-id");
+        Assert.NotNull(sessionId);
+        var stored = host.Storage.Sessions[sessionId];
+        Assert.Equal(StubIdentityProvider.AccessToken, stored.AccessToken);
+        Assert.Equal(StubIdentityProvider.RefreshToken, stored.RefreshToken);
+
+        Assert.DoesNotContain(setCookies, cookie =>
+            cookie.Contains(StubIdentityProvider.AccessToken) || cookie.Contains(StubIdentityProvider.RefreshToken));
+        var authCookie = CookieValue(setCookies, ".AspNetCore.Cookies");
+        Assert.NotNull(authCookie);
+        var ticket = host.App.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get("Cookies").TicketDataFormat.Unprotect(authCookie);
+        Assert.NotNull(ticket);
+        Assert.Empty(ticket.Properties.GetTokens());
+    }
+
+    [Fact]
     public async Task Logout_WithBearerAccessTokenAndNoCookie_LeavesSessionInStorage()
     {
         await using var host = await StartHostAsync();
 
-        await host.Client.SendAsync(Get("/TokenHandler/logout", ("Authorization", JwtBearerDefaults.AuthenticationScheme + " access-token")));
+        await host.Client.SendAsync(Post("/TokenHandler/logout", ("Authorization", JwtBearerDefaults.AuthenticationScheme + " access-token")));
 
         Assert.True(host.Storage.Sessions.ContainsKey("session-1"));
     }
@@ -188,12 +289,14 @@ public class TokenHandlerPipelineTests
     [Fact]
     public async Task Logout_WhenTheIdentityProviderHasNoEndSessionEndpoint_StillLogsOutLocally()
     {
-        await using var host = await StartHostAsync(endSessionEndpoint: null);
+        await using var host = await StartHostAsync(
+            endSessionEndpoint: null,
+            configure: options => options.PostLogoutRedirectUri = "https://localhost:3000/");
 
-        var response = await host.Client.SendAsync(Get("/TokenHandler/logout", ("Cookie", SessionCookie)));
+        var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", SessionCookie)));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/", response.Headers.Location?.ToString());
+        Assert.Equal("https://localhost:3000/", response.Headers.Location?.ToString());
         Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("session-id=;"));
         Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
     }
@@ -201,8 +304,9 @@ public class TokenHandlerPipelineTests
     [Theory]
     [InlineData("POST", "/TokenHandler/authorize", "GET")]
     [InlineData("HEAD", "/TokenHandler/authorize", "GET")]
-    [InlineData("PUT", "/TokenHandler/logout", "GET, POST")]
-    [InlineData("DELETE", "/TokenHandler/logout", "GET, POST")]
+    [InlineData("GET", "/TokenHandler/logout", "POST")]
+    [InlineData("PUT", "/TokenHandler/logout", "POST")]
+    [InlineData("DELETE", "/TokenHandler/logout", "POST")]
     [InlineData("POST", "/TokenHandler/userinfo", "GET")]
     public async Task OtherMethods_Get405_InsteadOfReachingTheCatchAllRoute(string method, string path, string allow)
     {
@@ -277,7 +381,7 @@ public class TokenHandlerPipelineTests
 
         // Registered before AddTokenHandler, whose TryAdd registrations then keep these.
         var storage = new InMemoryTokenStorage();
-        storage.Sessions["session-1"] = new OpenIdConnectMessage { AccessToken = "access-token-1", IdToken = IdToken("alice", "user") };
+        storage.Sessions["session-1"] = new OpenIdConnectMessage { AccessToken = "access-token-1", RefreshToken = "refresh-token-1", IdToken = IdToken("alice", "user") };
         storage.Sessions["admin-session"] = new OpenIdConnectMessage { AccessToken = "access-token-2", IdToken = IdToken("bob", "admin") };
         storage.Sessions["unreadable-id-token"] = new OpenIdConnectMessage { AccessToken = "access-token-3", IdToken = "not-a-jwt" };
         builder.Services.AddSingleton<ITokenStorageService>(storage);
@@ -296,12 +400,24 @@ public class TokenHandlerPipelineTests
             configure?.Invoke(options);
         });
 
-        // Static IdP metadata, so the OIDC handler never calls the authority.
-        builder.Services.Configure<OpenIdConnectOptions>("oidc", options => options.Configuration = new OpenIdConnectConfiguration
+        // Static IdP metadata, so the OIDC handler never fetches discovery; the token and revocation endpoints are
+        // answered by the stub, through the OIDC backchannel and the token handler's own HttpClient.
+        var idp = new StubIdentityProvider();
+        builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
         {
-            AuthorizationEndpoint = IdpAuthorizationEndpoint,
-            EndSessionEndpoint = endSessionEndpoint
+            var configuration = new OpenIdConnectConfiguration
+            {
+                Issuer = StubIdentityProvider.Issuer,
+                AuthorizationEndpoint = IdpAuthorizationEndpoint,
+                TokenEndpoint = IdpTokenEndpoint,
+                EndSessionEndpoint = endSessionEndpoint
+            };
+            configuration.SigningKeys.Add(StubIdentityProvider.SigningKey);
+            options.Configuration = configuration;
+            options.BackchannelHttpHandler = idp;
         });
+        builder.Services.AddHttpClient(ConfigurationExtensions.TokenHandlerHttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => idp);
 
         if (authorization is not null)
         {
@@ -328,10 +444,83 @@ public class TokenHandlerPipelineTests
         app.Map("/{**catch-all}", () => Proxied);
 
         await app.StartAsync();
-        return new TestHost(app, app.GetTestClient(), storage);
+        return new TestHost(app, app.GetTestClient(), storage, idp);
     }
 
-    private sealed record TestHost(WebApplication App, HttpClient Client, InMemoryTokenStorage Storage) : IAsyncDisposable
+    private static HttpRequestMessage Post(string path, (string Name, string Value) header)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.TryAddWithoutValidation(header.Name, header.Value);
+        return request;
+    }
+
+    // The name=value pairs of a response's Set-Cookie headers, as a request's Cookie header.
+    private static string CookieHeader(HttpResponseMessage response) =>
+        string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]));
+
+    private static string? CookieValue(IEnumerable<string> setCookies, string name) =>
+        setCookies.Select(cookie => cookie.Split(';')[0])
+            .Where(pair => pair.StartsWith(name + "=", StringComparison.Ordinal))
+            .Select(pair => pair[(name.Length + 1)..])
+            .FirstOrDefault(value => value.Length > 0);
+
+    /// <summary>The token and revocation endpoints of the test identity provider; records what the BFF sends.</summary>
+    private sealed class StubIdentityProvider : HttpMessageHandler
+    {
+        public const string Issuer = "https://idp.test/realms/poc";
+        public const string AccessToken = "issued-access-token";
+        public const string RefreshToken = "issued-refresh-token";
+
+        public static readonly RsaSecurityKey SigningKey = new(System.Security.Cryptography.RSA.Create(2048)) { KeyId = "test-key" };
+
+        public ConcurrentQueue<(string Uri, System.Collections.Specialized.NameValueCollection Form)> Requests { get; } = new();
+        public HttpStatusCode RevocationStatus { get; set; } = HttpStatusCode.OK;
+        public string? Nonce { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!.GetLeftPart(UriPartial.Path);
+            var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+            Requests.Enqueue((uri, System.Web.HttpUtility.ParseQueryString(body)));
+
+            return uri switch
+            {
+                IdpRevocationEndpoint => new HttpResponseMessage(RevocationStatus),
+                IdpTokenEndpoint => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+                        {
+                            ["access_token"] = AccessToken,
+                            ["refresh_token"] = RefreshToken,
+                            ["id_token"] = CreateIdToken(),
+                            ["token_type"] = "Bearer",
+                            ["expires_in"] = 300
+                        }),
+                        System.Text.Encoding.UTF8,
+                        "application/json")
+                },
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            };
+        }
+
+        private string CreateIdToken() =>
+            new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+            {
+                Issuer = Issuer,
+                Audience = "bff",
+                Expires = DateTime.UtcNow.AddMinutes(5),
+                Claims = new Dictionary<string, object>
+                {
+                    ["sub"] = "carol-id",
+                    ["preferred_username"] = "carol",
+                    ["nonce"] = Nonce ?? string.Empty
+                },
+                SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256)
+            });
+    }
+
+    private sealed record TestHost(WebApplication App, HttpClient Client, InMemoryTokenStorage Storage, StubIdentityProvider Idp) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {

@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
@@ -57,6 +58,8 @@ public static class ConfigurationExtensions
         services.AddExpiringTokensRefreshInfrastructure(configureOptions);
 
         services.AddHttpContextAccessor();
+        // Only the BFF logs users out; the refresh worker never revokes.
+        services.TryAddSingleton<ITokenRevocationService, TokenRevocationService>();
 
         services.AddAuthentication(options =>
         {
@@ -71,7 +74,9 @@ public static class ConfigurationExtensions
        {
            options.ResponseType = OpenIdConnectResponseType.Code;
 
-           options.SaveTokens = true;
+           // The tokens live only in token storage; saving them would put a copy in the auth cookie, i.e. the browser.
+           // Logout takes id_token_hint from the session instead (OnRedirectToIdentityProviderForSignOut below).
+           options.SaveTokens = false;
            options.GetClaimsFromUserInfoEndpoint = true;
 
            // Map claims if needed
@@ -111,7 +116,22 @@ public static class ConfigurationExtensions
         var configuredOnAuthorizationCodeReceived = configuredEvents.OnAuthorizationCodeReceived;
         var configuredOnTokenValidated = configuredEvents.OnTokenValidated;
         var configuredOnAuthenticationFailed = configuredEvents.OnAuthenticationFailed;
+        var configuredOnRedirectToIdentityProviderForSignOut = configuredEvents.OnRedirectToIdentityProviderForSignOut;
         options.Events = configuredEvents;
+        options.Events.OnRedirectToIdentityProviderForSignOut = async context =>
+        {
+            // Logout passes the session's stored ID token in Parameters, which (unlike Items) are not serialized into
+            // the protected state that travels through the browser.
+            if (context.Properties?.GetParameter<string>(TokenHandlerEndpoints.IdTokenHintParameter) is { Length: > 0 } idToken)
+            {
+                context.ProtocolMessage.IdTokenHint = idToken;
+            }
+
+            if (configuredOnRedirectToIdentityProviderForSignOut is not null)
+            {
+                await configuredOnRedirectToIdentityProviderForSignOut(context);
+            }
+        };
         options.Events.OnAuthorizationCodeReceived = async context =>
         {
             Debug.WriteLine($"Received auth code: {context.ProtocolMessage.Code}");

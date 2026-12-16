@@ -128,6 +128,7 @@ services:
       - Keycloak__Url=http://keycloak:8080
       - Keycloak__Audience=account
       - FrontEnd__RedirectAfterLogin=https://localhost:3000
+      - FrontEnd__RedirectAfterLogout=https://localhost:3000
       - ReverseProxy__Clusters__apiCluster__Destinations__destination1__Address=http://api:8080
       - TokenExchange__Audiences__api__0=http://api:8080
       - Redis__ConnectionString=redis:6379

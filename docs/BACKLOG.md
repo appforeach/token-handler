@@ -54,21 +54,7 @@
 
 **Done when:** expired refresh tokens no longer trigger refresh calls, with tests for an expired, a valid and a non-expiring refresh token.
 
-## 5. Logout: revoke tokens and end the Keycloak session
-
-**From:** the old `TokenHandlerController` ("Revoke", "Logout", "User service"); the logout handler is now `Logout` in [TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs).
-
-**Now:** `Logout` (GET or POST `/TokenHandler/logout`) removes the session named by the configured cookie from storage, deletes the cookie, calls `SignOutAsync("Cookies")` and `SignOutAsync("oidc")` and keeps the OIDC handler's redirect to Keycloak's end-session endpoint (Keycloak returns to `/signout-callback-oidc`, then `/`); if that sign-out throws it redirects to `/` with the local logout done. An Authorization Bearer value without the session cookie does not identify a BFF session. The refresh token stays valid at Keycloak until it expires. The OIDC handler takes the `id_token` for `id_token_hint` from the auth cookie's saved tokens, not from the token cache. The end-session redirect is covered by `TokenHandlerPipelineTests` against static metadata but hasn't been checked against the sample's Keycloak yet.
-
-**Do:**
-- Move the logic into a service the endpoint calls.
-- Read the session's tokens before removing it, and revoke the refresh token at `{Authority}/protocol/openid-connect/revoke` (RFC 7009) with the client credentials.
-- Take `id_token_hint` from the session's stored tokens, and make where the browser ends up after logout configurable (today `/` on the BFF, which YARP forwards to the API).
-- Consider dropping GET from logout (`UseTokenHandler` maps it for GET and POST) so another site can't trigger it with a link; the frontend would then post to it.
-
-**Done when:** after logout Keycloak rejects the old refresh token and the SSO session is gone (signing in again asks for credentials); the service has tests.
-
-## 6. Add logging across token handler flows
+## 5. Add logging across token handler flows
 
 **Now:** Some failures are logged, such as logout failures at the identity provider, but logging is not consistent across the token handler. Important events and failures in authentication, token refresh, storage, and middleware flows can be difficult to diagnose.
 
@@ -79,7 +65,7 @@
 
 **Done when:** operators can identify why authentication, refresh, or storage operations failed from logs without exposing credentials or tokens.
 
-## 7. Configure OIDC HTTPS metadata behavior
+## 6. Configure OIDC HTTPS metadata behavior
 
 **From:** [Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs), which sets `options.ConfigureOidcOptions` to derive `RequireHttpsMetadata` from the hosting environment.
 
@@ -91,7 +77,7 @@
 
 **Done when:** the metadata HTTPS requirement is controlled by configuration and the sample can use Keycloak over HTTPS.
 
-## 8. Run the refresh worker as a hosted service from the library
+## 7. Run the refresh worker as a hosted service from the library
 
 **From:** [BackgroundWorker/Program.cs:6](../src/AppForeach.TokenHandler.BackgroundWorker/Program.cs) ("Include as Hosted Service").
 

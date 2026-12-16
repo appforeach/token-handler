@@ -37,11 +37,12 @@ internal static class TokenHandlerEndpointRouteBuilderExtensions
             .AllowAnonymous();
         MapOtherMethodsNotAllowed(group, options.AuthorizePath, HttpMethods.Get);
 
-        // GET for a full-page navigation, POST so a form or fetch can log out.
-        group.MapMethods(options.LogoutPath, [HttpMethods.Get, HttpMethods.Post], TokenHandlerEndpoints.Logout)
+        // POST only: a form post from the frontend. GET would let another site log users out with a link or an image;
+        // a cross-site POST carries no SameSite=Lax session cookie, so it ends no session.
+        group.MapPost(options.LogoutPath, TokenHandlerEndpoints.Logout)
             .WithName(TokenHandlerEndpoints.EndpointName(options.RoutePrefix, "Logout"))
             .AllowAnonymous();
-        MapOtherMethodsNotAllowed(group, options.LogoutPath, HttpMethods.Get, HttpMethods.Post);
+        MapOtherMethodsNotAllowed(group, options.LogoutPath, HttpMethods.Post);
 
         // Requires a token handler session (not the ASP.NET auth cookie), answering 401 without one.
         group.MapGet(options.UserInfoPath, TokenHandlerEndpoints.UserInfo)
