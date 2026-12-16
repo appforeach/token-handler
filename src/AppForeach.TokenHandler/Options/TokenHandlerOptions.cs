@@ -8,7 +8,7 @@ namespace AppForeach.TokenHandler.Options;
 public class TokenHandlerOptions
 {
     public string AuthenticationCookieName { get; set; } = "session-id";
-    // TODO: Validate redirect URLs against this gateway allowlist.
+    // TODO: Validate redirect URLs against this gateway allowlist in loginService
     public List<string> AllowedRedirectUrls { get; set; } = [];
 
     public CookieAuthenticationOptions CookieOptions { get; set; } = new()
@@ -36,6 +36,7 @@ public class TokenHandlerOptions
     /// </summary>
     public string PostLogoutRedirectUri { get; set; } = "/";
 
+    //TODO: ValidateRequiredOptions rewrite to validatiors
     internal void ValidateRequiredOptions()
     {
         if (!IsValidPostLogoutRedirectUri(PostLogoutRedirectUri))
@@ -62,6 +63,7 @@ public class TokenHandlerOptions
             throw new InvalidOperationException($"Required configuration is missing: {string.Join(", ", missingOptions)}.");
     }
 
+    //TODO: Move to logout service
     private static bool IsValidPostLogoutRedirectUri(string? uri)
     {
         if (string.IsNullOrWhiteSpace(uri) || uri.Any(char.IsControl))

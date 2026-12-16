@@ -6,6 +6,8 @@ namespace AppForeach.TokenHandler.Services;
 /// <summary>Stores authentication tickets under the token handler session identifier.</summary>
 public sealed class SessionStore(ITokenService tokenService) : ITicketStore
 {
+    //TODO: Cookie not encrypted use IDataProtecter here
+
     public const string SessionIdClaimType = "token_handler_session_id";
 
     public async Task<string> StoreAsync(AuthenticationTicket ticket)

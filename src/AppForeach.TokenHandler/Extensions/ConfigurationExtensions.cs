@@ -1,4 +1,3 @@
-using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
@@ -84,38 +83,38 @@ public static class ConfigurationExtensions
         })
         .AddCookie(options =>
         {
-               options.LoginPath = "/Account/Login/";
-               options.Cookie.Name = tokenHandlerOptions.AuthenticationCookieName;
-               options.SlidingExpiration = tokenHandlerOptions.CookieOptions.SlidingExpiration;
-               options.Cookie.HttpOnly = tokenHandlerOptions.CookieOptions.Cookie.HttpOnly;
-               options.Cookie.SecurePolicy = tokenHandlerOptions.CookieOptions.Cookie.SecurePolicy;
-               options.Cookie.SameSite = tokenHandlerOptions.CookieOptions.Cookie.SameSite;
-               options.Cookie.MaxAge = tokenHandlerOptions.CookieOptions.Cookie.MaxAge ?? tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
-               options.ExpireTimeSpan = tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
+            options.LoginPath = "/Account/Login/";
+            options.Cookie.Name = tokenHandlerOptions.AuthenticationCookieName;
+            options.SlidingExpiration = tokenHandlerOptions.CookieOptions.SlidingExpiration;
+            options.Cookie.HttpOnly = tokenHandlerOptions.CookieOptions.Cookie.HttpOnly;
+            options.Cookie.SecurePolicy = tokenHandlerOptions.CookieOptions.Cookie.SecurePolicy;
+            options.Cookie.SameSite = tokenHandlerOptions.CookieOptions.Cookie.SameSite;
+            options.Cookie.MaxAge = tokenHandlerOptions.CookieOptions.Cookie.MaxAge ?? tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
+            options.ExpireTimeSpan = tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
         })
         .AddOpenIdConnect("oidc", options =>
         {
-               options.ResponseType = OpenIdConnectResponseType.Code;
+            options.ResponseType = OpenIdConnectResponseType.Code;
 
-               // Tokens remain server-side in token storage.
-               options.SaveTokens = false;
-               options.GetClaimsFromUserInfoEndpoint = true;
+            // Tokens remain server-side in token storage.
+            options.SaveTokens = false;
+            options.GetClaimsFromUserInfoEndpoint = true;
 
-               // Map claims if needed
-               if (!options.Scope.Contains("openid"))
-               {
-                   options.Scope.Add("openid");
-               }
+            // Map claims if needed
+            if (!options.Scope.Contains("openid"))
+            {
+                options.Scope.Add("openid");
+            }
 
-               if (!options.Scope.Contains("profile"))
-               {
-                   options.Scope.Add("profile");
-               }
+            if (!options.Scope.Contains("profile"))
+            {
+                options.Scope.Add("profile");
+            }
 
-               //TODO: decide what to do with this
-               options.TokenValidationParameters ??= new TokenValidationParameters();
-               options.TokenValidationParameters.NameClaimType = "preferred_username";
-               options.TokenValidationParameters.RoleClaimType = "roles";
+            //TODO: decide what to do with this
+            options.TokenValidationParameters ??= new TokenValidationParameters();
+            options.TokenValidationParameters.NameClaimType = "preferred_username";
+            options.TokenValidationParameters.RoleClaimType = "roles";
 
         })
         .AddScheme<AuthenticationSchemeOptions, TokenHandlerSessionAuthenticationHandler>(TokenHandlerSessionDefaults.AuthenticationScheme, configureOptions: null);

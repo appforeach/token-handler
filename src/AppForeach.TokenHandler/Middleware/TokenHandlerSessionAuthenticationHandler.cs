@@ -12,6 +12,8 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace AppForeach.TokenHandler.Middleware;
 
+//TODO: revisit this class
+
 /// <summary>
 /// The <see cref="TokenHandlerSessionDefaults.AuthenticationScheme"/> scheme: the request is authenticated when its
 /// configured opaque authentication cookie resolves to a ticket and token session. The principal carries the
