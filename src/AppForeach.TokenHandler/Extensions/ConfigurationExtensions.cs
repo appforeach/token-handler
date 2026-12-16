@@ -30,11 +30,7 @@ public static class ConfigurationExtensions
     public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
-        services.Configure<TokenHandlerOptions>(options =>
-        {
-            configureOptions(options);
-            options.ValidateRequiredOptions();
-        });
+        services.AddOptions(configureOptions);
         services.AddMemoryCache();
 
         //services.AddDistributedMemoryCache(); // For development/testing, replace with Redis in production
@@ -84,7 +80,7 @@ public static class ConfigurationExtensions
         .AddCookie(options =>
         {
             options.LoginPath = "/Account/Login/";
-            options.Cookie.Name = tokenHandlerOptions.AuthenticationCookieName;
+            options.Cookie.Name = tokenHandlerOptions.CookieOptions.Name;
             options.SlidingExpiration = tokenHandlerOptions.CookieOptions.SlidingExpiration;
             options.Cookie.HttpOnly = tokenHandlerOptions.CookieOptions.Cookie.HttpOnly;
             options.Cookie.SecurePolicy = tokenHandlerOptions.CookieOptions.Cookie.SecurePolicy;

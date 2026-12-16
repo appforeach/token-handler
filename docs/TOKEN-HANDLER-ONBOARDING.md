@@ -22,7 +22,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 |---|---|
 | Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Extensions/ConfigurationExtensions.cs](../src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs) |
 | OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.ConfigureOidcOptions` (`Action<OpenIdConnectOptions>`) |
-| Infrastructure and session cookie options: refresh window, Redis connection, session cookie name, and cookie attributes/lifetime | `TokenHandlerOptions.CookieOptions` and `TokenHandlerOptions.AuthenticationCookieName` |
+| Infrastructure and session cookie options: refresh window, Redis connection, session cookie name, and cookie attributes/lifetime | `TokenHandlerOptions.CookieOptions` |
 | Opaque cookie → server-side ticket/session → bearer swap, inline refresh | [Middleware/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/SessionTokenMiddleware.cs), [Services/SessionStore.cs](../src/AppForeach.TokenHandler/Services/SessionStore.cs) |
 | `TokenHandlerEndpointOptions` (route prefix and paths, and their validation) | [Options/TokenHandlerEndpointOptions.cs](../src/AppForeach.TokenHandler/Options/TokenHandlerEndpointOptions.cs) |
 | How `UseTokenHandler` maps the endpoints | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
@@ -74,7 +74,7 @@ builder.Services.AddTokenHandler(options =>
     };
     options.CookieOptions.ExpireTimeSpan = TimeSpan.FromDays(30);
     options.CookieOptions.SlidingExpiration = true;
-    // The session cookie name is configured separately with options.AuthenticationCookieName.
+    options.CookieOptions.Name = "session-id";
     options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
     // Endpoint routes; defaults /TokenHandler + authorize, logout, userinfo.
     options.EndpointOptions.AuthorizePath = "/authorize";
@@ -84,7 +84,7 @@ builder.Services.AddTokenHandler(options =>
 
 `Authority`, `ClientId`, and `ClientSecret` are required. The callback configures named `"oidc"` scalar options after library defaults, so host values override defaults. The token handler then installs its own `OpenIdConnectEvents` class; event callbacks assigned by the host through `ConfigureOidcOptions` are replaced. Missing OIDC settings are reported when the named options are resolved. Set `Redis:ConnectionString` explicitly as well; resolving `TokenHandlerOptions` fails if it is absent or whitespace. Neither OIDC nor Redis configuration has a placeholder fallback. The refresh worker sets the same `ConfigureOidcOptions` property from its Keycloak configuration and reads the resulting named options without registering authentication.
 
-The single opaque authentication cookie uses `TokenHandlerOptions.AuthenticationCookieName` (default `session-id`). Its protected value resolves to a server-side authentication ticket whose token session ID is the same key used by token storage. Cookie attributes and lifetime are set through `TokenHandlerOptions.CookieOptions`: `HttpOnly`, `Secure`, and `SameSite=Lax` default to true, true, and Lax; sliding expiration defaults to enabled; ticket expiry defaults to 14 days; and `MaxAge` defaults to `ExpireTimeSpan`. Hosts can configure these values in the `AddTokenHandler` callback. Hosts that used the former `ConfigurationExtensions.AuthenticationCookieName` field should set `options.AuthenticationCookieName` there instead.
+The single opaque authentication cookie uses `TokenHandlerOptions.CookieOptions.Name` (default `session-id`). Its protected value resolves to a server-side authentication ticket whose token session ID is the same key used by token storage. Cookie attributes and lifetime are set through `TokenHandlerOptions.CookieOptions`: `HttpOnly`, `Secure`, and `SameSite=Lax` default to true, true, and Lax; sliding expiration defaults to enabled; ticket expiry defaults to 14 days; and `MaxAge` defaults to `ExpireTimeSpan`. Hosts can configure these values in the `AddTokenHandler` callback.
 
 The BFF also stores the ASP.NET Core Data Protection key ring in Redis using `CacheOptions.RedisConnectionString` and `CacheOptions.DataProtectionKeysRedisKey` (default `TokenHandler:DataProtectionKeys`). All instances that need to read each other's cookies must use the same Redis key and Data Protection application name. Redis must have data persistence enabled so restarts do not discard the key ring. Redis persistence does not encrypt key material at rest; protect the Redis service and its network access operationally.
 

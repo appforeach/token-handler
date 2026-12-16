@@ -1,11 +1,13 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Options.Validators;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
@@ -106,7 +108,7 @@ public class TokenHandlerEndpointMappingTests
         });
         using var app = builder.Build();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => app.UseTokenHandler());
+        var exception = Assert.Throws<OptionsValidationException>(() => app.UseTokenHandler());
 
         Assert.Contains("Redis:ConnectionString", exception.Message);
     }
@@ -114,9 +116,10 @@ public class TokenHandlerEndpointMappingTests
     private static RouteEndpoint FindEndpoint(IReadOnlyList<RouteEndpoint> endpoints, string name) =>
         Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
 
-    private static List<RouteEndpoint> MapEndpoints(Action<TokenHandlerEndpointOptions>? configure = null)
+    private static List<RouteEndpoint> MapEndpoints(Action<EndpointOptions>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddSingleton<IValidateOptions<EndpointOptions>, EndpointOptionsValidator>();
         if (configure is not null)
         {
             builder.Services.Configure<TokenHandlerOptions>(options => configure(options.EndpointOptions));

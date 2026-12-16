@@ -59,7 +59,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         services.AddExpiringTokensRefreshWorker(configuration);
         using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<InvalidOperationException>(
+        var exception = Assert.Throws<OptionsValidationException>(
             () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
         Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);

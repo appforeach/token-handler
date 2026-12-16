@@ -32,11 +32,11 @@ public class LegacyTokenHandlerController : ControllerBase
     [Route("logout")]
     public async Task<IActionResult> Logout()
     {
-        if (HttpContext.Request.Cookies.TryGetValue(_tokenHandlerOptions.AuthenticationCookieName, out var sessionId)
+        if (HttpContext.Request.Cookies.TryGetValue(_tokenHandlerOptions.CookieOptions.Name, out var sessionId)
             && !string.IsNullOrWhiteSpace(sessionId))
         {
             await _tokenStorage.RemoveAsync(sessionId);
-            Response.Cookies.Delete(_tokenHandlerOptions.AuthenticationCookieName);
+            Response.Cookies.Delete(_tokenHandlerOptions.CookieOptions.Name);
         }
 
         await HttpContext.SignOutAsync("Cookies");

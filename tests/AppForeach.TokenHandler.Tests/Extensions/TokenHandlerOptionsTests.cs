@@ -1,5 +1,8 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Options.Validators;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
@@ -10,7 +13,7 @@ public class TokenHandlerOptionsTests
     {
         var options = new TokenHandlerOptions();
 
-        Assert.Equal("session-id", options.AuthenticationCookieName);
+        Assert.Equal("session-id", options.CookieOptions.Name);
         Assert.True(options.CookieOptions.Cookie.HttpOnly);
         Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, options.CookieOptions.Cookie.SecurePolicy);
         Assert.Equal(Microsoft.AspNetCore.Http.SameSiteMode.Lax, options.CookieOptions.Cookie.SameSite);
@@ -42,12 +45,11 @@ public class TokenHandlerOptionsTests
     [InlineData("/signed-out")]
     [InlineData("https://localhost:3000/")]
     [InlineData("http://localhost:3000")]
-    public void ValidateRequiredOptions_AcceptsALocalPathOrAnAbsoluteHttpUrl(string uri)
+    public void PostLogoutRedirectUriValidator_AcceptsALocalPathOrAnAbsoluteHttpUrl(string uri)
     {
-        var options = CreateValidOptions();
-        options.PostLogoutRedirectUri = uri;
+        var result = new PostLogoutRedirectUriValidator().Validate(uri);
 
-        options.ValidateRequiredOptions();
+        Assert.True(result.Succeeded);
     }
 
     [Theory]
@@ -58,13 +60,11 @@ public class TokenHandlerOptionsTests
     [InlineData("javascript:alert(1)")]
     [InlineData("ftp://files.test/")]
     [InlineData("signed-out")]
-    public void ValidateRequiredOptions_RejectsAnInvalidPostLogoutRedirectUri(string uri)
+    public void PostLogoutRedirectUriValidator_RejectsAnInvalidUri(string uri)
     {
-        var options = CreateValidOptions();
-        options.PostLogoutRedirectUri = uri;
-
-        var exception = Assert.Throws<InvalidOperationException>(options.ValidateRequiredOptions);
-        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", exception.Message);
+        var result = new PostLogoutRedirectUriValidator().Validate(uri);
+        Assert.True(result.Failed);
+        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
     }
 
     private static TokenHandlerOptions CreateValidOptions() => new()
@@ -88,5 +88,44 @@ public class TokenHandlerOptionsTests
         Assert.Equal("authorize", options.EndpointOptions.AuthorizePath);
         Assert.Equal("logout", options.EndpointOptions.LogoutPath);
         Assert.Equal("userinfo", options.EndpointOptions.UserInfoPath);
+    }
+
+    [Fact]
+    public void EndpointOptionsValidator_AcceptsDefaultRoutes()
+    {
+        var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new EndpointOptions());
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void EndpointOptionsValidator_RejectsClashingPaths()
+    {
+        var options = new EndpointOptions { LogoutPath = "/AUTHORIZE/" };
+
+        var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath", result.FailureMessage);
+    }
+
+    [Fact]
+    public void CacheOptionsValidator_ReportsMissingRedisConnectionString()
+    {
+        var result = new CacheOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new CacheOptions());
+
+        Assert.True(result.Failed);
+        Assert.Contains("Redis:ConnectionString", result.FailureMessage);
+    }
+
+    [Fact]
+    public void OidcOptionsValidator_ReportsAllMissingRequiredSettings()
+    {
+        var result = new OidcOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new OpenIdConnectOptions());
+
+        Assert.True(result.Failed);
+        Assert.Contains("ConfigureOidcOptions.Authority", result.FailureMessage);
+        Assert.Contains("ConfigureOidcOptions.ClientId", result.FailureMessage);
+        Assert.Contains("ConfigureOidcOptions.ClientSecret", result.FailureMessage);
     }
 }
