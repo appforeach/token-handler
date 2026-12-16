@@ -2,14 +2,14 @@ using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Options.Validators;
 
-internal sealed class PostLogoutRedirectUriValidator : IValidateOptions<TokenHandlerOptions>
+internal sealed class PostLogoutRedirectUriValidator
 {
-    public ValidateOptionsResult Validate(string? name, TokenHandlerOptions options)
+    public ValidateOptionsResult Validate(string? uri)
     {
-        return IsValidPostLogoutRedirectUri(options.PostLogoutRedirectUri)
+        return IsValidPostLogoutRedirectUri(uri)
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(
-                $"TokenHandlerOptions.{nameof(options.PostLogoutRedirectUri)} must be a local path ('/...') or an absolute http or https URL; got '{options.PostLogoutRedirectUri}'.");
+                $"TokenHandlerOptions.{nameof(TokenHandlerOptions.PostLogoutRedirectUri)} must be a local path ('/...') or an absolute http or https URL; got '{uri}'.");
     }
 
     private static bool IsValidPostLogoutRedirectUri(string? uri)

@@ -1,6 +1,7 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Options.Validators;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
@@ -46,10 +47,7 @@ public class TokenHandlerOptionsTests
     [InlineData("http://localhost:3000")]
     public void PostLogoutRedirectUriValidator_AcceptsALocalPathOrAnAbsoluteHttpUrl(string uri)
     {
-        var options = CreateValidOptions();
-        options.PostLogoutRedirectUri = uri;
-
-        var result = new PostLogoutRedirectUriValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+        var result = new PostLogoutRedirectUriValidator().Validate(uri);
 
         Assert.True(result.Succeeded);
     }
@@ -64,10 +62,7 @@ public class TokenHandlerOptionsTests
     [InlineData("signed-out")]
     public void PostLogoutRedirectUriValidator_RejectsAnInvalidUri(string uri)
     {
-        var options = CreateValidOptions();
-        options.PostLogoutRedirectUri = uri;
-
-        var result = new PostLogoutRedirectUriValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+        var result = new PostLogoutRedirectUriValidator().Validate(uri);
         Assert.True(result.Failed);
         Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
     }
@@ -117,7 +112,7 @@ public class TokenHandlerOptionsTests
     [Fact]
     public void CacheOptionsValidator_ReportsMissingRedisConnectionString()
     {
-        var result = new CacheOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new TokenHandlerOptions());
+        var result = new CacheOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new CacheOptions());
 
         Assert.True(result.Failed);
         Assert.Contains("Redis:ConnectionString", result.FailureMessage);
@@ -126,7 +121,7 @@ public class TokenHandlerOptionsTests
     [Fact]
     public void OidcOptionsValidator_ReportsAllMissingRequiredSettings()
     {
-        var result = new OidcOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new TokenHandlerOptions());
+        var result = new OidcOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new OpenIdConnectOptions());
 
         Assert.True(result.Failed);
         Assert.Contains("ConfigureOidcOptions.Authority", result.FailureMessage);

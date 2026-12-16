@@ -3,13 +3,10 @@ using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Options.Validators;
 
-internal sealed class OidcOptionsValidator : IValidateOptions<TokenHandlerOptions>
+internal sealed class OidcOptionsValidator : IValidateOptions<OpenIdConnectOptions>
 {
-    public ValidateOptionsResult Validate(string? name, TokenHandlerOptions options)
+    public ValidateOptionsResult Validate(string? name, OpenIdConnectOptions oidcOptions)
     {
-        var oidcOptions = new OpenIdConnectOptions();
-        options.ConfigureOidcOptions?.Invoke(oidcOptions);
-
         var missingOptions = new List<string>();
         if (string.IsNullOrWhiteSpace(oidcOptions.Authority))
             missingOptions.Add($"ConfigureOidcOptions.{nameof(oidcOptions.Authority)}");
