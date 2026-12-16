@@ -6,9 +6,11 @@ using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Services;
 
+//TODO: Introduce cache service properly, and split token storage and ticket storage
 public class TokenStorageService : ITokenStorageService
 {
     internal const string SessionIndexCacheKey = "token-handler:sessions";
+    internal const string TicketCacheKeyPrefix = "token-handler:ticket:";
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -20,6 +22,13 @@ public class TokenStorageService : ITokenStorageService
     {
         _cache = cache;
         _distributedCache = distributedCache;
+    }
+
+    public async Task<string> StoreAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
+    {
+        var sessionId = Guid.NewGuid().ToString();
+        await StoreAsync(sessionId, tokenResponse, cancellationToken);
+        return sessionId;
     }
 
     public async Task StoreAsync(string sessionId, OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
@@ -37,6 +46,26 @@ public class TokenStorageService : ITokenStorageService
         return _cache.GetOrDefaultAsync<OpenIdConnectMessage>(sessionId, default, cancellationToken);
     }
 
+    public Task StoreTicketAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(ticket);
+
+        var options = new DistributedCacheEntryOptions();
+        if (expiresAt.HasValue)
+        {
+            options.AbsoluteExpiration = expiresAt.Value;
+        }
+
+        return _distributedCache.SetAsync(GetTicketCacheKey(sessionId), ticket, options, cancellationToken);
+    }
+
+    public ValueTask<byte[]?> GetTicketAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        return new ValueTask<byte[]?>(_distributedCache.GetAsync(GetTicketCacheKey(sessionId), cancellationToken));
+    }
+
     public async Task<IReadOnlyCollection<string>> GetSessionIdsAsync(CancellationToken cancellationToken = default)
     {
         var sessionIds = await ReadSessionIdsAsync(cancellationToken);
@@ -48,8 +77,11 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
         await _cache.RemoveAsync(sessionId, cancellationToken);
+        await _distributedCache.RemoveAsync(GetTicketCacheKey(sessionId), cancellationToken);
         await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Remove, cancellationToken);
     }
+
+    private static string GetTicketCacheKey(string sessionId) => TicketCacheKeyPrefix + sessionId;
 
     private async Task UpdateSessionIndexAsync(string sessionId, ActionWithSession action, CancellationToken cancellationToken)
     {

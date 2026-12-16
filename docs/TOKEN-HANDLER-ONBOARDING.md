@@ -22,8 +22,8 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 |---|---|
 | Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Extensions/ConfigurationExtensions.cs](../src/AppForeach.TokenHandler/Extensions/ConfigurationExtensions.cs) |
 | OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.ConfigureOidcOptions` (`Action<OpenIdConnectOptions>`) |
-| Infrastructure, session cookie and endpoint route options: refresh window, Redis connection, cookie name and attributes, `EndpointOptions` | [Options/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Options/TokenHandlerOptions.cs) |
-| Cookie → bearer swap, inline refresh | [Middleware/AuthenticationHeaderSubstitutionMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/AuthenticationHeaderSubstitutionMiddleware.cs) |
+| Infrastructure and session cookie options: refresh window, Redis connection, session cookie name, and cookie attributes/lifetime | `TokenHandlerOptions.CookieOptions` and `TokenHandlerOptions.AuthenticationCookieName` |
+| Opaque cookie → server-side ticket/session → bearer swap, inline refresh | [Middleware/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/SessionTokenMiddleware.cs), [Services/SessionStore.cs](../src/AppForeach.TokenHandler/Services/SessionStore.cs) |
 | `TokenHandlerEndpointOptions` (route prefix and paths, and their validation) | [Options/TokenHandlerEndpointOptions.cs](../src/AppForeach.TokenHandler/Options/TokenHandlerEndpointOptions.cs) |
 | How `UseTokenHandler` maps the endpoints | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
 | `/TokenHandler/authorize`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Endpoints/TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs) |
@@ -72,8 +72,9 @@ builder.Services.AddTokenHandler(options =>
         oidcOptions.CallbackPath = "/gateway/signin-oidc";
         oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
     };
-    // Defaults: name = "session-id", HttpOnly = true, Secure = true, SameSite = Lax.
-    // Override options.AuthenticationCookieName and options.CookieOptions when needed.
+    options.CookieOptions.ExpireTimeSpan = TimeSpan.FromDays(30);
+    options.CookieOptions.SlidingExpiration = true;
+    // The session cookie name is configured separately with options.AuthenticationCookieName.
     options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
     // Endpoint routes; defaults /TokenHandler + authorize, logout, userinfo.
     options.EndpointOptions.AuthorizePath = "/authorize";
@@ -81,9 +82,11 @@ builder.Services.AddTokenHandler(options =>
     options.PostLogoutRedirectUri = builder.Configuration["FrontEnd:RedirectAfterLogout"] ?? "/";
 });
 
-`Authority`, `ClientId`, and `ClientSecret` are required. The callback configures the named `"oidc"` options after library defaults, so host values override defaults; library session event handlers are composed with host handlers. Missing OIDC settings are reported when those named options are resolved. Set `Redis:ConnectionString` explicitly as well; resolving `TokenHandlerOptions` fails if it is absent or whitespace. Neither OIDC nor Redis configuration has a placeholder fallback. The refresh worker sets the same `ConfigureOidcOptions` property from its Keycloak configuration and reads the resulting named options without registering authentication.
+`Authority`, `ClientId`, and `ClientSecret` are required. The callback configures named `"oidc"` scalar options after library defaults, so host values override defaults. The token handler then installs its own `OpenIdConnectEvents` class; event callbacks assigned by the host through `ConfigureOidcOptions` are replaced. Missing OIDC settings are reported when the named options are resolved. Set `Redis:ConnectionString` explicitly as well; resolving `TokenHandlerOptions` fails if it is absent or whitespace. Neither OIDC nor Redis configuration has a placeholder fallback. The refresh worker sets the same `ConfigureOidcOptions` property from its Keycloak configuration and reads the resulting named options without registering authentication.
 
-The opaque session cookie uses `TokenHandlerOptions.AuthenticationCookieName` and `TokenHandlerOptions.CookieOptions`. The same configured name is used when the BFF resolves a session from a request and when logout deletes the cookie. Hosts that used the former `ConfigurationExtensions.AuthenticationCookieName` field should set `options.AuthenticationCookieName` in the `AddTokenHandler` callback instead.
+The single opaque authentication cookie uses `TokenHandlerOptions.AuthenticationCookieName` (default `session-id`). Its protected value resolves to a server-side authentication ticket whose token session ID is the same key used by token storage. Cookie attributes and lifetime are set through `TokenHandlerOptions.CookieOptions`: `HttpOnly`, `Secure`, and `SameSite=Lax` default to true, true, and Lax; sliding expiration defaults to enabled; ticket expiry defaults to 14 days; and `MaxAge` defaults to `ExpireTimeSpan`. Hosts can configure these values in the `AddTokenHandler` callback. Hosts that used the former `ConfigurationExtensions.AuthenticationCookieName` field should set `options.AuthenticationCookieName` there instead.
+
+The BFF also stores the ASP.NET Core Data Protection key ring in Redis using `CacheOptions.RedisConnectionString` and `CacheOptions.DataProtectionKeysRedisKey` (default `TokenHandler:DataProtectionKeys`). All instances that need to read each other's cookies must use the same Redis key and Data Protection application name. Redis must have data persistence enabled so restarts do not discard the key ring. Redis persistence does not encrypt key material at rest; protect the Redis service and its network access operationally.
 
 var app = builder.Build();
 app.UseRouting();
@@ -113,18 +116,18 @@ app.MapReverseProxy();
 | Log in | Full-page navigation to `<bff>/TokenHandler/authorize` |
 | Call an API | `fetch('<bff>/...', { credentials: 'include' })` |
 | Log out | Submit a form that posts to `<bff>/TokenHandler/logout` (POST only; GET gets 405, and `fetch` can't follow the redirects through Keycloak) |
-| Scripts, `.http` files, Postman | Header `Cookie: session-id=<session-id>` (or the configured cookie name) |
+| Scripts, `.http` files, Postman | Forward the issued cookie header with the opaque cookie value (default name `session-id`) |
 
 ## 5. What happens at runtime
 
-**Login.** `/TokenHandler/authorize` → OIDC challenge (code flow) → Keycloak → the configured OIDC callback (`/signin-oidc` by default; `/gateway/signin-oidc` in Poc.Yarp) → `OnTokenValidated` creates a GUID session id, stores the tokens and sets the `session-id` cookie (HttpOnly, Secure) → redirect to http://localhost:3000.
+**Login.** `/TokenHandler/authorize` → OIDC challenge (code flow) → Keycloak → the configured OIDC callback (`/signin-oidc` by default; `/gateway/signin-oidc` in Poc.Yarp) → `TokenHandlerOpenIdConnectEvents` creates a GUID session ID and stores the tokens → the cookie handler stores the authentication ticket under that ID and issues one protected opaque cookie → redirect to http://localhost:3000.
 
-**Every request** (`AuthenticationHeaderSubstitutionMiddleware`):
+**Every request** (`SessionTokenMiddleware`):
 
-1. Session id = the configured session cookie (`session-id` by default); Authorization Bearer values are not used as session IDs.
-2. Not in the cache → the request passes through untouched.
-3. Found → `Authorization` is replaced with `Bearer <access token>`. The cookie remains available to authentication and logout handlers.
-4. The access token expires within `RefreshBeforeExpirationInMinutes` (default 5 min) → it is refreshed and stored first. If the refresh fails, the header stays as it came in and the API answers 401.
+1. Cookie authentication resolves the protected cookie to its server-side ticket and session ID (`session-id` by default); Authorization Bearer values are not used as session IDs.
+2. No valid ticket or token session → the request receives 401.
+3. A valid session → `Authorization` is replaced with `Bearer <access token>`; the opaque cookie is also available to logout and authorization handlers.
+4. The access token expires within `RefreshBeforeExpirationInMinutes` (default 5 min) → it is refreshed and stored first. If refresh fails, the request receives 401.
 
 **Storage** (Redis, key prefix `TokenHandler_`):
 
@@ -139,7 +142,7 @@ Reads don't extend the TTL; only a refresh writes the entry again. Hence:
 
 A session ends when its refresh token stops working (Keycloak session timeouts): the worker logs `Token refresh failed for session …` and the entry expires within 5 min.
 
-**Logout** (POST only) reads the session named by the configured cookie and revokes its refresh token at `{Authority}/protocol/openid-connect/revoke` with the client credentials (`ITokenRevocationService`; best effort with a 5-second limit, a failure is logged as a warning). It then removes the session from Redis and the index, deletes the cookie, signs out of the cookie scheme and redirects to Keycloak's end-session endpoint with the session's stored ID token as `id_token_hint`. An Authorization Bearer value without the session cookie does not identify a BFF session to remove. That ends the Keycloak SSO session (in Keycloak the revocation already ends it); Keycloak then returns to `/signout-callback-oidc`, which redirects to `TokenHandlerOptions.PostLogoutRedirectUri` (default `/`). Without a session, logout calls nothing at Keycloak and redirects straight there. If Keycloak can't be reached (or advertises no end-session endpoint), the local logout still completes, a warning is logged and the response redirects to the post-logout URL. The access token stays valid until it expires, since the APIs validate it locally. No token is kept in the ASP.NET auth cookie (`SaveTokens = false`), so `HttpContext.GetTokenAsync` returns `null`.
+**Logout** authenticates the opaque cookie, removes its ticket and token session from Redis and the session index, deletes the cookie, signs out of the OIDC scheme, and redirects to Keycloak's end-session endpoint with `id_token_hint`. An Authorization Bearer value without a valid session cookie does not identify a BFF session to remove. That ends the Keycloak SSO session; Keycloak then returns to `/signout-callback-oidc`, which redirects to `/`. If Keycloak can't be reached (or advertises no end-session endpoint), local logout still completes, a warning is logged, and the response redirects to `/`; the Keycloak session then survives. The refresh token is not revoked (backlog task 6).
 
 ## 6. Debugging
 
@@ -147,8 +150,8 @@ A session ends when its refresh token stops working (Keycloak session timeouts):
 
 | Question | Where |
 |---|---|
-| Did login store a session? | `OnTokenValidated` in `ConfigurationExtensions.cs` |
-| Which token goes downstream? | `AuthenticationHeaderSubstitutionMiddleware.InvokeAsync`: look at `sessionToken` and `tokenResponse.AccessToken` |
+| Did login store a session? | `TokenHandlerOpenIdConnectEvents` and `SessionStore` |
+| Which token goes downstream? | `SessionTokenMiddleware.InvokeAsync`: inspect the authenticated ticket's session ID and resolved access token |
 | Why did a refresh fail? | `TokenRefreshService.RefreshAsync`: it returns `null` on any failure, so inspect `response` (status and body) |
 | What does the worker do? | `ExpiringTokensRefreshService.HandleAsync` |
 

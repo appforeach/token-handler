@@ -2,6 +2,7 @@ using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,32 +13,37 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using System.Security.Claims;
 
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
+
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
 public class ConfigurationExtensionsTests
 {
-    [Fact]
-    public async Task OnTokenValidated_UsesConfiguredSessionCookieNameAndAttributes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnTokenValidated_AssociatesSessionIdOnlyAfterTokenPersistence(bool storageFails)
     {
         var configuredEventInvoked = false;
-        var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.CreateSession(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("session-from-token-service");
+        const string sessionId = "session-from-storage";
+        var storage = new Mock<ITokenStorageService>();
+        var save = storage.Setup(service => service.StoreAsync(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()));
+        if (storageFails)
+        {
+            save.ThrowsAsync(new InvalidOperationException("Storage failed."));
+        }
+        else
+        {
+            save.ReturnsAsync(sessionId);
+        }
         var services = new ServiceCollection();
-        services.AddSingleton(tokenService.Object);
+        services.AddSingleton(storage.Object);
         RegisterTokenHandler(
             services,
-            options =>
-            {
-                options.AuthenticationCookieName = "custom-session";
-                options.CookieOptions.HttpOnly = false;
-                options.CookieOptions.Secure = false;
-                options.CookieOptions.SameSite = SameSiteMode.Strict;
-                options.CookieOptions.Path = "/custom";
-            },
+            options => options.AuthenticationCookieName = "custom-session",
             oidcOptions => oidcOptions.Events = new OpenIdConnectEvents
             {
-                OnTokenValidated = _ =>
+                OnTokenValidated = context =>
                 {
                     configuredEventInvoked = true;
                     return Task.CompletedTask;
@@ -50,23 +56,31 @@ public class ConfigurationExtensionsTests
             httpContext,
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
             oidcOptions,
-            new ClaimsPrincipal(),
+            new ClaimsPrincipal(new ClaimsIdentity()),
             new AuthenticationProperties())
         {
             TokenEndpointResponse = new OpenIdConnectMessage { AccessToken = "access-token" },
             ProtocolMessage = new OpenIdConnectMessage()
         };
 
+        Assert.IsType<TokenHandlerOpenIdConnectEvents>(oidcOptions.Events);
+        if (storageFails)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => oidcOptions.Events.OnTokenValidated(context));
+            Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new SessionStore(storage.Object).StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
+            return;
+        }
+
         await oidcOptions.Events.OnTokenValidated(context);
 
-        Assert.Contains(httpContext.Response.Headers.SetCookie, cookie =>
-            cookie!.StartsWith("custom-session=session-from-token-service")
-            && cookie.Contains("path=/custom", StringComparison.OrdinalIgnoreCase)
-            && cookie.Contains("SameSite=Strict", StringComparison.OrdinalIgnoreCase)
-            && !cookie.Contains("httponly", StringComparison.OrdinalIgnoreCase)
-            && !cookie.Contains("secure", StringComparison.OrdinalIgnoreCase));
-        tokenService.Verify(service => service.CreateSession(context.TokenEndpointResponse, It.IsAny<CancellationToken>()), Times.Once);
-        Assert.True(configuredEventInvoked);
+        Assert.Equal(sessionId, context.Principal!.FindFirst(SessionIdClaimType)?.Value);
+        storage.Verify(service => service.StoreAsync(context.TokenEndpointResponse, httpContext.RequestAborted), Times.Once);
+        Assert.False(configuredEventInvoked);
+        Assert.False(httpContext.Response.Headers.ContainsKey("Set-Cookie"));
+        Assert.False(context.Properties?.IsPersistent ?? false);
+        Assert.Null(context.Properties?.ExpiresUtc);
         Assert.Null(context.Properties?.RedirectUri);
     }
 
@@ -161,7 +175,7 @@ public class ConfigurationExtensionsTests
         Assert.Equal("/gateway/signin-oidc", configuredOptions.CallbackPath);
         Assert.Equal("/gateway/signout-callback-oidc", configuredOptions.SignedOutCallbackPath);
         Assert.False(configuredOptions.RequireHttpsMetadata);
-        Assert.Same(customEvents, configuredOptions.Events);
+        Assert.IsType<TokenHandlerOpenIdConnectEvents>(configuredOptions.Events);
         Assert.NotNull(configuredOptions.Events.OnRemoteFailure);
         Assert.NotNull(configuredOptions.Events.OnTokenValidated);
 
@@ -280,7 +294,7 @@ public class ConfigurationExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
         Assert.NotNull(serviceProvider.GetService<ITokenRefreshService>());
-        Assert.NotNull(serviceProvider.GetService<ITokenService>());
+        Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
         Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }
 
@@ -297,7 +311,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public async Task OnRedirectToIdentityProviderForSignOut_SetsIdTokenHintFromTheParameter_AndRunsTheHostHandler()
+    public async Task OnRedirectToIdentityProviderForSignOut_SetsIdTokenHintFromTheParameter_AndReplacesTheHostHandler()
     {
         var configuredEventInvoked = false;
         var services = new ServiceCollection();
@@ -327,7 +341,7 @@ public class ConfigurationExtensionsTests
         await oidcOptions.Events.OnRedirectToIdentityProviderForSignOut(context);
 
         Assert.Equal("stored-id-token", context.ProtocolMessage.IdTokenHint);
-        Assert.True(configuredEventInvoked);
+        Assert.False(configuredEventInvoked);
         Assert.DoesNotContain(AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.IdTokenHintParameter, properties.Items.Keys);
     }
 
@@ -363,7 +377,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddExpiringTokensRefreshInfrastructure_DoesNotRegisterTokenRevocationService()
+    public void AddExpiringTokensRefreshInfrastructure_RegistersScheduledRefreshWithoutRevocation()
     {
         var services = new ServiceCollection();
 
@@ -378,7 +392,10 @@ public class ConfigurationExtensionsTests
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
         });
 
-        Assert.DoesNotContain(services, s => s.ServiceType == typeof(ITokenRevocationService));
+        using var provider = services.BuildServiceProvider();
+        Assert.Null(provider.GetService<ITokenRevocationService>());
+        Assert.IsType<TokenService>(provider.GetService<ITokenService>());
+        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }
 
     [Fact]
@@ -408,6 +425,52 @@ public class ConfigurationExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         var authenticationSchemeProvider = serviceProvider.GetService<IAuthenticationSchemeProvider>();
         Assert.NotNull(authenticationSchemeProvider);
+    }
+
+    [Fact]
+    public async Task AddTokenHandler_UsesCookieAsDefaultChallengeAndEnablesSlidingExpiration()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services);
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var schemes = serviceProvider.GetRequiredService<IAuthenticationSchemeProvider>();
+        var cookieOptions = serviceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
+
+        Assert.Equal("Cookies", serviceProvider.GetRequiredService<IOptions<AuthenticationOptions>>().Value.DefaultScheme);
+        Assert.Equal("oidc", (await schemes.GetDefaultChallengeSchemeAsync())?.Name);
+        Assert.True(cookieOptions.SlidingExpiration);
+        Assert.Equal("/Account/Login/", cookieOptions.LoginPath);
+        Assert.True(cookieOptions.Cookie.HttpOnly);
+        Assert.Equal(CookieSecurePolicy.Always, cookieOptions.Cookie.SecurePolicy);
+        Assert.Equal(SameSiteMode.Lax, cookieOptions.Cookie.SameSite);
+        Assert.Equal("session-id", cookieOptions.Cookie.Name);
+        Assert.Equal(TimeSpan.FromDays(14), cookieOptions.Cookie.MaxAge);
+        Assert.Equal(TimeSpan.FromDays(14), cookieOptions.ExpireTimeSpan);
+    }
+
+    [Fact]
+    public void AddTokenHandler_AppliesCookieOptionsAfterLibraryDefaults()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, options =>
+        {
+            options.CookieOptions.SlidingExpiration = false;
+            options.CookieOptions.Cookie.HttpOnly = false;
+            options.CookieOptions.Cookie.SecurePolicy = CookieSecurePolicy.None;
+            options.CookieOptions.Cookie.SameSite = SameSiteMode.Strict;
+            options.CookieOptions.ExpireTimeSpan = TimeSpan.FromHours(2);
+        });
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var cookieOptions = serviceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
+
+        Assert.False(cookieOptions.SlidingExpiration);
+        Assert.False(cookieOptions.Cookie.HttpOnly);
+        Assert.Equal(CookieSecurePolicy.None, cookieOptions.Cookie.SecurePolicy);
+        Assert.Equal(SameSiteMode.Strict, cookieOptions.Cookie.SameSite);
+        Assert.Equal(TimeSpan.FromHours(2), cookieOptions.ExpireTimeSpan);
+        Assert.Equal(TimeSpan.FromHours(2), cookieOptions.Cookie.MaxAge);
     }
 
     [Fact]
@@ -498,8 +561,10 @@ public class ConfigurationExtensionsTests
     private static IServiceCollection RegisterTokenHandler(
         IServiceCollection services,
         Action<TokenHandlerOptions>? configureOptions = null,
-        Action<OpenIdConnectOptions>? configureOidcOptions = null)
+        Action<OpenIdConnectOptions>? configureOidcOptions = null,
+        Action<TokenHandlerOptions>? configureCookieOptions = null)
     {
+        services.AddSingleton(TestRedisConnection.Create());
         return services.AddTokenHandler(options =>
         {
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
@@ -511,6 +576,7 @@ public class ConfigurationExtensionsTests
                 configureOidcOptions?.Invoke(oidcOptions);
             };
             configureOptions?.Invoke(options);
+            configureCookieOptions?.Invoke(options);
         });
     }
 }

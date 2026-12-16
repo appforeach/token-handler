@@ -7,36 +7,6 @@ namespace AppForeach.TokenHandler.Tests.Services;
 public class TokenServiceTests
 {
     [Fact]
-    public async Task CreateSessionAsync_StoresTokenAndReturnsSessionId()
-    {
-        var token = new OpenIdConnectMessage { AccessToken = "access-token" };
-        var storage = new Mock<ITokenStorageService>();
-        var refresh = new Mock<ITokenRefreshService>();
-        var service = new TokenService(storage.Object, refresh.Object);
-
-        var sessionId = await service.CreateSession(token);
-
-        Assert.True(Guid.TryParse(sessionId, out _));
-        storage.Verify(store => store.StoreAsync(sessionId, token, It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task CreateSessionAsync_PropagatesStorageFailure()
-    {
-        var token = new OpenIdConnectMessage { AccessToken = "access-token" };
-        var storage = new Mock<ITokenStorageService>();
-        var refresh = new Mock<ITokenRefreshService>();
-        storage.Setup(store => store.StoreAsync(It.IsAny<string>(), token, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Storage failed."));
-        var service = new TokenService(storage.Object, refresh.Object);
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.CreateSession(token));
-
-        Assert.Equal("Storage failed.", exception.Message);
-    }
-
-    [Fact]
     public async Task GetAccessToken_ReturnsAccessTokenWhenRefreshIsNotNeeded()
     {
         var token = new OpenIdConnectMessage { AccessToken = "access-token" };

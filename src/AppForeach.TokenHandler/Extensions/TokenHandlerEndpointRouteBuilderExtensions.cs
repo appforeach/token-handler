@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Routing;
 
 namespace AppForeach.TokenHandler.Extensions;
 
+//TODO: Map each endpoint to separate service class aka LoginService, LogoutService, UserInfoService (use servioce provider to resovle them)
+//TODO: Swtich to default path Authorize => Login, update frontend
 internal static class TokenHandlerEndpointRouteBuilderExtensions
 {
     // The methods answered with 405 on the token handler paths when not mapped there, instead of falling through to

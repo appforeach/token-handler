@@ -1,8 +1,8 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -60,6 +60,8 @@ internal static class TokenHandlerEndpoints
     /// <summary>How long logout waits for the identity provider to revoke the refresh token.</summary>
     internal static readonly TimeSpan RevocationTimeout = TimeSpan.FromSeconds(5);
 
+    //TODO configure valid url for logut in idp
+
     /// <summary>
     /// Ends the session named by the configured cookie, in this order:
     /// <list type="number">
@@ -87,7 +89,9 @@ internal static class TokenHandlerEndpoints
         var logger = loggerFactory.CreateLogger(typeof(TokenHandlerEndpoints));
         var postLogoutRedirectUri = options.PostLogoutRedirectUri;
         var cookieName = options.AuthenticationCookieName;
-        var sessionId = httpContext.Request.GetSessionId(cookieName);
+        var hasSessionCookie = !string.IsNullOrWhiteSpace(httpContext.Request.Cookies[cookieName]);
+        var cookieAuthentication = await httpContext.AuthenticateAsync(CookieScheme);
+        var sessionId = cookieAuthentication.GetSessionId();
         var tokens = sessionId is null ? null : await tokenStorage.GetAsync(sessionId, httpContext.RequestAborted);
 
         if (!string.IsNullOrWhiteSpace(tokens?.RefreshToken))
@@ -98,6 +102,9 @@ internal static class TokenHandlerEndpoints
         if (sessionId is not null)
         {
             await tokenStorage.RemoveAsync(sessionId);
+        }
+        if (hasSessionCookie)
+        {
             httpContext.Response.Cookies.Delete(cookieName);
         }
 

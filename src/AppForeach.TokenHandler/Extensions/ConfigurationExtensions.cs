@@ -1,19 +1,22 @@
-using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using System.Diagnostics;
+using StackExchange.Redis;
 
 namespace AppForeach.TokenHandler.Extensions;
 
@@ -55,115 +58,81 @@ public static class ConfigurationExtensions
     public static IServiceCollection AddTokenHandler(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
-        services.AddExpiringTokensRefreshInfrastructure(configureOptions);
+        var tokenHandlerOptions = new TokenHandlerOptions();
+        configureOptions(tokenHandlerOptions);
 
+        services.AddExpiringTokensRefreshInfrastructure(configureOptions);
         services.AddHttpContextAccessor();
+        services.TryAddSingleton<SessionStore>();
+        services.TryAddSingleton<IConnectionMultiplexer>(serviceProvider => ConnectionMultiplexer.Connect(serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CacheOptions.RedisConnectionString));
+        services.AddDataProtection().SetApplicationName("AppForeach.TokenHandler");
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IOptions<TokenHandlerOptions>, IConnectionMultiplexer>((keyOptions, tokenHandlerOptions, redis) =>
+            {
+                keyOptions.XmlRepository = new RedisXmlRepository(() => redis.GetDatabase(), tokenHandlerOptions.Value.CacheOptions.DataProtectionKeysRedisKey);
+            });
+
         // Only the BFF logs users out; the refresh worker never revokes.
         services.TryAddSingleton<ITokenRevocationService, TokenRevocationService>();
 
         services.AddAuthentication(options =>
         {
-            options.DefaultScheme = "Cookies";
+            options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
             options.DefaultChallengeScheme = "oidc";
+            options.DefaultSignOutScheme = "oidc";
         })
         .AddCookie(options =>
         {
             options.LoginPath = "/Account/Login/";
+            options.Cookie.Name = tokenHandlerOptions.AuthenticationCookieName;
+            options.SlidingExpiration = tokenHandlerOptions.CookieOptions.SlidingExpiration;
+            options.Cookie.HttpOnly = tokenHandlerOptions.CookieOptions.Cookie.HttpOnly;
+            options.Cookie.SecurePolicy = tokenHandlerOptions.CookieOptions.Cookie.SecurePolicy;
+            options.Cookie.SameSite = tokenHandlerOptions.CookieOptions.Cookie.SameSite;
+            options.Cookie.MaxAge = tokenHandlerOptions.CookieOptions.Cookie.MaxAge ?? tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
+            options.ExpireTimeSpan = tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
         })
-       .AddOpenIdConnect("oidc", options =>
-       {
-           options.ResponseType = OpenIdConnectResponseType.Code;
+        .AddOpenIdConnect("oidc", options =>
+        {
+            options.ResponseType = OpenIdConnectResponseType.Code;
 
-           // The tokens live only in token storage; saving them would put a copy in the auth cookie, i.e. the browser.
-           // Logout takes id_token_hint from the session instead (OnRedirectToIdentityProviderForSignOut below).
-           options.SaveTokens = false;
-           options.GetClaimsFromUserInfoEndpoint = true;
+            // Tokens remain server-side in token storage.
+            options.SaveTokens = false;
+            options.GetClaimsFromUserInfoEndpoint = true;
 
-           // Map claims if needed
-           if (!options.Scope.Contains("openid"))
-           {
-               options.Scope.Add("openid");
-           }
+            // Map claims if needed
+            if (!options.Scope.Contains("openid"))
+            {
+                options.Scope.Add("openid");
+            }
 
-           if (!options.Scope.Contains("profile"))
-           {
-               options.Scope.Add("profile");
-           }
+            if (!options.Scope.Contains("profile"))
+            {
+                options.Scope.Add("profile");
+            }
 
-           options.TokenValidationParameters ??= new TokenValidationParameters();
-           options.TokenValidationParameters.NameClaimType = "preferred_username";
-           options.TokenValidationParameters.RoleClaimType = "roles";
+            //TODO: decide what to do with this
+            options.TokenValidationParameters ??= new TokenValidationParameters();
+            options.TokenValidationParameters.NameClaimType = "preferred_username";
+            options.TokenValidationParameters.RoleClaimType = "roles";
 
-       })
-       .AddScheme<AuthenticationSchemeOptions, TokenHandlerSessionAuthenticationHandler>(
-           TokenHandlerSessionDefaults.AuthenticationScheme, configureOptions: null);
+        })
+        .AddScheme<AuthenticationSchemeOptions, TokenHandlerSessionAuthenticationHandler>(TokenHandlerSessionDefaults.AuthenticationScheme, configureOptions: null);
+
+        services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+            .PostConfigure<SessionStore>((cookieAuthenticationOptions, sessionStore) =>
+                cookieAuthenticationOptions.SessionStore = sessionStore);
 
         services.AddOptions<OpenIdConnectOptions>("oidc")
             .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
             {
                 tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(options);
-                ConfigureTokenHandlerEvents(options);
+                options.Events = new TokenHandlerOpenIdConnectEvents();
             });
-        
+
         services.AddAuthorization();
 
         return services;
-    }
-
-    private static void ConfigureTokenHandlerEvents(OpenIdConnectOptions options)
-    {
-        var configuredEvents = options.Events ?? new OpenIdConnectEvents();
-        var configuredOnAuthorizationCodeReceived = configuredEvents.OnAuthorizationCodeReceived;
-        var configuredOnTokenValidated = configuredEvents.OnTokenValidated;
-        var configuredOnAuthenticationFailed = configuredEvents.OnAuthenticationFailed;
-        var configuredOnRedirectToIdentityProviderForSignOut = configuredEvents.OnRedirectToIdentityProviderForSignOut;
-        options.Events = configuredEvents;
-        options.Events.OnRedirectToIdentityProviderForSignOut = async context =>
-        {
-            // Logout passes the session's stored ID token in Parameters, which (unlike Items) are not serialized into
-            // the protected state that travels through the browser.
-            if (context.Properties?.GetParameter<string>(TokenHandlerEndpoints.IdTokenHintParameter) is { Length: > 0 } idToken)
-            {
-                context.ProtocolMessage.IdTokenHint = idToken;
-            }
-
-            if (configuredOnRedirectToIdentityProviderForSignOut is not null)
-            {
-                await configuredOnRedirectToIdentityProviderForSignOut(context);
-            }
-        };
-        options.Events.OnAuthorizationCodeReceived = async context =>
-        {
-            Debug.WriteLine($"Received auth code: {context.ProtocolMessage.Code}");
-            if (configuredOnAuthorizationCodeReceived is not null)
-            {
-                await configuredOnAuthorizationCodeReceived(context);
-            }
-        };
-        options.Events.OnTokenValidated = async context =>
-        {
-            Debug.WriteLine($"Authenticated user: {context.Principal?.Identity?.Name}");
-
-            if (context.TokenEndpointResponse is not null)
-            {
-                var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
-                var sessionId = await tokenService.CreateSession(context.TokenEndpointResponse);
-                context.SetCookie(sessionId);
-            }
-
-            if (configuredOnTokenValidated is not null)
-            {
-                await configuredOnTokenValidated(context);
-            }
-        };
-        options.Events.OnAuthenticationFailed = async context =>
-        {
-            Debug.WriteLine("Authentication failed: " + context.Exception.Message);
-            if (configuredOnAuthenticationFailed is not null)
-            {
-                await configuredOnAuthenticationFailed(context);
-            }
-        };
     }
 
     /// <summary>

@@ -12,6 +12,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
+
 namespace AppForeach.TokenHandler.Tests.Endpoints;
 
 public class TokenHandlerEndpointsTests
@@ -42,6 +44,7 @@ public class TokenHandlerEndpointsTests
         var result = TokenHandlerEndpoints.Authorize(returnUrl);
 
         Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
+        Assert.False(result.Properties?.IsPersistent ?? false);
         Assert.Equal("/", result.Properties?.RedirectUri);
     }
 
@@ -313,10 +316,26 @@ public class TokenHandlerEndpointsTests
     }
 
     private Task<Results<EmptyHttpResult, RedirectHttpResult>> Logout() =>
-        TokenHandlerEndpoints.Logout(
+        LogoutWithConfiguredAuthentication();
+
+    private Task<Results<EmptyHttpResult, RedirectHttpResult>> LogoutWithConfiguredAuthentication()
+    {
+        var cookieName = _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.AuthenticationCookieName;
+        var sessionId = _httpContext.Request.Cookies[cookieName];
+        var authentication = string.IsNullOrWhiteSpace(sessionId)
+            ? AuthenticateResult.NoResult()
+            : AuthenticateResult.Success(new AuthenticationTicket(
+                new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                    [new System.Security.Claims.Claim(SessionIdClaimType, sessionId)], "Cookies")),
+                "Cookies"));
+        _authenticationServiceMock.Setup(service => service.AuthenticateAsync(_httpContext, "Cookies"))
+            .ReturnsAsync(authentication);
+
+        return TokenHandlerEndpoints.Logout(
             _httpContext,
             _tokenStorageServiceMock.Object,
             _tokenRevocationServiceMock.Object,
             NullLoggerFactory.Instance,
             _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>());
+    }
 }

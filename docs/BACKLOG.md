@@ -20,12 +20,12 @@
 
 **From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (cookie lifetime).
 
-**Now:** Session cookie name and attributes are configurable through `TokenHandlerOptions`; defaults are `session-id`, HttpOnly, Secure, and SameSite=Lax. Issuance, lookup, and logout use the same configured name. The cookie has no explicit expiry (it is a browser-session cookie), and the server-side session has no lifetime of its own beyond the cache entry and refresh token.
+**Now:** `TokenHandlerOptions.AuthenticationCookieName` configures one opaque cookie backed by a server-side authentication ticket and token session. `TokenHandlerOptions.CookieOptions` configures HttpOnly, Secure, SameSite, MaxAge, ticket expiry, and sliding expiration. Defaults are `session-id`, HttpOnly, Secure, SameSite=Lax, sliding expiration enabled, and a 14-day MaxAge equal to `ExpireTimeSpan`.
 
 **Do:**
-- Decide the session lifetime model: sliding (extended on activity, e.g. by the middleware) or absolute (a hard cap, after which refresh stops). The cookie expiry and the cache entry lifetime from task 1 must agree with it.
+- Tie token cache entry lifetime to the session/ticket lifetime so expired tickets do not leave refreshable token records indefinitely.
 
-**Done when:** session cookie lifetime is defined and coordinated with the cache entry lifetime.
+**Done when:** token records expire consistently with the configured ticket lifetime.
 
 ## 3. Report why a token refresh failed
 

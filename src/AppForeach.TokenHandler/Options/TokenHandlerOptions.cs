@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 
@@ -7,15 +8,18 @@ namespace AppForeach.TokenHandler.Options;
 public class TokenHandlerOptions
 {
     public string AuthenticationCookieName { get; set; } = "session-id";
-    // TODO: Validate redirect URLs against this gateway allowlist.
+    // TODO: Validate redirect URLs against this gateway allowlist in loginService
     public List<string> AllowedRedirectUrls { get; set; } = [];
 
-    //TODO: Expiration settings are needed
-    public CookieOptions CookieOptions { get; set; } = new()
+    public CookieAuthenticationOptions CookieOptions { get; set; } = new()
     {
-        HttpOnly = true,
-        Secure = true,
-        SameSite = SameSiteMode.Lax
+        Cookie = 
+        {
+            SecurePolicy = CookieSecurePolicy.Always,
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+        }
     };
     public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();
@@ -32,6 +36,7 @@ public class TokenHandlerOptions
     /// </summary>
     public string PostLogoutRedirectUri { get; set; } = "/";
 
+    //TODO: ValidateRequiredOptions rewrite to validatiors
     internal void ValidateRequiredOptions()
     {
         if (!IsValidPostLogoutRedirectUri(PostLogoutRedirectUri))
@@ -58,6 +63,7 @@ public class TokenHandlerOptions
             throw new InvalidOperationException($"Required configuration is missing: {string.Join(", ", missingOptions)}.");
     }
 
+    //TODO: Move to logout service
     private static bool IsValidPostLogoutRedirectUri(string? uri)
     {
         if (string.IsNullOrWhiteSpace(uri) || uri.Any(char.IsControl))
