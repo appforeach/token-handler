@@ -158,6 +158,30 @@ The BFF MUST store authentication tickets server-side behind an opaque cookie id
 - **WHEN** the ticket store processes removal
 - **THEN** the ticket and its token session index entry are removed through the token service
 
+### Requirement: Server-side authentication tickets are cryptographically protected
+The BFF MUST encrypt and integrity-protect stored authentication tickets on creation and renewal. Protection MUST bind each ticket to its token session ID. An unreadable or unverifiable ticket MUST be treated as an unavailable session.
+
+#### Scenario: Login stores a protected ticket
+- **WHEN** a user signs in
+- **THEN** the stored ticket is protected under the existing token session ID and retains its configured expiration
+
+#### Scenario: Sliding renewal stores a protected ticket
+- **WHEN** a ticket is renewed
+- **THEN** the renewed ticket is protected and keeps its existing token session ID and renewed expiration
+
+#### Scenario: BFF instances share protected tickets
+- **GIVEN** two BFF instances share the ticket cache and use compatible Data Protection keys and application configuration
+- **WHEN** one stores a protected ticket and the other receives its valid session cookie before the ticket expires
+- **THEN** the receiving instance restores the stored ticket
+
+#### Scenario: Protected ticket fails verification
+- **WHEN** the stored protected ticket has been altered, copied from another session, or cannot be decrypted with the available key ring
+- **THEN** the request proceeds without an authenticated token handler session
+
+#### Scenario: An existing unprotected ticket is unavailable after upgrading
+- **WHEN** a session presents a valid cookie but its cached ticket is unprotected
+- **THEN** the request proceeds without an authenticated token handler session
+
 ### Requirement: Data Protection keys are shared through Redis
 The BFF MUST persist ASP.NET Core Data Protection keys in Redis using the connection string configured in `CacheOptions`, so instances using the same Redis store can protect and unprotect authentication cookies.
 

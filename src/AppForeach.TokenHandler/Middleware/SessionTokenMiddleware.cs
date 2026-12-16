@@ -9,6 +9,7 @@ namespace AppForeach.TokenHandler.Middleware;
 
 public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenService)
 {
+    //TOOD: Cosnider instead of middleware to use DelegatingHandler
     public async Task InvokeAsync(HttpContext context)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)

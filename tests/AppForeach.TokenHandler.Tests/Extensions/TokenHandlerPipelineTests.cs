@@ -186,10 +186,13 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
-    public async Task SlidingCookieTicket_RenewsSessionCookieAndInjectsAccessToken()
+    public async Task SlidingCookieTicket_RenewsAcrossInstancesWithSharedRedisKeys()
     {
-        await using var host = await StartHostAsync();
-        var issueCookiesResponse = await host.Client.GetAsync("/_tests/create-sliding-cookie");
+        var redis = TestRedisConnection.Create();
+        var storage = new InMemoryTokenStorage();
+        await using var issuer = await StartHostAsync(sharedStorage: storage, sharedRedis: redis);
+        await using var receiver = await StartHostAsync(sharedStorage: storage, sharedRedis: redis);
+        var issueCookiesResponse = await issuer.Client.GetAsync("/_tests/create-sliding-cookie");
         Assert.Equal(HttpStatusCode.OK, issueCookiesResponse.StatusCode);
 
         var initialCookies = issueCookiesResponse.Headers.GetValues("Set-Cookie")
@@ -203,7 +206,7 @@ public class TokenHandlerPipelineTests
         request.Headers.TryAddWithoutValidation(
             "Cookie",
             $"{sessionCookie.Name}={sessionCookie.Value}");
-        var response = await host.Client.SendAsync(request);
+        var response = await receiver.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Bearer access-token-1", await response.Content.ReadAsStringAsync());
@@ -214,6 +217,18 @@ public class TokenHandlerPipelineTests
         var renewedSessionCookie = Assert.Single(renewedCookies, cookie => cookie.Name.ToString() == "session-id");
         Assert.Null(renewedSessionCookie.Expires);
         Assert.Equal(TimeSpan.FromDays(14), renewedSessionCookie.MaxAge);
+
+        var renewedCookie = ("Cookie", $"{renewedSessionCookie.Name}={renewedSessionCookie.Value}");
+        var afterRenewal = await issuer.Client.SendAsync(Get("/_tests/protected", renewedCookie));
+        Assert.Equal(HttpStatusCode.OK, afterRenewal.StatusCode);
+
+        var ticket = await storage.GetTicketAsync("session-1");
+        Assert.NotNull(ticket);
+        var unreadableTicket = ticket.ToArray();
+        unreadableTicket[^1] ^= 1;
+        await storage.StoreTicketAsync("session-1", unreadableTicket, expiresAt: null);
+        var afterTampering = await receiver.Client.SendAsync(Get("/TokenHandler/userinfo", renewedCookie));
+        Assert.Equal(HttpStatusCode.Unauthorized, afterTampering.StatusCode);
     }
 
     [Fact]
@@ -318,7 +333,8 @@ public class TokenHandlerPipelineTests
         Assert.Equal(StubIdentityProvider.RefreshToken, stored.RefreshToken);
         var ticketBytes = await host.Storage.GetTicketAsync(sessionId);
         Assert.NotNull(ticketBytes);
-        var ticket = TicketSerializer.Default.Deserialize(ticketBytes);
+        Assert.Null(TicketSerializer.Default.Deserialize(ticketBytes));
+        var ticket = await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(sessionId);
         Assert.Equal(sessionId, ticket?.Principal.FindFirst(SessionIdClaimType)?.Value);
 
         Assert.DoesNotContain(setCookies, cookie =>
@@ -454,12 +470,9 @@ public class TokenHandlerPipelineTests
         var issueResponse = await host.Client.GetAsync("/_tests/create-sliding-cookie");
         issueResponse.EnsureSuccessStatusCode();
 
-        var now = DateTimeOffset.UtcNow;
-        var identity = new ClaimsIdentity([new Claim(SessionIdClaimType, sessionId)], "Cookies");
-        var properties = new AuthenticationProperties { IssuedUtc = now.AddDays(-8), ExpiresUtc = now.AddDays(6) };
-        var existingTicket = new AuthenticationTicket(new ClaimsPrincipal(identity), properties, "Cookies");
-        await cache.SetAsync(ticketKey, TicketSerializer.Default.Serialize(existingTicket),
-            new DistributedCacheEntryOptions { AbsoluteExpiration = properties.ExpiresUtc });
+        var sessionStore = host.App.Services.GetRequiredService<SessionStore>();
+        var existingTicket = await sessionStore.RetrieveAsync(sessionId);
+        Assert.NotNull(existingTicket);
 
         var response = await host.Client.SendAsync(Get("/_tests/protected", ("Cookie", CookieHeader(issueResponse))));
 
@@ -467,7 +480,8 @@ public class TokenHandlerPipelineTests
         Assert.Equal("Bearer existing-access-token", await response.Content.ReadAsStringAsync());
         var renewedBytes = await cache.GetAsync(ticketKey);
         Assert.NotNull(renewedBytes);
-        var renewedTicket = TicketSerializer.Default.Deserialize(renewedBytes);
+        Assert.Null(TicketSerializer.Default.Deserialize(renewedBytes));
+        var renewedTicket = await sessionStore.RetrieveAsync(sessionId);
         Assert.NotNull(renewedTicket);
         Assert.Equal(sessionId, renewedTicket.Principal.FindFirst(SessionIdClaimType)?.Value);
         Assert.True(renewedTicket.Properties.ExpiresUtc > existingTicket.Properties.ExpiresUtc);
@@ -498,28 +512,17 @@ public class TokenHandlerPipelineTests
         string? endSessionEndpoint = IdpEndSessionEndpoint,
         string authenticationCookieName = "session-id",
         ITokenService? tokenService = null,
-        bool useRealTokenStorage = false)
+        bool useRealTokenStorage = false,
+        InMemoryTokenStorage? sharedStorage = null,
+        IConnectionMultiplexer? sharedRedis = null)
     {
         // Production pins the behavior: in Development WebApplication would add the developer exception page.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseTestServer();
 
         // Registered before AddTokenHandler, whose TryAdd registrations then keep these.
-        var storage = new InMemoryTokenStorage();
-        var redisElements = new List<RedisValue>();
-        var redisDatabase = new Mock<IDatabase>();
-        redisDatabase.Setup(database => database.ListRange(It.IsAny<RedisKey>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CommandFlags>()))
-            .Returns((RedisKey _, long _, long _, CommandFlags _) => redisElements.ToArray());
-        redisDatabase.Setup(database => database.ListRightPush(
-                It.IsAny<RedisKey>(), It.IsAny<RedisValue>(), It.IsAny<When>(), It.IsAny<CommandFlags>()))
-            .Returns((RedisKey _, RedisValue value, When _, CommandFlags _) =>
-            {
-                redisElements.Add(value);
-                return redisElements.Count;
-            });
-        var redis = new Mock<IConnectionMultiplexer>();
-        redis.Setup(multiplexer => multiplexer.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(redisDatabase.Object);
-        builder.Services.AddSingleton(redis.Object);
+        var storage = sharedStorage ?? new InMemoryTokenStorage();
+        builder.Services.AddSingleton(sharedRedis ?? TestRedisConnection.Create());
         storage.Sessions["session-1"] = new OpenIdConnectMessage { AccessToken = "access-token-1", RefreshToken = "refresh-token-1", IdToken = IdToken("alice", "user") };
         storage.Sessions["admin-session"] = new OpenIdConnectMessage { AccessToken = "access-token-2", IdToken = IdToken("bob", "admin") };
         storage.Sessions["unreadable-id-token"] = new OpenIdConnectMessage { AccessToken = "access-token-3", IdToken = "not-a-jwt" };
