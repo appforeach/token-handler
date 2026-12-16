@@ -1,9 +1,12 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Endpoints;
+using AppForeach.TokenHandler.Options.Validators;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Extensions;
 
@@ -21,15 +24,18 @@ internal static class TokenHandlerEndpointRouteBuilderExtensions
         new AuthorizationPolicyBuilder(TokenHandlerSessionDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build();
 
     /// <summary>
-    /// Maps the token handler endpoints (login, logout, user info) under <see cref="TokenHandlerEndpointOptions.RoutePrefix"/>.
+    /// Maps the token handler endpoints (login, logout, user info) under <see cref="EndpointOptions.RoutePrefix"/>.
     /// Called by <see cref="ConfigurationExtensions.UseTokenHandler"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The options have a null prefix, an empty path, or two paths that are the same.</exception>
-    internal static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, TokenHandlerEndpointOptions options)
+    internal static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, EndpointOptions options)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(options);
-        options.Validate();
+        var validator = endpoints.ServiceProvider.GetService<IValidateOptions<EndpointOptions>>() ?? new EndpointOptionsValidator();
+        var validation = validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+        if (validation.Failed)
+            throw new InvalidOperationException(string.Join(" ", validation.Failures));
 
         var group = endpoints.MapGroup(options.RoutePrefix);
 

@@ -1,5 +1,6 @@
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
+using AppForeach.TokenHandler.Options.Validators;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
@@ -30,11 +31,9 @@ public static class ConfigurationExtensions
     public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
-        services.Configure<TokenHandlerOptions>(options =>
-        {
-            configureOptions(options);
-            options.ValidateRequiredOptions();
-        });
+        services.AddOptions<TokenHandlerOptions>().Configure(configureOptions);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerOptions>, TokenHandlerOptionsValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EndpointOptions>, EndpointOptionsValidator>());
         services.AddMemoryCache();
 
         //services.AddDistributedMemoryCache(); // For development/testing, replace with Redis in production

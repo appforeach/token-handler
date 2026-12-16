@@ -117,7 +117,7 @@ public class ConfigurationExtensionsTests
             options => options.CacheOptions.RedisConnectionString = "redis.example:6379");
         using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<InvalidOperationException>(
+        var exception = Assert.Throws<OptionsValidationException>(
             () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
         Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
@@ -209,7 +209,7 @@ public class ConfigurationExtensionsTests
             });
         using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<InvalidOperationException>(
+        var exception = Assert.Throws<OptionsValidationException>(
             () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
 
         Assert.Contains("Redis:ConnectionString", exception.Message);

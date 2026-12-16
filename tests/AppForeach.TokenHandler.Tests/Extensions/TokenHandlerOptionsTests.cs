@@ -1,5 +1,7 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Options.Validators;
+using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
@@ -47,7 +49,9 @@ public class TokenHandlerOptionsTests
         var options = CreateValidOptions();
         options.PostLogoutRedirectUri = uri;
 
-        options.ValidateRequiredOptions();
+        var result = new TokenHandlerOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+
+        Assert.True(result.Succeeded);
     }
 
     [Theory]
@@ -63,8 +67,9 @@ public class TokenHandlerOptionsTests
         var options = CreateValidOptions();
         options.PostLogoutRedirectUri = uri;
 
-        var exception = Assert.Throws<InvalidOperationException>(options.ValidateRequiredOptions);
-        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", exception.Message);
+        var result = new TokenHandlerOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+        Assert.True(result.Failed);
+        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
     }
 
     private static TokenHandlerOptions CreateValidOptions() => new()
@@ -88,5 +93,36 @@ public class TokenHandlerOptionsTests
         Assert.Equal("authorize", options.EndpointOptions.AuthorizePath);
         Assert.Equal("logout", options.EndpointOptions.LogoutPath);
         Assert.Equal("userinfo", options.EndpointOptions.UserInfoPath);
+    }
+
+    [Fact]
+    public void EndpointOptionsValidator_AcceptsDefaultRoutes()
+    {
+        var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new EndpointOptions());
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void EndpointOptionsValidator_RejectsClashingPaths()
+    {
+        var options = new EndpointOptions { LogoutPath = "/AUTHORIZE/" };
+
+        var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath", result.FailureMessage);
+    }
+
+    [Fact]
+    public void TokenHandlerOptionsValidator_ReportsAllMissingRequiredSettings()
+    {
+        var result = new TokenHandlerOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new TokenHandlerOptions());
+
+        Assert.True(result.Failed);
+        Assert.Contains("Redis:ConnectionString", result.FailureMessage);
+        Assert.Contains("ConfigureOidcOptions.Authority", result.FailureMessage);
+        Assert.Contains("ConfigureOidcOptions.ClientId", result.FailureMessage);
+        Assert.Contains("ConfigureOidcOptions.ClientSecret", result.FailureMessage);
     }
 }
