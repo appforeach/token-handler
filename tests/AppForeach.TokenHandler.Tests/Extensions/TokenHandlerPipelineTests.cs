@@ -8,6 +8,7 @@ using System.Security.Claims;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -21,6 +22,8 @@ using Microsoft.IdentityModel.Tokens;
 using Moq;
 using StackExchange.Redis;
 using SetCookieHeaderValue = Microsoft.Net.Http.Headers.SetCookieHeaderValue;
+
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
@@ -313,6 +316,10 @@ public class TokenHandlerPipelineTests
         var stored = storedSession.Value;
         Assert.Equal(StubIdentityProvider.AccessToken, stored.AccessToken);
         Assert.Equal(StubIdentityProvider.RefreshToken, stored.RefreshToken);
+        var ticketBytes = await host.Storage.GetTicketAsync(sessionId);
+        Assert.NotNull(ticketBytes);
+        var ticket = TicketSerializer.Default.Deserialize(ticketBytes);
+        Assert.Equal(sessionId, ticket?.Principal.FindFirst(SessionIdClaimType)?.Value);
 
         Assert.DoesNotContain(setCookies, cookie =>
             cookie.Contains(StubIdentityProvider.AccessToken) || cookie.Contains(StubIdentityProvider.RefreshToken));
@@ -414,12 +421,84 @@ public class TokenHandlerPipelineTests
         return request;
     }
 
+    [Fact]
+    public async Task Middleware_UsesTheHostTokenService()
+    {
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.GetAccessToken("session-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("host-access-token");
+        await using var host = await StartHostAsync(tokenService: tokenService.Object);
+        var cookie = await host.CreateSessionCookieAsync("session-1");
+
+        var response = await host.Client.SendAsync(Get("/_tests/protected", ("Cookie", cookie)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Bearer host-access-token", await response.Content.ReadAsStringAsync());
+        tokenService.Verify(service => service.GetAccessToken("session-1", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExistingTicket_RenewsWithTheSameSessionIdAndRevokesBeforeRemoval()
+    {
+        const string sessionId = "session-1";
+        const string ticketKey = "token-handler:ticket:session-1";
+        const string refreshToken = "existing-refresh-token";
+        await using var host = await StartHostAsync(useRealTokenStorage: true);
+        var storage = host.App.Services.GetRequiredService<ITokenStorageService>();
+        var cache = host.App.Services.GetRequiredService<IDistributedCache>();
+        await storage.StoreAsync(sessionId, new OpenIdConnectMessage
+        {
+            AccessToken = "existing-access-token",
+            RefreshToken = refreshToken
+        });
+        var issueResponse = await host.Client.GetAsync("/_tests/create-sliding-cookie");
+        issueResponse.EnsureSuccessStatusCode();
+
+        var now = DateTimeOffset.UtcNow;
+        var identity = new ClaimsIdentity([new Claim(SessionIdClaimType, sessionId)], "Cookies");
+        var properties = new AuthenticationProperties { IssuedUtc = now.AddDays(-8), ExpiresUtc = now.AddDays(6) };
+        var existingTicket = new AuthenticationTicket(new ClaimsPrincipal(identity), properties, "Cookies");
+        await cache.SetAsync(ticketKey, TicketSerializer.Default.Serialize(existingTicket),
+            new DistributedCacheEntryOptions { AbsoluteExpiration = properties.ExpiresUtc });
+
+        var response = await host.Client.SendAsync(Get("/_tests/protected", ("Cookie", CookieHeader(issueResponse))));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Bearer existing-access-token", await response.Content.ReadAsStringAsync());
+        var renewedBytes = await cache.GetAsync(ticketKey);
+        Assert.NotNull(renewedBytes);
+        var renewedTicket = TicketSerializer.Default.Deserialize(renewedBytes);
+        Assert.NotNull(renewedTicket);
+        Assert.Equal(sessionId, renewedTicket.Principal.FindFirst(SessionIdClaimType)?.Value);
+        Assert.True(renewedTicket.Properties.ExpiresUtc > existingTicket.Properties.ExpiresUtc);
+        Assert.Equal(new[] { sessionId }, await storage.GetSessionIdsAsync());
+
+        var sessionPresentDuringRevocation = false;
+        host.Idp.OnRevocation = async () =>
+        {
+            sessionPresentDuringRevocation = await cache.GetAsync(ticketKey) is not null
+                && (await storage.GetAsync(sessionId))?.RefreshToken == refreshToken
+                && (await storage.GetSessionIdsAsync()).Contains(sessionId);
+        };
+        var logout = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", CookieHeader(response))));
+
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        var revocation = Assert.Single(host.Idp.Requests, request => request.Uri == IdpRevocationEndpoint);
+        Assert.Equal(refreshToken, revocation.Form["token"]);
+        Assert.True(sessionPresentDuringRevocation);
+        Assert.Null(await cache.GetAsync(ticketKey));
+        Assert.Null(await storage.GetAsync(sessionId));
+        Assert.Empty(await storage.GetSessionIdsAsync());
+    }
+
     private static async Task<TestHost> StartHostAsync(
         Action<AuthorizationOptions>? authorization = null,
         Action<TokenHandlerOptions>? configure = null,
         bool useAuthorizationAfterRouting = true,
         string? endSessionEndpoint = IdpEndSessionEndpoint,
-        string authenticationCookieName = "session-id")
+        string authenticationCookieName = "session-id",
+        ITokenService? tokenService = null,
+        bool useRealTokenStorage = false)
     {
         // Production pins the behavior: in Development WebApplication would add the developer exception page.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -444,8 +523,15 @@ public class TokenHandlerPipelineTests
         storage.Sessions["session-1"] = new OpenIdConnectMessage { AccessToken = "access-token-1", RefreshToken = "refresh-token-1", IdToken = IdToken("alice", "user") };
         storage.Sessions["admin-session"] = new OpenIdConnectMessage { AccessToken = "access-token-2", IdToken = IdToken("bob", "admin") };
         storage.Sessions["unreadable-id-token"] = new OpenIdConnectMessage { AccessToken = "access-token-3", IdToken = "not-a-jwt" };
-        builder.Services.AddSingleton<ITokenStorageService>(storage);
+        if (!useRealTokenStorage)
+        {
+            builder.Services.AddSingleton<ITokenStorageService>(storage);
+        }
         builder.Services.AddSingleton(Mock.Of<ITokenRefreshService>());
+        if (tokenService is not null)
+        {
+            builder.Services.AddSingleton(tokenService);
+        }
 
         builder.Services.AddTokenHandler(options =>
         {
@@ -459,6 +545,10 @@ public class TokenHandlerPipelineTests
             };
             configure?.Invoke(options);
         });
+        if (useRealTokenStorage)
+        {
+            builder.Services.AddSingleton<IDistributedCache, MemoryDistributedCache>();
+        }
 
         // Static IdP metadata, so the OIDC handler never fetches discovery; the token and revocation endpoints are
         // answered by the stub, through the OIDC backchannel and the token handler's own HttpClient.
@@ -496,7 +586,7 @@ public class TokenHandlerPipelineTests
         app.MapGet("/_tests/create-cookie/{sessionId}", async (string sessionId, HttpContext context) =>
         {
             var now = DateTimeOffset.UtcNow;
-            var identity = new ClaimsIdentity([new Claim(SessionStore.SessionIdClaimType, sessionId)], "Cookies");
+            var identity = new ClaimsIdentity([new Claim(SessionIdClaimType, sessionId)], "Cookies");
             await context.SignInAsync("Cookies", new ClaimsPrincipal(identity), new AuthenticationProperties
             {
                 IssuedUtc = now,
@@ -513,7 +603,7 @@ public class TokenHandlerPipelineTests
                 IssuedUtc = now.AddDays(-8),
                 ExpiresUtc = now.AddDays(6)
             };
-            var identity = new ClaimsIdentity([new Claim(SessionStore.SessionIdClaimType, "session-1")], "Cookies");
+            var identity = new ClaimsIdentity([new Claim(SessionIdClaimType, "session-1")], "Cookies");
             await context.SignInAsync(
                 "Cookies",
                 new ClaimsPrincipal(identity),
@@ -561,6 +651,7 @@ public class TokenHandlerPipelineTests
 
         public ConcurrentQueue<(string Uri, System.Collections.Specialized.NameValueCollection Form)> Requests { get; } = new();
         public HttpStatusCode RevocationStatus { get; set; } = HttpStatusCode.OK;
+        public Func<Task>? OnRevocation { get; set; }
         public string? Nonce { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -568,6 +659,10 @@ public class TokenHandlerPipelineTests
             var uri = request.RequestUri!.GetLeftPart(UriPartial.Path);
             var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
             Requests.Enqueue((uri, System.Web.HttpUtility.ParseQueryString(body)));
+            if (uri == IdpRevocationEndpoint && OnRevocation is not null)
+            {
+                await OnRevocation();
+            }
 
             return uri switch
             {
@@ -627,6 +722,13 @@ public class TokenHandlerPipelineTests
     {
         public ConcurrentDictionary<string, OpenIdConnectMessage> Sessions { get; } = new();
         private readonly ConcurrentDictionary<string, byte[]> _tickets = new();
+
+        public async Task<string> StoreAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
+        {
+            var sessionId = Guid.NewGuid().ToString();
+            await StoreAsync(sessionId, tokenResponse, cancellationToken);
+            return sessionId;
+        }
 
         public Task StoreAsync(string sessionId, OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
         {

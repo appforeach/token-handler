@@ -22,6 +22,8 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Header substitution** — Replacing the request's `Authorization` header with the access token resolved from the authenticated opaque cookie's session ID. Done by `SessionTokenMiddleware`. A Bearer header without a valid session cookie is not treated as a session ID.
 
+**Token service** — The service registered as `ITokenService`. The middleware calls `GetAccessToken` with the session ID. The default implementation loads the token response and refreshes it when needed.
+
 **Session index** — A JSON set of all active session IDs stored in `IDistributedCache` under `token-handler:sessions`. It exists because `HybridCache` cannot enumerate keys; the background refresher iterates it. See `TokenStorageService`.
 
 **Hybrid cache** — `Microsoft.Extensions.Caching.Hybrid.HybridCache`: an in-process L1 cache backed by a distributed L2 (Redis here). Tokens are stored through it, keyed by session ID.

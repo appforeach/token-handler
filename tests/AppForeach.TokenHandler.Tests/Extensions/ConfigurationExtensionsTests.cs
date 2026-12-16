@@ -13,19 +13,31 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using System.Security.Claims;
 
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
+
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
 public class ConfigurationExtensionsTests
 {
-    [Fact]
-    public async Task OnTokenValidated_CreatesSessionAndAssociatesItsIdWithThePrincipal()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnTokenValidated_AssociatesSessionIdOnlyAfterTokenPersistence(bool storageFails)
     {
         var configuredEventInvoked = false;
-        var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.CreateSession(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("session-from-token-service");
+        const string sessionId = "session-from-storage";
+        var storage = new Mock<ITokenStorageService>();
+        var save = storage.Setup(service => service.StoreAsync(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()));
+        if (storageFails)
+        {
+            save.ThrowsAsync(new InvalidOperationException("Storage failed."));
+        }
+        else
+        {
+            save.ReturnsAsync(sessionId);
+        }
         var services = new ServiceCollection();
-        services.AddSingleton(tokenService.Object);
+        services.AddSingleton(storage.Object);
         RegisterTokenHandler(
             services,
             options => options.AuthenticationCookieName = "custom-session",
@@ -52,11 +64,20 @@ public class ConfigurationExtensionsTests
         };
 
         Assert.IsType<TokenHandlerOpenIdConnectEvents>(oidcOptions.Events);
+        if (storageFails)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => oidcOptions.Events.OnTokenValidated(context));
+            Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new SessionStore(storage.Object).StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
+            return;
+        }
+
         await oidcOptions.Events.OnTokenValidated(context);
 
-        tokenService.Verify(service => service.CreateSession(context.TokenEndpointResponse, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(sessionId, context.Principal!.FindFirst(SessionIdClaimType)?.Value);
+        storage.Verify(service => service.StoreAsync(context.TokenEndpointResponse, httpContext.RequestAborted), Times.Once);
         Assert.False(configuredEventInvoked);
-        Assert.Equal("session-from-token-service", context.Principal!.FindFirst(SessionStore.SessionIdClaimType)?.Value);
         Assert.False(httpContext.Response.Headers.ContainsKey("Set-Cookie"));
         Assert.False(context.Properties?.IsPersistent ?? false);
         Assert.Null(context.Properties?.ExpiresUtc);
@@ -273,7 +294,7 @@ public class ConfigurationExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
         Assert.NotNull(serviceProvider.GetService<ITokenRefreshService>());
-        Assert.NotNull(serviceProvider.GetService<ITokenService>());
+        Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
         Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }
 
@@ -356,7 +377,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddExpiringTokensRefreshInfrastructure_DoesNotRegisterTokenRevocationService()
+    public void AddExpiringTokensRefreshInfrastructure_RegistersScheduledRefreshWithoutRevocation()
     {
         var services = new ServiceCollection();
 
@@ -371,7 +392,10 @@ public class ConfigurationExtensionsTests
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
         });
 
-        Assert.DoesNotContain(services, s => s.ServiceType == typeof(ITokenRevocationService));
+        using var provider = services.BuildServiceProvider();
+        Assert.Null(provider.GetService<ITokenRevocationService>());
+        Assert.IsType<TokenService>(provider.GetService<ITokenService>());
+        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }
 
     [Fact]

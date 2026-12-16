@@ -1,7 +1,10 @@
+using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
 using AppForeach.TokenHandler.Endpoints;
+
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
 
 namespace AppForeach.TokenHandler.Services;
 
@@ -31,10 +34,10 @@ public sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
             throw new InvalidOperationException("OIDC token validation did not provide a token endpoint response.");
         }
 
-        var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
-        var sessionId = await tokenService.CreateSession(context.TokenEndpointResponse, context.HttpContext.RequestAborted);
         var identity = context.Principal?.Identity as ClaimsIdentity
             ?? throw new InvalidOperationException("OIDC token validation did not provide a mutable claims identity.");
-        identity.AddClaim(new Claim(SessionStore.SessionIdClaimType, sessionId));
+        var storage = context.HttpContext.RequestServices.GetRequiredService<ITokenStorageService>();
+        var sessionId = await storage.StoreAsync(context.TokenEndpointResponse, context.HttpContext.RequestAborted);
+        identity.AddClaim(new Claim(SessionIdClaimType, sessionId));
     }
 }

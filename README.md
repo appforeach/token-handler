@@ -171,6 +171,14 @@ cd src\AppForeach.TokenHandler.BackgroundWorker
 dotnet run
 ```
 
+## Token service and session storage
+
+`ITokenService.GetAccessToken(sessionId, cancellationToken)` handles access-token lookup and request-time refresh. Hosts can override it by registering their implementation before `AddTokenHandler`.
+
+To create a session, call `ITokenStorageService.StoreAsync(tokenResponse, cancellationToken)`. It returns the generated session ID after saving the token response. Use the overload that takes a session ID when updating existing tokens. Custom storage implementations must support both overloads. Hosts that construct `SessionStore` pass an `ITokenStorageService`, which it uses to store and renew tickets under the same session ID.
+
+Existing cookies and Redis records are compatible with this change when the BFF keeps the same Data Protection and Redis configuration.
+
 ## Architecture
 
 - Frontend (React + TypeScript) runs on port 3000

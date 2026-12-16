@@ -8,6 +8,19 @@ namespace AppForeach.TokenHandler.Tests.Services;
 public class TokenStorageServiceTests
 {
     [Fact]
+    public async Task StoreAsync_WithoutSessionId_StoresAndIndexesTheGeneratedSession()
+    {
+        var storage = new TokenStorageService(new TestHybridCache(), new TestDistributedCache());
+        var tokens = new OpenIdConnectMessage { AccessToken = "access-token" };
+
+        var sessionId = await storage.StoreAsync(tokens);
+
+        Assert.True(Guid.TryParse(sessionId, out _));
+        Assert.Equal("access-token", (await storage.GetAsync(sessionId))?.AccessToken);
+        Assert.Equal(new[] { sessionId }, await storage.GetSessionIdsAsync());
+    }
+
+    [Fact]
     public async Task StoreAsync_AddsSessionToCacheAndIndex()
     {
         var cache = new TestHybridCache();
@@ -47,17 +60,22 @@ public class TokenStorageServiceTests
     }
 
     [Fact]
-    public async Task StoreTicketAsync_RoundTripsPayloadAndRemoveAsyncDeletesIt()
+    public async Task TicketOperations_UseTheExistingCacheKey()
     {
-        var store = new TokenStorageService(new TestHybridCache(), new TestDistributedCache());
+        const string ticketKey = "token-handler:ticket:session-1";
+        var distributedCache = new TestDistributedCache();
+        var store = new TokenStorageService(new TestHybridCache(), distributedCache);
         var payload = new byte[] { 1, 2, 3, 4 };
         await store.StoreAsync("session-1", new OpenIdConnectMessage { AccessToken = "access-token" });
 
         await store.StoreTicketAsync("session-1", payload, DateTimeOffset.UtcNow.AddMinutes(10));
 
-        Assert.Equal(payload, await store.GetTicketAsync("session-1"));
+        Assert.Equal(payload, distributedCache.Get(ticketKey));
+        var existingPayload = new byte[] { 5, 6, 7 };
+        distributedCache.Set(ticketKey, existingPayload, new DistributedCacheEntryOptions());
+        Assert.Equal(existingPayload, await store.GetTicketAsync("session-1"));
         await store.RemoveAsync("session-1");
-        Assert.Null(await store.GetTicketAsync("session-1"));
+        Assert.Null(distributedCache.Get(ticketKey));
     }
 
     private sealed class TestDistributedCache : IDistributedCache

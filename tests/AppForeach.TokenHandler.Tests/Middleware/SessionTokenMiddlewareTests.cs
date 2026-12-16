@@ -10,6 +10,8 @@ using System.Security.Claims;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
+
 namespace AppForeach.TokenHandler.Tests.Middleware;
 
 public class SessionTokenMiddlewareTests
@@ -191,7 +193,7 @@ public class SessionTokenMiddlewareTests
         var result = sessionId is null
             ? AuthenticateResult.NoResult()
             : AuthenticateResult.Success(new AuthenticationTicket(
-                new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionStore.SessionIdClaimType, sessionId)], "Cookies")),
+                new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionIdClaimType, sessionId)], "Cookies")),
                 "Cookies"));
         authentication.Setup(service => service.AuthenticateAsync(context, "Cookies")).ReturnsAsync(result);
         context.RequestServices = new ServiceCollection().AddSingleton(authentication.Object).BuildServiceProvider();

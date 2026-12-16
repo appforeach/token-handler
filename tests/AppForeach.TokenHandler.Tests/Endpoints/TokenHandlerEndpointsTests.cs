@@ -12,6 +12,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 
+using static AppForeach.TokenHandler.Extensions.SessionExtensions;
+
 namespace AppForeach.TokenHandler.Tests.Endpoints;
 
 public class TokenHandlerEndpointsTests
@@ -324,7 +326,7 @@ public class TokenHandlerEndpointsTests
             ? AuthenticateResult.NoResult()
             : AuthenticateResult.Success(new AuthenticationTicket(
                 new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
-                    [new System.Security.Claims.Claim(SessionStore.SessionIdClaimType, sessionId)], "Cookies")),
+                    [new System.Security.Claims.Claim(SessionIdClaimType, sessionId)], "Cookies")),
                 "Cookies"));
         _authenticationServiceMock.Setup(service => service.AuthenticateAsync(_httpContext, "Cookies"))
             .ReturnsAsync(authentication);
