@@ -12,7 +12,7 @@ public class TokenHandlerOptionsTests
     {
         var options = new TokenHandlerOptions();
 
-        Assert.Equal("session-id", options.AuthenticationCookieName);
+        Assert.Equal("session-id", options.CookieOptions.Name);
         Assert.True(options.CookieOptions.Cookie.HttpOnly);
         Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, options.CookieOptions.Cookie.SecurePolicy);
         Assert.Equal(Microsoft.AspNetCore.Http.SameSiteMode.Lax, options.CookieOptions.Cookie.SameSite);

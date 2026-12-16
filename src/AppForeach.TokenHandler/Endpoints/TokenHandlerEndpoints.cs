@@ -88,7 +88,7 @@ internal static class TokenHandlerEndpoints
         var options = tokenHandlerOptions.Value;
         var logger = loggerFactory.CreateLogger(typeof(TokenHandlerEndpoints));
         var postLogoutRedirectUri = options.PostLogoutRedirectUri;
-        var cookieName = options.AuthenticationCookieName;
+        var cookieName = options.CookieOptions.Name;
         var hasSessionCookie = !string.IsNullOrWhiteSpace(httpContext.Request.Cookies[cookieName]);
         var cookieAuthentication = await httpContext.AuthenticateAsync(CookieScheme);
         var sessionId = cookieAuthentication.GetSessionId();

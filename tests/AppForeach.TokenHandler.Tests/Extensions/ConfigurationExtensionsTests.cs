@@ -41,7 +41,7 @@ public class ConfigurationExtensionsTests
         services.AddSingleton(storage.Object);
         RegisterTokenHandler(
             services,
-            options => options.AuthenticationCookieName = "custom-session",
+            options => options.CookieOptions.Name = "custom-session",
             oidcOptions => oidcOptions.Events = new OpenIdConnectEvents
             {
                 OnTokenValidated = context =>

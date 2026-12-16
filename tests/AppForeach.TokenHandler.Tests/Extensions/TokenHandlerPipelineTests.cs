@@ -539,7 +539,7 @@ public class TokenHandlerPipelineTests
         builder.Services.AddTokenHandler(options =>
         {
             options.CacheOptions.RedisConnectionString = "redis.example:6379";
-            options.AuthenticationCookieName = authenticationCookieName;
+            options.CookieOptions.Name = authenticationCookieName;
             options.ConfigureOidcOptions = oidcOptions =>
             {
                 oidcOptions.Authority = "https://idp.test/realms/poc";

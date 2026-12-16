@@ -20,7 +20,7 @@
 
 **From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (cookie lifetime).
 
-**Now:** `TokenHandlerOptions.AuthenticationCookieName` configures one opaque cookie backed by a server-side authentication ticket and token session. `TokenHandlerOptions.CookieOptions` configures HttpOnly, Secure, SameSite, MaxAge, ticket expiry, and sliding expiration. Defaults are `session-id`, HttpOnly, Secure, SameSite=Lax, sliding expiration enabled, and a 14-day MaxAge equal to `ExpireTimeSpan`.
+**Now:** `TokenHandlerOptions.CookieOptions.Name` configures one opaque cookie backed by a server-side authentication ticket and token session. `TokenHandlerOptions.CookieOptions` also configures HttpOnly, Secure, SameSite, MaxAge, ticket expiry, and sliding expiration. Defaults are `session-id`, HttpOnly, Secure, SameSite=Lax, sliding expiration enabled, and a 14-day MaxAge equal to `ExpireTimeSpan`.
 
 **Do:**
 - Tie token cache entry lifetime to the session/ticket lifetime so expired tickets do not leave refreshable token records indefinitely.

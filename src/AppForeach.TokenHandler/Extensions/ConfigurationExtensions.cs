@@ -1,6 +1,5 @@
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
-using AppForeach.TokenHandler.Options.Validators;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
 using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
@@ -31,11 +30,7 @@ public static class ConfigurationExtensions
     public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
-        services.AddOptions<TokenHandlerOptions>().Configure(configureOptions);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerOptions>, CacheOptionsValidator>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerOptions>, OidcOptionsValidator>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerOptions>, PostLogoutRedirectUriValidator>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EndpointOptions>, EndpointOptionsValidator>());
+        services.AddOptions(configureOptions);
         services.AddMemoryCache();
 
         //services.AddDistributedMemoryCache(); // For development/testing, replace with Redis in production
@@ -85,7 +80,7 @@ public static class ConfigurationExtensions
         .AddCookie(options =>
         {
             options.LoginPath = "/Account/Login/";
-            options.Cookie.Name = tokenHandlerOptions.AuthenticationCookieName;
+            options.Cookie.Name = tokenHandlerOptions.CookieOptions.Name;
             options.SlidingExpiration = tokenHandlerOptions.CookieOptions.SlidingExpiration;
             options.Cookie.HttpOnly = tokenHandlerOptions.CookieOptions.Cookie.HttpOnly;
             options.Cookie.SecurePolicy = tokenHandlerOptions.CookieOptions.Cookie.SecurePolicy;

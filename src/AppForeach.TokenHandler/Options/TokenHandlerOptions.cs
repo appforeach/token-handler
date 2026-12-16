@@ -1,26 +1,13 @@
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.AspNetCore.Http;
 
 namespace AppForeach.TokenHandler.Options;
 
 //TODO: OIDC Options acr_values, etc are still needed for login bypass
 public class TokenHandlerOptions
 {
-    public string AuthenticationCookieName { get; set; } = "session-id";
     // TODO: Validate redirect URLs against this gateway allowlist in loginService
     public List<string> AllowedRedirectUrls { get; set; } = [];
-
-    public CookieAuthenticationOptions CookieOptions { get; set; } = new()
-    {
-        Cookie = 
-        {
-            SecurePolicy = CookieSecurePolicy.Always,
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Path = "/",
-        }
-    };
+    public AuthenticationCookieOptions CookieOptions { get; set; } = new();
     public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();
     public AccessTokenOptions AccessTokenOptions { get; set; } = new();

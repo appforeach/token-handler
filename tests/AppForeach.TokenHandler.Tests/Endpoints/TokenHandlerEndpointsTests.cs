@@ -204,7 +204,7 @@ public class TokenHandlerEndpointsTests
     [Fact]
     public async Task Logout_WithConfiguredCookieName_RemovesSessionAndDeletesConfiguredCookie()
     {
-        UseOptions(new TokenHandlerOptions { AuthenticationCookieName = "custom-session" });
+        UseOptions(new TokenHandlerOptions { CookieOptions = { Name = "custom-session" } });
         GivenSession("custom-session-id", cookieName: "custom-session");
 
         await Logout();
@@ -320,7 +320,7 @@ public class TokenHandlerEndpointsTests
 
     private Task<Results<EmptyHttpResult, RedirectHttpResult>> LogoutWithConfiguredAuthentication()
     {
-        var cookieName = _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.AuthenticationCookieName;
+        var cookieName = _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CookieOptions.Name;
         var sessionId = _httpContext.Request.Cookies[cookieName];
         var authentication = string.IsNullOrWhiteSpace(sessionId)
             ? AuthenticateResult.NoResult()
