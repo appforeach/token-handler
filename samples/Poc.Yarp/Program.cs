@@ -36,6 +36,8 @@ internal class Program
             };
             options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
             options.EndpointOptions.AuthorizePath = "/authorize";
+            // After logout the browser returns to the SPA, not to / on the BFF (which YARP would forward to the API).
+            options.PostLogoutRedirectUri = builder.Configuration.GetValue<string>("FrontEnd:RedirectAfterLogout") ?? "/";
         });
 
         // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".

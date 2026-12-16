@@ -285,6 +285,103 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
+    public void AddTokenHandler_DoesNotSaveTokensInTheAuthCookie()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services);
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+
+        Assert.False(oidcOptions.SaveTokens);
+    }
+
+    [Fact]
+    public async Task OnRedirectToIdentityProviderForSignOut_SetsIdTokenHintFromTheParameter_AndRunsTheHostHandler()
+    {
+        var configuredEventInvoked = false;
+        var services = new ServiceCollection();
+        RegisterTokenHandler(
+            services,
+            configureOidcOptions: oidcOptions => oidcOptions.Events = new OpenIdConnectEvents
+            {
+                OnRedirectToIdentityProviderForSignOut = _ =>
+                {
+                    configuredEventInvoked = true;
+                    return Task.CompletedTask;
+                }
+            });
+        using var serviceProvider = services.BuildServiceProvider();
+        var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        var properties = new AuthenticationProperties();
+        properties.SetParameter(AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.IdTokenHintParameter, "stored-id-token");
+        var context = new RedirectContext(
+            new DefaultHttpContext { RequestServices = serviceProvider },
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            oidcOptions,
+            properties)
+        {
+            ProtocolMessage = new OpenIdConnectMessage()
+        };
+
+        await oidcOptions.Events.OnRedirectToIdentityProviderForSignOut(context);
+
+        Assert.Equal("stored-id-token", context.ProtocolMessage.IdTokenHint);
+        Assert.True(configuredEventInvoked);
+        Assert.DoesNotContain(AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.IdTokenHintParameter, properties.Items.Keys);
+    }
+
+    [Fact]
+    public async Task OnRedirectToIdentityProviderForSignOut_WithoutTheParameter_LeavesIdTokenHintAlone()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services);
+        using var serviceProvider = services.BuildServiceProvider();
+        var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        var context = new RedirectContext(
+            new DefaultHttpContext { RequestServices = serviceProvider },
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            oidcOptions,
+            new AuthenticationProperties())
+        {
+            ProtocolMessage = new OpenIdConnectMessage()
+        };
+
+        await oidcOptions.Events.OnRedirectToIdentityProviderForSignOut(context);
+
+        Assert.Null(context.ProtocolMessage.IdTokenHint);
+    }
+
+    [Fact]
+    public void AddTokenHandler_RegistersTokenRevocationService()
+    {
+        var services = new ServiceCollection();
+
+        RegisterTokenHandler(services);
+
+        Assert.IsType<TokenRevocationService>(services.BuildServiceProvider().GetService<ITokenRevocationService>());
+    }
+
+    [Fact]
+    public void AddExpiringTokensRefreshInfrastructure_DoesNotRegisterTokenRevocationService()
+    {
+        var services = new ServiceCollection();
+
+        services.AddExpiringTokensRefreshInfrastructure(options =>
+        {
+            options.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = "https://idp.example/realms/test";
+                oidcOptions.ClientId = "refresh-worker";
+                oidcOptions.ClientSecret = "test-secret";
+            };
+            options.CacheOptions.RedisConnectionString = "redis.example:6379";
+        });
+
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(ITokenRevocationService));
+    }
+
+    [Fact]
     public void AddTokenHandler_DoesNotRegisterTokenExchange()
     {
         // Token exchange lives in AppForeach.TokenExchange and is opted into with AddTokenExchange.

@@ -16,6 +16,19 @@ function App() {
     window.location.href = `${bffUrl}/TokenHandler/authorize`;
   };
 
+  // Logout is POST-only. A real form post (not fetch) lets the browser follow the BFF's redirects through
+  // Keycloak's end-session endpoint and back to this app.
+  const handleLogout = () => {
+    setWeather(null);
+    setInternalApData(null);
+
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = `${bffUrl}/TokenHandler/logout`;
+    document.body.appendChild(form);
+    form.submit();
+  };
+
     const handleWeather = async () => {
       // Check if sessionId exists in state and cookies
       const getCookie = (name: string) => {
@@ -73,6 +86,7 @@ function App() {
     <div style={{ padding: 40 }}>
       <h2>POC Simple Frontend</h2>
       <button onClick={handleLogin}>Login</button>
+      <button onClick={handleLogout} style={{ marginLeft: 10 }}>Logout</button>
       <span style={{ marginLeft: 10 }}>{loginStatus}</span>
       <br /><br />
       <button onClick={handleWeather}>BFF &#8594; API</button>

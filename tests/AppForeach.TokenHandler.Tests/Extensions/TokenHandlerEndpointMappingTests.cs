@@ -14,7 +14,7 @@ public class TokenHandlerEndpointMappingTests
 {
     [Theory]
     [InlineData(TokenHandlerEndpoints.AuthorizeEndpointName, "/TokenHandler/authorize", new[] { "GET" })]
-    [InlineData(TokenHandlerEndpoints.LogoutEndpointName, "/TokenHandler/logout", new[] { "GET", "POST" })]
+    [InlineData(TokenHandlerEndpoints.LogoutEndpointName, "/TokenHandler/logout", new[] { "POST" })]
     [InlineData(TokenHandlerEndpoints.UserInfoEndpointName, "/TokenHandler/userinfo", new[] { "GET" })]
     public void UseTokenHandler_WithDefaults_MapsEachEndpointUnderTokenHandler(string name, string expectedRoute, string[] expectedMethods)
     {
@@ -57,7 +57,7 @@ public class TokenHandlerEndpointMappingTests
 
     [Theory]
     [InlineData("/TokenHandler/authorize", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
-    [InlineData("/TokenHandler/logout", new[] { "PUT", "PATCH", "DELETE", "HEAD" })]
+    [InlineData("/TokenHandler/logout", new[] { "GET", "PUT", "PATCH", "DELETE", "HEAD" })]
     [InlineData("/TokenHandler/userinfo", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
     public void UseTokenHandler_MapsTheOtherMethodsToAnUnnamedAnonymousEndpoint(string route, string[] otherMethods)
     {

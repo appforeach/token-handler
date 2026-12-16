@@ -21,6 +21,12 @@ internal static class TokenHandlerEndpoints
     public const string LogoutEndpointName = "TokenHandler.Logout";
     public const string UserInfoEndpointName = "TokenHandler.UserInfo";
 
+    /// <summary>
+    /// Key of the <see cref="AuthenticationProperties.Parameters"/> entry through which logout hands the session's stored ID token
+    /// to the OIDC sign-out, which sends it as <c>id_token_hint</c>.
+    /// </summary>
+    internal const string IdTokenHintParameter = "TokenHandler.IdTokenHint";
+
     private const string DefaultRouteKey = "TokenHandler";
     private const string CookieScheme = "Cookies";
     private const string OidcScheme = "oidc";
@@ -51,20 +57,45 @@ internal static class TokenHandlerEndpoints
         return TypedResults.Challenge(properties, [OidcScheme]);
     }
 
+    /// <summary>How long logout waits for the identity provider to revoke the refresh token.</summary>
+    internal static readonly TimeSpan RevocationTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>
-    /// Removes the session named by the configured cookie, deletes the cookie, signs out of the auth cookie and sends
-    /// the browser to the identity provider's end-session endpoint. If that
-    /// last step fails (e.g. the identity provider is unreachable), the local logout still completes.
+    /// Ends the session named by the configured cookie, in this order:
+    /// <list type="number">
+    /// <item>reads the session's tokens and revokes its refresh token at the identity provider (best effort: a failure
+    /// or a timeout is logged as a warning);</item>
+    /// <item>removes the session and deletes the cookie;</item>
+    /// <item>signs out of the auth cookie;</item>
+    /// <item>sends the browser to the identity provider's end-session endpoint with the stored ID token as
+    /// <c>id_token_hint</c>, which returns through the signed-out callback to
+    /// <see cref="TokenHandlerOptions.PostLogoutRedirectUri"/>.</item>
+    /// </list>
+    /// Without a session it calls nothing at the identity provider and redirects to the post-logout URL. If the
+    /// end-session step fails (e.g. the identity provider is unreachable), the local logout still stands and the
+    /// browser is redirected to the post-logout URL. The destination never comes from the request.
     /// </summary>
     [AllowAnonymous]
     public static async Task<Results<EmptyHttpResult, RedirectHttpResult>> Logout(
         HttpContext httpContext,
         [FromServices] ITokenStorageService tokenStorage,
+        [FromServices] ITokenRevocationService tokenRevocation,
         [FromServices] ILoggerFactory loggerFactory,
         [FromServices] IOptions<TokenHandlerOptions> tokenHandlerOptions)
     {
-        var cookieName = tokenHandlerOptions.Value.AuthenticationCookieName;
-        if (httpContext.Request.GetSessionId(cookieName) is { } sessionId)
+        var options = tokenHandlerOptions.Value;
+        var logger = loggerFactory.CreateLogger(typeof(TokenHandlerEndpoints));
+        var postLogoutRedirectUri = options.PostLogoutRedirectUri;
+        var cookieName = options.AuthenticationCookieName;
+        var sessionId = httpContext.Request.GetSessionId(cookieName);
+        var tokens = sessionId is null ? null : await tokenStorage.GetAsync(sessionId, httpContext.RequestAborted);
+
+        if (!string.IsNullOrWhiteSpace(tokens?.RefreshToken))
+        {
+            await RevokeRefreshTokenAsync(httpContext, tokenRevocation, tokens.RefreshToken, logger);
+        }
+
+        if (sessionId is not null)
         {
             await tokenStorage.RemoveAsync(sessionId);
             httpContext.Response.Cookies.Delete(cookieName);
@@ -72,23 +103,54 @@ internal static class TokenHandlerEndpoints
 
         await httpContext.SignOutAsync(CookieScheme);
 
+        if (tokens is null)
+        {
+            // No session to end at the identity provider; without an id_token_hint Keycloak would ask the user to confirm.
+            return TypedResults.Redirect(postLogoutRedirectUri);
+        }
+
+        var properties = new AuthenticationProperties { RedirectUri = postLogoutRedirectUri };
+        if (!string.IsNullOrEmpty(tokens.IdToken))
+        {
+            properties.SetParameter(IdTokenHintParameter, tokens.IdToken);
+        }
+
         try
         {
-            // Redirects to the end-session endpoint (with id_token_hint from the auth cookie), which ends the SSO session
-            // and returns through /signout-callback-oidc to RedirectUri.
-            await httpContext.SignOutAsync(OidcScheme, new AuthenticationProperties { RedirectUri = Home });
+            // Redirects to the end-session endpoint, which ends the SSO session and returns through
+            // /signout-callback-oidc to RedirectUri.
+            await httpContext.SignOutAsync(OidcScheme, properties);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            loggerFactory.CreateLogger(typeof(TokenHandlerEndpoints)).LogWarning(exception,
+            logger.LogWarning(exception,
                 "Signing out at the identity provider failed; the local session was removed, the identity provider session may remain.");
-            return TypedResults.Redirect(Home);
+            return TypedResults.Redirect(postLogoutRedirectUri);
         }
 
-        // Keep the identity provider's redirect; only redirect home if the OIDC handler didn't set one.
+        // Keep the identity provider's redirect; only redirect to the post-logout URL if the OIDC handler didn't set one.
         return string.IsNullOrEmpty(httpContext.Response.Headers.Location)
-            ? TypedResults.Redirect(Home)
+            ? TypedResults.Redirect(postLogoutRedirectUri)
             : TypedResults.Empty;
+    }
+
+    private static async Task RevokeRefreshTokenAsync(
+        HttpContext httpContext, ITokenRevocationService tokenRevocation, string refreshToken, ILogger logger)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(httpContext.RequestAborted);
+        timeout.CancelAfter(RevocationTimeout);
+
+        try
+        {
+            if (!await tokenRevocation.RevokeRefreshTokenAsync(refreshToken, timeout.Token))
+            {
+                logger.LogWarning("The identity provider did not revoke the session's refresh token; logout continues.");
+            }
+        }
+        catch (OperationCanceledException) when (!httpContext.RequestAborted.IsCancellationRequested)
+        {
+            logger.LogWarning("Revoking the session's refresh token timed out after {Timeout}; logout continues.", RevocationTimeout);
+        }
     }
 
     // Placeholder.

@@ -25,8 +25,19 @@ public class TokenHandlerOptions
     /// <summary>Routes of the token handler endpoints that <c>UseTokenHandler</c> maps.</summary>
     public TokenHandlerEndpointOptions EndpointOptions { get; set; } = new();
 
+    /// <summary>
+    /// Where the browser ends up after logout: a local path (<c>/...</c>) or an absolute <c>http</c>/<c>https</c> URL,
+    /// e.g. the SPA's origin. Default <c>/</c>. Logout never takes the destination from the request, so an absolute
+    /// URL here is not an open redirect.
+    /// </summary>
+    public string PostLogoutRedirectUri { get; set; } = "/";
+
     internal void ValidateRequiredOptions()
     {
+        if (!IsValidPostLogoutRedirectUri(PostLogoutRedirectUri))
+            throw new InvalidOperationException(
+                $"TokenHandlerOptions.{nameof(PostLogoutRedirectUri)} must be a local path ('/...') or an absolute http or https URL; got '{PostLogoutRedirectUri}'.");
+
         var missingOptions = new List<string>();
         if (string.IsNullOrWhiteSpace(CacheOptions?.RedisConnectionString))
             missingOptions.Add("Redis:ConnectionString");
@@ -45,5 +56,18 @@ public class TokenHandlerOptions
 
         if (missingOptions.Count > 0)
             throw new InvalidOperationException($"Required configuration is missing: {string.Join(", ", missingOptions)}.");
+    }
+
+    private static bool IsValidPostLogoutRedirectUri(string? uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri) || uri.Any(char.IsControl))
+            return false;
+
+        // A local path, but not a protocol-relative one (//host or /\host).
+        if (uri[0] == '/')
+            return uri.Length == 1 || (uri[1] != '/' && uri[1] != '\\');
+
+        return Uri.TryCreate(uri, UriKind.Absolute, out var absolute)
+            && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps);
     }
 }
