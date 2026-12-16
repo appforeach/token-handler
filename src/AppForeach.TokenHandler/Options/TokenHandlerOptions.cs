@@ -7,7 +7,7 @@ public class TokenHandlerOptions
 {
     // TODO: Validate redirect URLs against this gateway allowlist in loginService
     public List<string> AllowedRedirectUrls { get; set; } = [];
-    public AuthenticationCookieOptions CookieOptions { get; set; } = new();
+    public CookieOptions CookieOptions { get; set; } = new();
     public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();
     public AccessTokenOptions AccessTokenOptions { get; set; } = new();
