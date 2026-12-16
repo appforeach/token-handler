@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,7 +70,8 @@ public class ConfigurationExtensionsTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => oidcOptions.Events.OnTokenValidated(context));
             Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                new SessionStore(storage.Object).StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
+                new SessionStore(storage.Object, new EphemeralDataProtectionProvider())
+                    .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
             return;
         }
 

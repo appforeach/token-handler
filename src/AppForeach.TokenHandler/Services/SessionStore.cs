@@ -1,13 +1,15 @@
 using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography;
 
 namespace AppForeach.TokenHandler.Services;
 
 /// <summary>Stores authentication tickets under the token handler session identifier.</summary>
-public sealed class SessionStore(ITokenStorageService tokenStorage) : ITicketStore
+public sealed class SessionStore(ITokenStorageService tokenStorage, IDataProtectionProvider dataProtectionProvider) : ITicketStore
 {
-    //TODO: Cookie not encrypted use IDataProtecter here
+    private readonly IDataProtector _ticketProtector = dataProtectionProvider.CreateProtector("AppForeach.TokenHandler.SessionStore.v1");
 
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
     {
@@ -20,8 +22,19 @@ public sealed class SessionStore(ITokenStorageService tokenStorage) : ITicketSto
     public async Task<AuthenticationTicket?> RetrieveAsync(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var serializedTicket = await tokenStorage.GetTicketAsync(key);
-        return serializedTicket is null ? null : TicketSerializer.Default.Deserialize(serializedTicket);
+        var storedTicket = await tokenStorage.GetTicketAsync(key);
+        if (storedTicket is null)
+            return null;
+
+        try
+        {
+            var serializedTicket = _ticketProtector.CreateProtector(key).Unprotect(storedTicket);
+            return TicketSerializer.Default.Deserialize(serializedTicket);
+        }
+        catch (Exception exception) when (exception is CryptographicException or IOException or ArgumentException or FormatException)
+        {
+            return null;
+        }
     }
 
     public Task RenewAsync(string key, AuthenticationTicket ticket)
@@ -47,6 +60,7 @@ public sealed class SessionStore(ITokenStorageService tokenStorage) : ITicketSto
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         var serializedTicket = TicketSerializer.Default.Serialize(ticket);
-        return tokenStorage.StoreTicketAsync(sessionId, serializedTicket, ticket.Properties.ExpiresUtc);
+        var protectedTicket = _ticketProtector.CreateProtector(sessionId).Protect(serializedTicket);
+        return tokenStorage.StoreTicketAsync(sessionId, protectedTicket, ticket.Properties.ExpiresUtc);
     }
 }

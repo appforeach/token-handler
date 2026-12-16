@@ -54,6 +54,14 @@ Authority and client credentials are required. Configure OIDC settings through `
 
 The Data Protection key ring is stored in Redis using `CacheOptions.RedisConnectionString` and `CacheOptions.DataProtectionKeysRedisKey` (default `TokenHandler:DataProtectionKeys`). BFF instances sharing cookies must use the same Redis key and Data Protection application name. Redis persistence should be enabled so a restart does not discard the key ring; Redis storage does not encrypt key material at rest.
 
+### Server-side ticket protection
+
+The BFF encrypts and verifies server-side authentication tickets through the same Redis-backed Data Protection key ring as the browser cookie. Each stored ticket is bound to its session ID. BFF replicas that serve the same sessions need the same ticket cache and key ring.
+
+Users with an existing unprotected ticket must sign in again after upgrading.
+
+Code that constructs `SessionStore` directly must pass the application's `IDataProtectionProvider` as the second constructor argument. `AddTokenHandler` supplies it through dependency injection.
+
 ### Token exchange
 
 Token exchange (RFC 8693) is a separate library, `AppForeach.TokenExchange`, independent of the token handler. A BFF that exchanges tokens calls both; an API that calls another API needs only this one:

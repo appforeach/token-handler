@@ -28,7 +28,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Hybrid cache** — `Microsoft.Extensions.Caching.Hybrid.HybridCache`: an in-process L1 cache backed by a distributed L2 (Redis here). Tokens are stored through it, keyed by session ID.
 
-**Data Protection key ring** — The ASP.NET Core keys used to protect authentication cookies. The BFF stores them in Redis at `CacheOptions.DataProtectionKeysRedisKey`, using the configured cache connection; instances sharing cookies must share the key ring and application name.
+**Data Protection key ring** — The ASP.NET Core keys used to protect authentication cookies and server-side authentication tickets. The BFF stores them in Redis at `CacheOptions.DataProtectionKeysRedisKey` using the configured cache connection. Instances serving the same sessions share the key ring and application name.
 
 **Expiring-tokens refresh** — Proactive refresh of tokens that are close to expiry, independent of user requests. Logic in `ExpiringTokensRefreshService`, scheduled by `ExpiringTokensRefreshWorker`.
 
