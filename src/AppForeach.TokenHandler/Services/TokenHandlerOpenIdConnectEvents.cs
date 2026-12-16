@@ -1,9 +1,7 @@
-using AppForeach.TokenHandler.Extensions;
+using AppForeach.TokenHandler.Endpoints;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
-using AppForeach.TokenHandler.Endpoints;
-
 using static AppForeach.TokenHandler.Extensions.SessionExtensions;
 
 namespace AppForeach.TokenHandler.Services;

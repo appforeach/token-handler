@@ -6,10 +6,11 @@ using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Services;
 
+//TODO: Introduce cache service properly, and split token storage and ticket storage
 public class TokenStorageService : ITokenStorageService
 {
     internal const string SessionIndexCacheKey = "token-handler:sessions";
-    private const string TicketCacheKeyPrefix = "token-handler:ticket:";
+    internal const string TicketCacheKeyPrefix = "token-handler:ticket:";
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
