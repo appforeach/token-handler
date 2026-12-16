@@ -45,12 +45,12 @@ The BFF registration entry point MUST apply host-provided OIDC configuration to 
 - **THEN** options resolution fails with an exception identifying each missing setting
 
 ### Requirement: Session cookie settings are configurable
-The BFF MUST use the configured session cookie name when issuing, looking up, and deleting the session cookie. The session cookie MUST use the cookie attributes configured through the host's cookie authentication configuration. A Bearer Authorization value MUST NOT be interpreted as a session ID.
+The BFF MUST use the configured session cookie name when issuing, looking up, and deleting the session cookie. The browser cookie MUST use the configured `CookieOptions` attributes, and its identifier MUST resolve to a server-side authentication ticket and token session. A Bearer Authorization value MUST NOT be interpreted as a session ID.
 
-#### Scenario: Custom cookie settings are configured
-- **GIVEN** token handler options specify a custom session cookie name and the host cookie configuration sets cookie attributes
+#### Scenario: Configured cookie attributes are used
+- **GIVEN** token handler options configure cookie security, SameSite, MaxAge, HttpOnly, and ticket lifetime
 - **WHEN** a user completes OIDC authentication
-- **THEN** the session cookie is issued with the configured name and cookie attributes
+- **THEN** the browser cookie uses those configured attributes and its value identifies the server-side ticket and token session
 
 #### Scenario: Custom cookie name is used throughout the session lifecycle
 - **GIVEN** token handler options specify a custom session cookie name
@@ -60,7 +60,7 @@ The BFF MUST use the configured session cookie name when issuing, looking up, an
 #### Scenario: Default cookie settings are used
 - **GIVEN** the host does not override the cookie settings
 - **WHEN** a user completes OIDC authentication
-- **THEN** the session cookie is named `session-id`, has `HttpOnly` and `SameSite=Lax`, and is marked `Secure` when the request uses HTTPS
+- **THEN** the session cookie is named `session-id`, has `HttpOnly`, `SameSite=Lax`, and `Secure`, and has a `Max-Age` equal to the configured ticket lifetime
 
 #### Scenario: Bearer access token is not used as a session ID
 - **GIVEN** a request has an `Authorization: Bearer` value but no configured session cookie
@@ -88,39 +88,88 @@ The BFF MUST use cookie authentication as its default authentication scheme. The
 - **THEN** the cookie scheme handles the challenge using its configured login path
 
 ### Requirement: Cookie authentication options are configurable
-The BFF MUST allow hosts to configure cookie authentication options through token handler configuration after library defaults are applied. Sliding expiration MUST be enabled by default, and the host configuration MUST be able to override it.
+The BFF MUST expose cookie attributes and ticket lifetime through token handler cookie options, apply them to cookie authentication, and enable sliding expiration by default. `MaxAge` MUST default to the configured `ExpireTimeSpan`.
 
-#### Scenario: Default sliding expiration is enabled
+#### Scenario: Default sliding expiration and MaxAge are configured
 - **WHEN** the BFF is registered without a host cookie configuration callback
-- **THEN** sliding expiration is enabled
+- **THEN** sliding expiration is enabled and `MaxAge` equals `ExpireTimeSpan`
 
-#### Scenario: Host configures cookie authentication options
-- **GIVEN** a host cookie configuration callback sets cookie authentication options
+#### Scenario: Host configures cookie options
+- **GIVEN** the host sets cookie attributes, `ExpireTimeSpan`, or sliding expiration in token handler options
 - **WHEN** the BFF resolves the cookie authentication options
-- **THEN** the resolved options contain the host values, including an override of the sliding-expiration setting
+- **THEN** the resolved cookie authentication options contain those values
 
 ### Requirement: Sliding authentication-cookie renewal renews the session cookie
-By default, the BFF MUST issue browser-session authentication and session cookies without persistence attributes. When sliding expiration renews the authentication ticket, the BFF MUST reissue the configured session cookie when the request contains a non-empty session cookie, regardless of whether its server-side session remains available, using the configured cookie attributes.
+When sliding expiration renews an authentication ticket, the BFF MUST renew the server-side ticket under the same token session ID and issue the cookie with the configured cookie attributes and lifetime. The renewal MUST NOT create a new token session.
 
 #### Scenario: Authentication ticket is renewed after the sliding threshold
 - **GIVEN** a valid authentication cookie and a non-empty configured session cookie
 - **WHEN** the sliding-expiration threshold is reached
-- **THEN** the response renews the authentication ticket and reissues the session cookie without `Expires` or `Max-Age`
+- **THEN** the ticket is renewed under the existing session ID and the cookie is reissued with configured attributes and MaxAge
 
 #### Scenario: Authentication ticket is not renewed before the sliding threshold
 - **GIVEN** a valid authentication cookie and a configured session cookie
 - **WHEN** the sliding-expiration threshold has not been reached
 - **THEN** the response does not reissue the session cookie
 
-#### Scenario: Sliding renewal has no resolvable token-handler session
-- **GIVEN** an authentication cookie and a non-empty session cookie that does not identify a stored token-handler session
-- **WHEN** the sliding-expiration threshold is reached
-- **THEN** the response reissues the session cookie without `Expires` or `Max-Age`
-
 #### Scenario: Sliding renewal has no session cookie
 - **GIVEN** a valid authentication cookie and no configured session cookie in the request
 - **WHEN** the sliding-expiration threshold is reached
 - **THEN** the response does not issue a session cookie
+
+#### Scenario: Renewed ticket retains the session identifier
+- **GIVEN** a valid authentication cookie whose ticket is renewed
+- **WHEN** the renewed ticket is stored
+- **THEN** the cookie continues to identify the same token session
+
+### Requirement: OIDC event handling creates token sessions
+Successful OIDC token validation MUST create the token session and establish its identifier on the authentication ticket before the ticket is stored. The token handler's OIDC event implementation replaces event callbacks supplied through `ConfigureOidcOptions`.
+
+#### Scenario: Successful token validation creates and associates a session
+- **GIVEN** OIDC token validation succeeds with a token endpoint response
+- **WHEN** the token handler processes the validation event
+- **THEN** it creates a token session and associates that session ID with the authentication ticket
+
+#### Scenario: Host event callback is replaced
+- **GIVEN** the host assigns OIDC event callbacks through `ConfigureOidcOptions`
+- **WHEN** the named OIDC options are resolved
+- **THEN** the token handler event implementation is installed and the host event callbacks are not invoked
+
+### Requirement: Authentication tickets are stored server-side
+The BFF MUST store authentication tickets server-side behind an opaque cookie identifier. The ticket store key MUST be the token session ID.
+
+#### Scenario: Ticket is stored using the token session ID
+- **GIVEN** OIDC validation has created a token session and associated its ID with the ticket
+- **WHEN** cookie authentication stores the ticket
+- **THEN** the ticket store uses that token session ID as the store key
+
+#### Scenario: Ticket is retrieved using the opaque cookie
+- **GIVEN** a browser presents a valid opaque session cookie
+- **WHEN** cookie authentication retrieves the ticket
+- **THEN** the ticket store resolves the ticket using the cookie's session ID
+
+#### Scenario: Ticket renewal preserves its key
+- **GIVEN** cookie authentication renews a stored ticket
+- **WHEN** the ticket store renews the ticket
+- **THEN** it retains the existing token session ID as the key
+
+#### Scenario: Ticket removal removes the associated session
+- **GIVEN** a stored ticket is removed during sign-out
+- **WHEN** the ticket store processes removal
+- **THEN** the ticket and its token session index entry are removed through the token service
+
+### Requirement: Data Protection keys are shared through Redis
+The BFF MUST persist ASP.NET Core Data Protection keys in Redis using the connection string configured in `CacheOptions`, so instances using the same Redis store can protect and unprotect authentication cookies.
+
+#### Scenario: Data Protection keys use configured Redis
+- **GIVEN** a valid Redis connection string is configured in cache options
+- **WHEN** the BFF configures its Data Protection provider
+- **THEN** key material is persisted to the configured Redis store
+
+#### Scenario: Multiple instances share cookie protection keys
+- **GIVEN** two BFF instances use the same Redis key store and compatible Data Protection application configuration
+- **WHEN** one instance issues an authentication cookie and the other receives it
+- **THEN** the receiving instance can unprotect the cookie
 
 ### Requirement: Endpoint routes are configured at BFF registration
 The token handler options MUST hold the route prefix and the authorize, logout, and userinfo paths of the token handler endpoints, set in the same BFF registration callback as the other token handler settings. That callback MUST be the only place to configure these routes. The defaults MUST be prefix `/TokenHandler` with paths `authorize`, `logout`, and `userinfo`.
@@ -178,3 +227,23 @@ When a host that registered the BFF adds the token handler to its request pipeli
 - **GIVEN** the BFF registration omits the Redis connection string or a required OIDC setting
 - **WHEN** the host adds the token handler to its request pipeline
 - **THEN** the call fails with the exception identifying each missing setting
+
+### Requirement: BFF requests resolve access tokens through a replaceable token service
+`AddTokenHandler` MUST expose a replaceable `ITokenService` for request-time access-token lookup and refresh.
+
+#### Scenario: A BFF host supplies its own token service
+- **GIVEN** a BFF host registers its own `ITokenService` before calling `AddTokenHandler`
+- **WHEN** a proxied request resolves an authenticated session
+- **THEN** the middleware uses the host's service to obtain the access token
+
+#### Scenario: A required request-time refresh fails
+- **GIVEN** a proxied request resolves a session whose access token requires refresh
+- **WHEN** the default token service cannot refresh the token
+- **THEN** the service returns no access token and the middleware returns HTTP 401
+
+### Requirement: Token storage can create a session ID
+`ITokenStorageService` MUST allow callers to store an initial token response without supplying a session ID.
+
+#### Scenario: A caller stores an initial token response
+- **WHEN** a caller uses the `StoreAsync` overload without a session ID
+- **THEN** storage generates a session ID, saves and indexes the token response under that ID, and returns it
