@@ -2,7 +2,7 @@ using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
-using AppForeach.TokenHandler.Services.Date_Time_Provider;
+using AppForeach.TokenHandler.Utils;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -40,16 +40,13 @@ public static class ConfigurationExtensions
         services.AddOptions<RedisCacheOptions>()
             .Configure<IOptions<TokenHandlerOptions>>((redisOptions, tokenHandlerOptions) =>
                 redisOptions.Configuration = tokenHandlerOptions.Value.CacheOptions.RedisConnectionString);
+        services.TryAddSingleton<IConnectionMultiplexer>(serviceProvider => ConnectionMultiplexer.Connect(serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CacheOptions.RedisConnectionString));
 
         services.AddHybridCache();
-        services.TryAddSingleton<ICacheService, CacheService>();
-        services.TryAddSingleton<ITicketStorageService, TicketStorageService>();
-        services.TryAddSingleton<ISessionService, SessionService>();
+        services.AddServices();
+        services.AddUtils();
+        services.AddEndpointsServices();
         services.AddHttpClient(TokenHandlerHttpClientName);
-        services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
-        services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
-        services.TryAddSingleton<ITokenService, TokenService>();
-        services.TryAddSingleton<IBackgroundTokenRefreshService, BackgroundTokenRefreshService>();
         return services;
     }
 
@@ -61,18 +58,12 @@ public static class ConfigurationExtensions
 
         services.AddExpiringTokensRefreshInfrastructure(configureOptions);
         services.AddHttpContextAccessor();
-        services.TryAddSingleton<SessionStore>();
-        services.TryAddSingleton<IConnectionMultiplexer>(serviceProvider => ConnectionMultiplexer.Connect(serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CacheOptions.RedisConnectionString));
         services.AddDataProtection().SetApplicationName("AppForeach.TokenHandler");
         services.AddOptions<KeyManagementOptions>()
             .Configure<IOptions<TokenHandlerOptions>, IConnectionMultiplexer>((keyOptions, tokenHandlerOptions, redis) =>
             {
                 keyOptions.XmlRepository = new RedisXmlRepository(() => redis.GetDatabase(), tokenHandlerOptions.Value.CacheOptions.DataProtectionKeysRedisKey);
             });
-
-        services.TryAddScoped<ILoginService, LoginService>();
-        services.TryAddScoped<ILogoutService, LogoutService>();
-        services.TryAddScoped<IUserInfoService, UserInfoService>();
 
         services.AddAuthentication(options =>
         {
@@ -82,7 +73,6 @@ public static class ConfigurationExtensions
         })
         .AddCookie(options =>
         {
-            options.LoginPath = "/Account/Login/";
             options.Cookie.Name = tokenHandlerOptions.CookieOptions.Name;
             options.SlidingExpiration = tokenHandlerOptions.CookieOptions.SlidingExpiration;
             options.Cookie.HttpOnly = tokenHandlerOptions.CookieOptions.Cookie.HttpOnly;

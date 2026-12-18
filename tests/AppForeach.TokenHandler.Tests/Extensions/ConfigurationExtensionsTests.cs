@@ -443,7 +443,6 @@ public class ConfigurationExtensionsTests
         Assert.Equal("Cookies", serviceProvider.GetRequiredService<IOptions<AuthenticationOptions>>().Value.DefaultScheme);
         Assert.Equal("oidc", (await schemes.GetDefaultChallengeSchemeAsync())?.Name);
         Assert.True(cookieOptions.SlidingExpiration);
-        Assert.Equal("/Account/Login/", cookieOptions.LoginPath);
         Assert.True(cookieOptions.Cookie.HttpOnly);
         Assert.Equal(CookieSecurePolicy.Always, cookieOptions.Cookie.SecurePolicy);
         Assert.Equal(SameSiteMode.Lax, cookieOptions.Cookie.SameSite);

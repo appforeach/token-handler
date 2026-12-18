@@ -43,7 +43,7 @@ public class TokenHandlerPipelineTests
     private const string WhoAmIPath = "/test/whoami";
 
     // A policy that challenges with the cookie scheme rather than the IdP, which tells "blocked by authorization"
-    // (401, or a redirect to the cookie LoginPath /Account/Login/) apart from "login started" (redirect to the IdP).
+    // (401, or a redirect to the framework's default cookie login path) apart from "login started" (redirect to the IdP).
     private static readonly AuthorizationPolicy SignedInWithCookie =
         new AuthorizationPolicyBuilder("Cookies").RequireAuthenticatedUser().Build();
 
@@ -220,7 +220,7 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
-    public async Task UnqualifiedChallenge_UsesTheCookieLoginPath()
+    public async Task UnqualifiedChallenge_UsesTheFrameworkDefaultCookieLoginPath()
     {
         await using var host = await StartHostAsync(
             authorization: options => options.FallbackPolicy = SignedInWithCookie);
@@ -228,7 +228,7 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.GetAsync("/TokenHandler/something-else");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Account/Login/", response.Headers.Location?.AbsolutePath);
+        Assert.Equal("/Account/Login", response.Headers.Location?.AbsolutePath);
     }
 
     [Fact]
