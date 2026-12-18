@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace AppForeach.TokenHandler.Endpoints;
 
@@ -25,51 +24,50 @@ internal static class Extensions
     /// Called by <see cref="ConfigurationExtensions.UseTokenHandler"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The options have a null prefix, an empty path, or two paths that are the same.</exception>
-    internal static RouteGroupBuilder MapTokenHandlerEndpoints(this IEndpointRouteBuilder endpoints, EndpointOptions options)
+    internal static WebApplication MapTokenHandlerEndpoints(this WebApplication app, EndpointOptions options)
     {
-        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(options);
 
-        var group = endpoints.MapGroup(options.RoutePrefix);
+        var routePrefix = options.RoutePrefix.TrimEnd('/');
         var routeNamePrefix = options.RoutePrefix.Trim('/') + ".";
+        var loginRoute = $"{routePrefix}/{options.LoginPath.TrimStart('/')}";
+        var logoutRoute = $"{routePrefix}/{options.LogoutPath.TrimStart('/')}";
+        var userInfoRoute = $"{routePrefix}/{options.UserInfoPath.TrimStart('/')}";
 
-        // Login and logout must work for anonymous users, even when the host sets a fallback authorization policy.
-        group.MapGet(options.LoginPath, (Delegate)(Func<HttpContext, Task<IResult>>)(context =>
+        app.MapGet(loginRoute, (HttpContext context, ILoginService loginService) =>
             {
                 var returnUrl = context.Request.Query["returnUrl"].FirstOrDefault();
-                return context.RequestServices.GetRequiredService<ILoginService>().LoginAsync(context, returnUrl);
-            }))
+                return loginService.LoginAsync(context, returnUrl);
+            })
             .WithName(routeNamePrefix + options.LoginPath.Trim('/'))
             .AllowAnonymous();
-        MapOtherMethodsNotAllowed(group, options.LoginPath, HttpMethods.Get);
+        MapOtherMethodsNotAllowed(app, loginRoute, HttpMethods.Get);
 
-        // POST only: a form post from the frontend. GET would let another site log users out with a link or an image;
-        // a cross-site POST carries no SameSite=Lax session cookie, so it ends no session.
-        group.MapPost(options.LogoutPath, (Delegate)(Func<HttpContext, Task<IResult>>)(context =>
+        app.MapPost(logoutRoute, (HttpContext context, ILogoutService logoutService) =>
             {
-                return context.RequestServices.GetRequiredService<ILogoutService>().LogoutAsync(context);
-            }))
+                return logoutService.LogoutAsync(context);
+            })
             .WithName(routeNamePrefix + options.LogoutPath.Trim('/'))
             .AllowAnonymous();
-        MapOtherMethodsNotAllowed(group, options.LogoutPath, HttpMethods.Post);
+        MapOtherMethodsNotAllowed(app, logoutRoute, HttpMethods.Post);
 
-        // Requires a token handler session (not the ASP.NET auth cookie), answering 401 without one.
-        group.MapGet(options.UserInfoPath, (Delegate)(Func<HttpContext, Task<IResult>>)(context =>
+        app.MapGet(userInfoRoute, (HttpContext context, IUserInfoService userInfoService) =>
             {
-                return context.RequestServices.GetRequiredService<IUserInfoService>().GetUserInfoAsync(context);
-            }))
+                return userInfoService.GetUserInfoAsync(context);
+            })
             .WithName(routeNamePrefix + options.UserInfoPath.Trim('/'))
             .RequireAuthorization(SessionPolicy);
-        MapOtherMethodsNotAllowed(group, options.UserInfoPath, HttpMethods.Get);
+        MapOtherMethodsNotAllowed(app, userInfoRoute, HttpMethods.Get);
 
-        return group;
+        return app;
     }
 
-    private static void MapOtherMethodsNotAllowed(RouteGroupBuilder group, string path, params string[] allowedMethods)
+    private static void MapOtherMethodsNotAllowed(IEndpointRouteBuilder endpoints, string path, params string[] allowedMethods)
     {
         var allow = string.Join(", ", allowedMethods);
 
-        group.MapMethods(path, CommonMethods.Except(allowedMethods).ToArray(), (HttpContext context) =>
+        endpoints.MapMethods(path, CommonMethods.Except(allowedMethods).ToArray(), (HttpContext context) =>
             {
                 context.Response.Headers.Allow = allow;
                 return TypedResults.StatusCode(StatusCodes.Status405MethodNotAllowed);
