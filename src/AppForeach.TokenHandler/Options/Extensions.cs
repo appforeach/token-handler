@@ -17,6 +17,7 @@ internal static class Extensions
         services.TryAddSingleton<CacheOptionsValidator>();
         services.TryAddSingleton<OidcOptionsValidator>();
         services.TryAddSingleton<PostLogoutRedirectUriValidator>();
+        services.TryAddSingleton<EndpointOptionsValidator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<CacheOptions>, CacheOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<OpenIdConnectOptions>, OidcOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerOptions>, TokenHandlerOptionsValidator>());

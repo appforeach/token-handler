@@ -1,14 +1,11 @@
 using AppForeach.TokenHandler.Options;
-using AppForeach.TokenHandler.Options.Validators;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Endpoints;
 
@@ -32,32 +29,36 @@ internal static class Extensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(options);
-        var validator = endpoints.ServiceProvider.GetService<IValidateOptions<EndpointOptions>>() ?? new EndpointOptionsValidator();
-        var validation = validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
-        if (validation.Failed)
-            throw new InvalidOperationException(string.Join(" ", validation.Failures));
 
         var group = endpoints.MapGroup(options.RoutePrefix);
+        var routeNamePrefix = options.RoutePrefix.Trim('/') + ".";
 
         // Login and logout must work for anonymous users, even when the host sets a fallback authorization policy.
-        group.MapGet(options.LoginPath, (HttpContext context, string? returnUrl, [FromServices] ILoginService service) =>
-                service.LoginAsync(context, returnUrl))
-            .WithName(EndpointRouteName(options.RoutePrefix, "Login"))
+        group.MapGet(options.LoginPath, (Delegate)(Func<HttpContext, Task<IResult>>)(context =>
+            {
+                var returnUrl = context.Request.Query["returnUrl"].FirstOrDefault();
+                return context.RequestServices.GetRequiredService<ILoginService>().LoginAsync(context, returnUrl);
+            }))
+            .WithName(routeNamePrefix + options.LoginPath)
             .AllowAnonymous();
         MapOtherMethodsNotAllowed(group, options.LoginPath, HttpMethods.Get);
 
         // POST only: a form post from the frontend. GET would let another site log users out with a link or an image;
         // a cross-site POST carries no SameSite=Lax session cookie, so it ends no session.
-        group.MapPost(options.LogoutPath, (HttpContext context, [FromServices] ILogoutService service) =>
-                service.LogoutAsync(context))
-            .WithName(EndpointRouteName(options.RoutePrefix, "Logout"))
+        group.MapPost(options.LogoutPath, (Delegate)(Func<HttpContext, Task<IResult>>)(context =>
+            {
+                return context.RequestServices.GetRequiredService<ILogoutService>().LogoutAsync(context);
+            }))
+            .WithName(routeNamePrefix + options.LogoutPath)
             .AllowAnonymous();
         MapOtherMethodsNotAllowed(group, options.LogoutPath, HttpMethods.Post);
 
         // Requires a token handler session (not the ASP.NET auth cookie), answering 401 without one.
-        group.MapGet(options.UserInfoPath, (HttpContext context, [FromServices] IUserInfoService service) =>
-                service.GetUserInfoAsync(context))
-            .WithName(EndpointRouteName(options.RoutePrefix, "UserInfo"))
+        group.MapGet(options.UserInfoPath, (Delegate)(Func<HttpContext, Task<IResult>>)(context =>
+            {
+                return context.RequestServices.GetRequiredService<IUserInfoService>().GetUserInfoAsync(context);
+            }))
+            .WithName(routeNamePrefix + options.UserInfoPath)
             .RequireAuthorization(SessionPolicy);
         MapOtherMethodsNotAllowed(group, options.UserInfoPath, HttpMethods.Get);
 
@@ -75,18 +76,6 @@ internal static class Extensions
             })
             .AllowAnonymous()
             .ExcludeFromDescription();
-    }
-
-    /// <summary>
-    /// Endpoint names must be unique in an app, so they include the route prefix unless it is the default
-    /// <c>/TokenHandler</c>: <c>TokenHandler.Login</c>, or e.g. <c>TokenHandler[/bff].Login</c>.
-    /// </summary>
-    private static string EndpointRouteName(string routePrefix, string endpoint)
-    {
-        var routeKey = routePrefix.Trim('/');
-        return string.Equals(routeKey, "TokenHandler", StringComparison.OrdinalIgnoreCase)
-            ? $"TokenHandler.{endpoint}"
-            : $"TokenHandler[/{routeKey}].{endpoint}";
     }
 }
 

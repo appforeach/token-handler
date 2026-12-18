@@ -196,17 +196,17 @@ The BFF MUST persist ASP.NET Core Data Protection keys in Redis using the connec
 - **THEN** the receiving instance can unprotect the cookie
 
 ### Requirement: Endpoint routes are configured at BFF registration
-The token handler options MUST hold the route prefix and the login, logout, and userinfo paths of the token handler endpoints, set in the same BFF registration callback as the other token handler settings. That callback MUST be the only place to configure these routes. The defaults MUST be prefix `/TokenHandler` with paths `login`, `logout`, and `userinfo`.
+The token handler options MUST hold the route prefix and endpoint paths, configured in the BFF registration callback. The defaults MUST be prefix `/TokenHandler` and paths `login`, `logout`, and `userinfo`. Each route name MUST consist of the prefix without outer slashes, a dot, and the corresponding configured path verbatim.
 
 #### Scenario: Default routes are used
 - **GIVEN** the BFF registration does not change the endpoint routes
 - **WHEN** the host adds the token handler to its request pipeline
-- **THEN** the endpoints are served at `/TokenHandler/login`, `/TokenHandler/logout`, and `/TokenHandler/userinfo`
+- **THEN** the endpoints are served at `/TokenHandler/login`, `/TokenHandler/logout`, and `/TokenHandler/userinfo` with names `TokenHandler.login`, `TokenHandler.logout`, and `TokenHandler.userinfo`
 
 #### Scenario: Custom routes are set at registration
-- **GIVEN** the BFF registration sets the route prefix to `/bff` and the login, logout, and userinfo paths to `sign-in`, `signout`, and `me`
+- **GIVEN** the BFF registration sets the route prefix to `/bff` and paths to `sign-in`, `signout`, and `me`
 - **WHEN** the host adds the token handler to its request pipeline
-- **THEN** the endpoints are served at `/bff/sign-in`, `/bff/signout`, and `/bff/me`
+- **THEN** the endpoints are served at `/bff/sign-in`, `/bff/signout`, and `/bff/me` with names `bff.sign-in`, `bff.signout`, and `bff.me`
 
 #### Scenario: A custom route replaces the default one
 - **GIVEN** the BFF registration sets the route prefix to `/bff` and the login path to `sign-in`
@@ -237,7 +237,7 @@ Adding the token handler to the request pipeline MUST fail at startup with an ex
 #### Scenario: A path is empty
 - **GIVEN** the BFF registration sets one endpoint path to an empty or whitespace value
 - **WHEN** the host adds the token handler to its request pipeline
-- **THEN** the call fails with an exception naming that path setting
+- **THEN** the call fails with an exception naming that setting
 
 #### Scenario: Two paths are the same
 - **GIVEN** the BFF registration sets the logout path to `/Logout/` while the login path is `logout`

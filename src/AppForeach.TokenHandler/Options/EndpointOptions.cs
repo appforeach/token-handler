@@ -3,7 +3,7 @@ namespace AppForeach.TokenHandler.Options;
 /// <summary>
 /// Routes of the token handler endpoints. Set them through <see cref="TokenHandlerOptions.EndpointOptions"/> in
 /// <c>AddTokenHandler</c>; <c>UseTokenHandler</c> reads them once to map the endpoints, so later changes are ignored.
-/// The paths are relative to <see cref="RoutePrefix"/>.
+/// The paths are relative to <see cref="RoutePrefix"/> and are also used verbatim as endpoint route-name suffixes.
 /// </summary>
 public sealed class EndpointOptions
 {

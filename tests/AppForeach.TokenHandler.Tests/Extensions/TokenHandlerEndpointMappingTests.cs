@@ -1,13 +1,15 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Extensions;
-using AppForeach.TokenHandler.Options.Validators;
+using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Extensions;
 
@@ -15,9 +17,9 @@ namespace AppForeach.TokenHandler.Tests.Extensions;
 public class TokenHandlerEndpointMappingTests
 {
     [Theory]
-    [InlineData("TokenHandler.Login", "/TokenHandler/login", new[] { "GET" })]
-    [InlineData("TokenHandler.Logout", "/TokenHandler/logout", new[] { "POST" })]
-    [InlineData("TokenHandler.UserInfo", "/TokenHandler/userinfo", new[] { "GET" })]
+    [InlineData("TokenHandler.login", "/TokenHandler/login", new[] { "GET" })]
+    [InlineData("TokenHandler.logout", "/TokenHandler/logout", new[] { "POST" })]
+    [InlineData("TokenHandler.userinfo", "/TokenHandler/userinfo", new[] { "GET" })]
     public void UseTokenHandler_WithDefaults_MapsEachEndpointUnderTokenHandler(string name, string expectedRoute, string[] expectedMethods)
     {
         var endpoint = FindEndpoint(MapEndpoints(), name);
@@ -37,9 +39,9 @@ public class TokenHandlerEndpointMappingTests
             options.UserInfoPath = "me";
         });
 
-        Assert.Equal("/bff/sign-in", FindEndpoint(endpoints, "TokenHandler[/bff].Login").RoutePattern.RawText);
-        Assert.Equal("/bff/signout", FindEndpoint(endpoints, "TokenHandler[/bff].Logout").RoutePattern.RawText);
-        Assert.Equal("/bff/me", FindEndpoint(endpoints, "TokenHandler[/bff].UserInfo").RoutePattern.RawText);
+        Assert.Equal("/bff/sign-in", FindEndpoint(endpoints, "bff.sign-in").RoutePattern.RawText);
+        Assert.Equal("/bff/signout", FindEndpoint(endpoints, "bff.signout").RoutePattern.RawText);
+        Assert.Equal("/bff/me", FindEndpoint(endpoints, "bff.me").RoutePattern.RawText);
     }
 
     [Fact]
@@ -47,21 +49,57 @@ public class TokenHandlerEndpointMappingTests
     {
         var endpoints = MapEndpoints();
 
-        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.Login").Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.Logout").Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.login").Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.logout").Metadata.GetMetadata<IAllowAnonymous>());
 
-        var userInfo = FindEndpoint(endpoints, "TokenHandler.UserInfo");
+        var userInfo = FindEndpoint(endpoints, "TokenHandler.userinfo");
         Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
         Assert.Contains(
             userInfo.Metadata.GetOrderedMetadata<AuthorizationPolicy>(),
             policy => policy.AuthenticationSchemes.SequenceEqual([TokenHandlerSessionDefaults.AuthenticationScheme]));
     }
 
+    [Fact]
+    public async Task UseTokenHandler_ResolvesEndpointServicesFromTheRequestProvider()
+    {
+        var endpoints = MapEndpoints();
+        var login = new Mock<ILoginService>();
+        var logout = new Mock<ILogoutService>();
+        var userInfo = new Mock<IUserInfoService>();
+        login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"))
+            .ReturnsAsync(TypedResults.NoContent());
+        logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))
+            .ReturnsAsync(TypedResults.NoContent());
+        userInfo.Setup(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()))
+            .ReturnsAsync(TypedResults.NoContent());
+
+        var serviceCollection = new ServiceCollection();
+        serviceCollection.AddLogging();
+        using var services = serviceCollection
+            .AddSingleton(login.Object)
+            .AddSingleton(logout.Object)
+            .AddSingleton(userInfo.Object)
+            .BuildServiceProvider();
+
+        foreach (var endpointName in new[] { "TokenHandler.login", "TokenHandler.logout", "TokenHandler.userinfo" })
+        {
+            var context = new DefaultHttpContext { RequestServices = services };
+            if (endpointName == "TokenHandler.login")
+                context.Request.QueryString = new QueryString("?returnUrl=%2Fhome");
+
+            await FindEndpoint(endpoints, endpointName).RequestDelegate!(context);
+        }
+
+        login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"), Times.Once);
+        logout.Verify(service => service.LogoutAsync(It.IsAny<HttpContext>()), Times.Once);
+        userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Once);
+    }
+
     [Theory]
-    [InlineData("/TokenHandler", "TokenHandler.Logout")]
-    [InlineData("/tokenhandler/", "TokenHandler.Logout")]
-    [InlineData("/bff", "TokenHandler[/bff].Logout")]
-    [InlineData("", "TokenHandler[/].Logout")]
+    [InlineData("/TokenHandler", "TokenHandler.logout")]
+    [InlineData("/tokenhandler/", "tokenhandler.logout")]
+    [InlineData("/bff", "bff.logout")]
+    [InlineData("", ".logout")]
     public void UseTokenHandler_EndpointNamesIncludeTheRoutePrefixUnlessItIsTheDefault(string routePrefix, string expectedName)
     {
         var endpoints = MapEndpoints(options => options.RoutePrefix = routePrefix);
@@ -90,7 +128,7 @@ public class TokenHandlerEndpointMappingTests
     [InlineData("login", "logout", " ", "TokenHandlerOptions.EndpointOptions.UserInfoPath")]
     public void UseTokenHandler_WithEmptyOrClashingPaths_Throws(string loginPath, string logoutPath, string userInfoPath, string expectedSettings)
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => MapEndpoints(options =>
+        var exception = Assert.Throws<OptionsValidationException>(() => MapEndpoints(options =>
         {
             options.LoginPath = loginPath;
             options.LogoutPath = logoutPath;
@@ -103,7 +141,7 @@ public class TokenHandlerEndpointMappingTests
     [Fact]
     public void UseTokenHandler_WithNullPrefix_Throws()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => MapEndpoints(options => options.RoutePrefix = null!));
+        var exception = Assert.Throws<OptionsValidationException>(() => MapEndpoints(options => options.RoutePrefix = null!));
 
         Assert.Contains("TokenHandlerOptions.EndpointOptions.RoutePrefix", exception.Message);
     }
@@ -112,11 +150,14 @@ public class TokenHandlerEndpointMappingTests
     public void UseTokenHandler_WithoutRedisConnectionString_ThrowsAtStartup()
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Services.AddTokenHandler(options => options.ConfigureOidcOptions = oidcOptions =>
+        builder.Services.AddTokenHandler(options =>
         {
-            oidcOptions.Authority = "https://idp.test/realms/poc";
-            oidcOptions.ClientId = "bff";
-            oidcOptions.ClientSecret = "secret";
+            options.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = "https://idp.test/realms/poc";
+                oidcOptions.ClientId = "bff";
+                oidcOptions.ClientSecret = "secret";
+            };
         });
         using var app = builder.Build();
 
@@ -131,11 +172,17 @@ public class TokenHandlerEndpointMappingTests
     private static List<RouteEndpoint> MapEndpoints(Action<EndpointOptions>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Services.AddSingleton<IValidateOptions<EndpointOptions>, EndpointOptionsValidator>();
-        if (configure is not null)
+        builder.Services.AddTokenHandler(tokenOptions =>
         {
-            builder.Services.Configure<TokenHandlerOptions>(options => configure(options.EndpointOptions));
-        }
+            tokenOptions.CacheOptions.RedisConnectionString = "redis.example:6379";
+            tokenOptions.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = "https://idp.test/realms/test";
+                oidcOptions.ClientId = "test-client";
+                oidcOptions.ClientSecret = "test-secret";
+            };
+            configure?.Invoke(tokenOptions.EndpointOptions);
+        });
         using var app = builder.Build();
 
         app.UseTokenHandler();
