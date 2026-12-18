@@ -3,6 +3,15 @@ using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Services;
 
+public interface ITokenStorageService
+{
+    Task<string> StoreAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default);
+    Task StoreAsync(string sessionId, OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default);
+    ValueTask<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<string>> GetSessionIdsAsync(CancellationToken cancellationToken = default);
+    Task RemoveAsync(string sessionId, CancellationToken cancellationToken = default);
+}
+
 public class TokenStorageService : ITokenStorageService
 {
     internal const string SessionIndexCacheKey = "token-handler:sessions";
@@ -99,3 +108,4 @@ public class TokenStorageService : ITokenStorageService
         Remove
     }
 }
+

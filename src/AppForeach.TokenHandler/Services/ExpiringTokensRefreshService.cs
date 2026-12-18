@@ -2,6 +2,11 @@
 
 namespace AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 
+public interface IExpiringTokensRefreshService
+{
+    Task HandleAsync(CancellationToken cancellationToken);
+}
+
 internal class ExpiringTokensRefreshService(
     ITokenStorageService tokenStorageService,
     ISessionService sessionService,
@@ -49,3 +54,4 @@ internal class ExpiringTokensRefreshService(
         }
     }
 }
+

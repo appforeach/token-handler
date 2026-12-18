@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Extensions;
 
+//TODO move this into endpoints folder and simply name class as Extensions, since it is already in the endpoints namespace.
 internal static class TokenHandlerEndpointRouteBuilderExtensions
 {
     // The methods answered with 405 on the token handler paths when not mapped there, instead of falling through to

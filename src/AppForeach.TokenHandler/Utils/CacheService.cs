@@ -4,6 +4,16 @@ using Microsoft.Extensions.Caching.Hybrid;
 
 namespace AppForeach.TokenHandler.Services;
 
+public interface ICacheService
+{
+    ValueTask<T?> GetOrDefaultAsync<T>(string key, T? defaultValue = default, CancellationToken cancellationToken = default);
+    ValueTask SetAsync<T>(string key, T value, CancellationToken cancellationToken = default);
+    ValueTask RemoveAsync(string key, CancellationToken cancellationToken = default);
+    Task<byte[]?> GetBytesAsync(string key, CancellationToken cancellationToken = default);
+    Task SetBytesAsync(string key, byte[] value, DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default);
+    Task RemoveBytesAsync(string key, CancellationToken cancellationToken = default);
+}
+
 public sealed class CacheService(HybridCache hybridCache, IDistributedCache distributedCache) : ICacheService
 {
     public ValueTask<T?> GetOrDefaultAsync<T>(string key, T? defaultValue = default, CancellationToken cancellationToken = default) =>
@@ -29,3 +39,4 @@ public sealed class CacheService(HybridCache hybridCache, IDistributedCache dist
     public Task RemoveBytesAsync(string key, CancellationToken cancellationToken = default) =>
         distributedCache.RemoveAsync(key, cancellationToken);
 }
+
