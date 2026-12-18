@@ -165,7 +165,7 @@ info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
 info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
       ? Weather API call successful (Status: 200)
 info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
-      Weather forecast received: 5 entries, first entry: 12/10/2024 - 75°F (Warm)
+      Weather forecast received: 5 entries, first entry: 12/10/2024 - 75ï¿½F (Warm)
 ```
 
 ## Troubleshooting
@@ -225,7 +225,6 @@ cd samples/Poc.BackgroundWorker && dotnet run
 
 ## Related Documentation
 
-- [Background Services Authentication Guide](../../docs/BACKGROUND-SERVICES-AUTHENTICATION.md)
 - [OAuth 2.0 Client Credentials Grant (RFC 6749)](https://datatracker.ietf.org/doc/html/rfc6749#section-4.4)
 - [.NET Background Services](https://learn.microsoft.com/en-us/dotnet/core/extensions/workers)
 
@@ -238,7 +237,6 @@ cd samples/Poc.BackgroundWorker && dotnet run
 
 2. **Token Caching**
    - Consider implementing token caching for production
-   - See [Token Caching section](../../docs/BACKGROUND-SERVICES-AUTHENTICATION.md#token-caching-important) in the guide
 
 3. **Separate Clients**
    - Use dedicated client IDs for background services

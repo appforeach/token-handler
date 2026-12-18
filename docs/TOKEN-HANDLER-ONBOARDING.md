@@ -31,7 +31,6 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | `ShouldRefresh` / `RefreshAsync` (`grant_type=refresh_token`) | [Services/Token Refresh/TokenRefreshService.cs](../src/AppForeach.TokenHandler/Services/Token%20Refresh/TokenRefreshService.cs) |
 | Refresh pass over all sessions | [Services/Expiring Tokens Refresh/ExpiringTokensRefreshService.cs](../src/AppForeach.TokenHandler/Services/Expiring%20Tokens%20Refresh/ExpiringTokensRefreshService.cs), run by [src/AppForeach.TokenHandler.BackgroundWorker](../src/AppForeach.TokenHandler.BackgroundWorker/ExpiringTokensRefreshWorker.cs) |
 | Reference host | [samples/Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs) |
-| Ignore: replaced controllers, kept for reference and not routed (`[NonController]`) | `Controllers/LegacyTokenHandlerController.cs`, `Controllers/LegacyRawTokenHandlerController.cs` |
 
 ## 3. Run it locally
 
