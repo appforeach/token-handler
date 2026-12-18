@@ -287,7 +287,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersTokenRefreshServices()
+    public void AddTokenHandler_RegistersTokenLifecycleServices()
     {
         var services = new ServiceCollection();
 
@@ -298,7 +298,6 @@ public class ConfigurationExtensionsTests
         Assert.NotNull(serviceProvider.GetService<ICacheService>());
         Assert.NotNull(serviceProvider.GetService<ITicketStorageService>());
         Assert.NotNull(serviceProvider.GetService<ISessionService>());
-        Assert.NotNull(serviceProvider.GetService<ITokenRefreshService>());
         Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
         Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }
@@ -372,13 +371,13 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersTokenRevocationService()
+    public void AddTokenHandler_RegistersTokenServiceForRevocation()
     {
         var services = new ServiceCollection();
 
         RegisterTokenHandler(services);
 
-        Assert.IsType<TokenRevocationService>(services.BuildServiceProvider().GetService<ITokenRevocationService>());
+        Assert.IsType<TokenService>(services.BuildServiceProvider().GetService<ITokenService>());
     }
 
     [Fact]
@@ -398,7 +397,6 @@ public class ConfigurationExtensionsTests
         });
 
         using var provider = services.BuildServiceProvider();
-        Assert.Null(provider.GetService<ITokenRevocationService>());
         Assert.IsType<TokenService>(provider.GetService<ITokenService>());
         Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
     }

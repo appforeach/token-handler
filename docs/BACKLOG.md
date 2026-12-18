@@ -31,19 +31,19 @@
 
 **From:** [ExpiringTokensRefreshService.cs:38](../src/AppForeach.TokenHandler/Services/Expiring%20Tokens%20Refresh/ExpiringTokensRefreshService.cs) ("why failed").
 
-**Now:** `TokenRefreshService.RefreshAsync` returns `null` for every failure: no refresh token, a non-2xx answer from Keycloak, or a body without an access token. HTTP exceptions propagate. The worker logs "Token refresh failed" without a reason and tries again on every poll; the middleware forwards the request without swapping the header.
+**Now:** `TokenService.RefreshAsync` returns `null` for a missing refresh token, a non-2xx answer from Keycloak, or a body without an access token. HTTP exceptions propagate. The worker logs "Token refresh failed" without a reason and tries again on every poll; the middleware forwards the request without swapping the header.
 
 **Do:**
 - Return a result instead of `null`: the new token on success, otherwise a failure kind plus the HTTP status and the OAuth `error` / `error_description`.
 - Log the reason in the worker and the middleware.
 - Act on permanent failures: on `invalid_grant` (refresh token expired or revoked, or the session ended in Keycloak) remove the session from storage and the index so the worker stops retrying. Keep and retry on transient failures (5xx, network).
-- Update `ITokenRefreshService`'s callers and their tests.
+- Update `ITokenService`'s refresh callers and their tests.
 
 **Done when:** every failed refresh logs why, and sessions that can no longer be refreshed are removed.
 
 ## 4. Check refresh-token expiry before refreshing
 
-**From:** [TokenRefreshService.cs:37](../src/AppForeach.TokenHandler/Services/Token%20Refresh/TokenRefreshService.cs) ("check refresh token expiry/validity").
+**From:** [TokenService.cs](../src/AppForeach.TokenHandler/Services/Token%20Service/TokenService.cs) (access-token refresh eligibility).
 
 **Now:** `ShouldRefresh` looks only at the access token's `exp`. A session whose refresh token has expired (Keycloak's SSO Session Idle/Max) still counts as "should refresh", so every request and every poll posts a refresh that cannot succeed. `refresh_expires_in` is parsed into `OAuthTokenResponse.RefreshExpiresIn` but dropped when the result is converted to the stored `OpenIdConnectMessage`, and the value from the login response is never kept.
 

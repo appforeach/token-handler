@@ -10,7 +10,7 @@ namespace AppForeach.TokenHandler.Services;
 public class LogoutService(
     ITokenStorageService tokenStorage,
     ISessionService sessionService,
-    ITokenRevocationService tokenRevocation,
+    ITokenService tokenService,
     ILogger<LogoutService> logger,
     IOptions<TokenHandlerOptions> tokenHandlerOptions) : ILogoutService
 {
@@ -108,7 +108,7 @@ public class LogoutService(
 
         try
         {
-            if (!await tokenRevocation.RevokeRefreshTokenAsync(refreshToken, timeout.Token))
+            if (!await tokenService.RevokeRefreshTokenAsync(refreshToken, timeout.Token))
             {
                 logger.LogWarning("The identity provider did not revoke the session's refresh token; logout continues.");
             }

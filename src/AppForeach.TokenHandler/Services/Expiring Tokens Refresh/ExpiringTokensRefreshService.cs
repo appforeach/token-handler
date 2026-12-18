@@ -5,7 +5,7 @@ namespace AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 internal class ExpiringTokensRefreshService(
     ITokenStorageService tokenStorageService,
     ISessionService sessionService,
-    ITokenRefreshService tokenRefreshService,
+    ITokenService tokenService,
     ILogger<ExpiringTokensRefreshService> logger) : IExpiringTokensRefreshService
 {
     public async Task HandleAsync(CancellationToken cancellationToken)
@@ -26,13 +26,13 @@ internal class ExpiringTokensRefreshService(
                     continue;
                 }
 
-                if (!tokenRefreshService.ShouldRefresh(tokenResponse))
+                if (!tokenService.ShouldRefresh(tokenResponse))
                 {
                     logger.LogDebug("Token for session {SessionId} does not need refresh.", sessionId);
                     continue;
                 }
 
-                var refreshedToken = await tokenRefreshService.RefreshAsync(tokenResponse, cancellationToken);
+                var refreshedToken = await tokenService.RefreshAsync(tokenResponse, cancellationToken);
                 if (refreshedToken is null)
                 {
                     logger.LogWarning("Token refresh failed for session {SessionId}.", sessionId);

@@ -23,7 +23,7 @@ public class TokenHandlerEndpointsTests
     private readonly Mock<IAuthenticationService> _authenticationServiceMock = new();
     private readonly Mock<ITokenStorageService> _tokenStorageServiceMock = new();
     private readonly Mock<ISessionService> _sessionServiceMock = new();
-    private readonly Mock<ITokenRevocationService> _tokenRevocationServiceMock = new();
+    private readonly Mock<ITokenService> _tokenServiceMock = new();
     private readonly DefaultHttpContext _httpContext;
 
     public TokenHandlerEndpointsTests()
@@ -80,7 +80,7 @@ public class TokenHandlerEndpointsTests
     {
         GivenSession("session-123");
         var calls = new List<string>();
-        _tokenRevocationServiceMock
+        _tokenServiceMock
             .Setup(service => service.RevokeRefreshTokenAsync("refresh-token", It.IsAny<CancellationToken>()))
             .Callback(() => calls.Add("revoke"))
             .ReturnsAsync(true);
@@ -136,7 +136,7 @@ public class TokenHandlerEndpointsTests
 
         await Logout();
 
-        _tokenRevocationServiceMock.Verify(
+        _tokenServiceMock.Verify(
             service => service.RevokeRefreshTokenAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _sessionServiceMock.Verify(service => service.RemoveAsync("session-123", It.IsAny<CancellationToken>()), Times.Once);
@@ -146,7 +146,7 @@ public class TokenHandlerEndpointsTests
     public async Task Logout_WhenRevocationFails_StillRemovesTheSessionAndSignsOut()
     {
         GivenSession("session-123");
-        _tokenRevocationServiceMock
+        _tokenServiceMock
             .Setup(service => service.RevokeRefreshTokenAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
@@ -162,7 +162,7 @@ public class TokenHandlerEndpointsTests
     public async Task Logout_WhenRevocationTimesOut_StillRemovesTheSessionAndSignsOut()
     {
         GivenSession("session-123");
-        _tokenRevocationServiceMock
+        _tokenServiceMock
             .Setup(service => service.RevokeRefreshTokenAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException("timed out"));
 
@@ -300,7 +300,7 @@ public class TokenHandlerEndpointsTests
 
     private void AssertIdentityProviderNotCalled()
     {
-        _tokenRevocationServiceMock.Verify(
+        _tokenServiceMock.Verify(
             service => service.RevokeRefreshTokenAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _authenticationServiceMock.Verify(
@@ -327,7 +327,7 @@ public class TokenHandlerEndpointsTests
         return new LogoutService(
             _tokenStorageServiceMock.Object,
             _sessionServiceMock.Object,
-            _tokenRevocationServiceMock.Object,
+            _tokenServiceMock.Object,
             NullLogger<LogoutService>.Instance,
             _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LogoutAsync(_httpContext);
     }

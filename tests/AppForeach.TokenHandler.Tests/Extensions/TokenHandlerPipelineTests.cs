@@ -579,10 +579,13 @@ public class TokenHandlerPipelineTests
             builder.Services.AddSingleton<ITokenStorageService>(storage);
             builder.Services.AddSingleton<ITicketStorageService, InMemoryTicketStorage>();
         }
-        builder.Services.AddSingleton(Mock.Of<ITokenRefreshService>());
         if (tokenService is not null)
         {
             builder.Services.AddSingleton(tokenService);
+        }
+        else
+        {
+            builder.Services.AddSingleton<ITokenService, StorageBackedTokenService>();
         }
 
         configureServices?.Invoke(builder.Services);
@@ -800,6 +803,34 @@ public class TokenHandlerPipelineTests
             Sessions.TryRemove(sessionId, out _);
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class StorageBackedTokenService : ITokenService
+    {
+        private readonly ITokenStorageService _storage;
+        private readonly TokenService _lifecycleService;
+
+        public StorageBackedTokenService(
+            ITokenStorageService storage,
+            IHttpClientFactory httpClientFactory,
+            Microsoft.Extensions.Options.IOptions<TokenHandlerOptions> options,
+            Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
+            AppForeach.TokenHandler.Services.Date_Time_Provider.IDateTimeProvider dateTimeProvider)
+        {
+            _storage = storage;
+            _lifecycleService = new TokenService(storage, httpClientFactory, options, oidcOptions, dateTimeProvider);
+        }
+
+        public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default) =>
+            (await _storage.GetAsync(sessionId, cancellationToken))?.AccessToken;
+
+        public bool ShouldRefresh(OpenIdConnectMessage tokenResponse) => false;
+
+        public Task<OpenIdConnectMessage?> RefreshAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OpenIdConnectMessage?>(null);
+
+        public Task<bool> RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) =>
+            _lifecycleService.RevokeRefreshTokenAsync(refreshToken, cancellationToken);
     }
 
     private sealed class InMemoryTicketStorage : ITicketStorageService

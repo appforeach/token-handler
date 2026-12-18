@@ -23,7 +23,7 @@ namespace AppForeach.TokenHandler.Extensions;
 public static class ConfigurationExtensions
 {
     /// <summary>
-    /// Name of the <see cref="HttpClient"/> the token handler uses to call the token endpoint (refresh).
+    /// Name of the <see cref="HttpClient"/> the token handler uses to call the token and revocation endpoints.
     /// </summary>
     public const string TokenHandlerHttpClientName = "TokenHandler";
 
@@ -49,7 +49,6 @@ public static class ConfigurationExtensions
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.TryAddSingleton<ITokenService, TokenService>();
-        services.TryAddSingleton<ITokenRefreshService, TokenRefreshService>();
         services.TryAddSingleton<IExpiringTokensRefreshService, ExpiringTokensRefreshService>();
         return services;
     }
@@ -71,8 +70,6 @@ public static class ConfigurationExtensions
                 keyOptions.XmlRepository = new RedisXmlRepository(() => redis.GetDatabase(), tokenHandlerOptions.Value.CacheOptions.DataProtectionKeysRedisKey);
             });
 
-        // Only the BFF logs users out; the refresh worker never revokes.
-        services.TryAddSingleton<ITokenRevocationService, TokenRevocationService>();
         services.TryAddScoped<ILoginService, LoginService>();
         services.TryAddScoped<ILogoutService, LogoutService>();
         services.TryAddScoped<IUserInfoService, UserInfoService>();

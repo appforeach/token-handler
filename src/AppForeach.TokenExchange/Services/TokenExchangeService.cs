@@ -240,7 +240,7 @@ public class TokenExchangeService : ITokenExchangeService
             return _tokenExchangeOptions.TokenEndpoint;
         }
 
-        // Keycloak's token endpoint layout, the same one TokenRefreshService uses.
+        // Keycloak's token endpoint layout, shared with the token handler's refresh operation.
         if (!string.IsNullOrEmpty(_tokenExchangeOptions.Authority))
         {
             return $"{_tokenExchangeOptions.Authority.TrimEnd('/')}/protocol/openid-connect/token";
