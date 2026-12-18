@@ -73,14 +73,14 @@ The BFF MUST use the configured session cookie name when issuing, looking up, an
 - **THEN** it resolves the session from the cookie
 
 ### Requirement: Cookie authentication is the default scheme and OIDC login is explicit
-The BFF MUST use cookie authentication as its default authentication scheme. The BFF authorize endpoint MUST explicitly challenge the configured OIDC scheme to start identity-provider login.
+The BFF MUST use cookie authentication as its default authentication scheme. The BFF login endpoint MUST explicitly challenge the configured OIDC scheme to start identity-provider login.
 
-#### Scenario: An authorize request starts OIDC login
-- **WHEN** an unauthenticated user requests the configured authorize endpoint
+#### Scenario: A login request starts OIDC login
+- **WHEN** an unauthenticated user requests the configured login endpoint
 - **THEN** the BFF challenges the OIDC scheme and redirects the user to the identity provider
 
-#### Scenario: An authorize request does not request a persistent ticket by default
-- **WHEN** the authorize endpoint creates its OIDC challenge
+#### Scenario: A login request does not request a persistent ticket by default
+- **WHEN** the login endpoint creates its OIDC challenge
 - **THEN** the authentication properties do not mark the local cookie ticket persistent
 
 #### Scenario: A default challenge uses cookie authentication
@@ -196,29 +196,29 @@ The BFF MUST persist ASP.NET Core Data Protection keys in Redis using the connec
 - **THEN** the receiving instance can unprotect the cookie
 
 ### Requirement: Endpoint routes are configured at BFF registration
-The token handler options MUST hold the route prefix and the authorize, logout, and userinfo paths of the token handler endpoints, set in the same BFF registration callback as the other token handler settings. That callback MUST be the only place to configure these routes. The defaults MUST be prefix `/TokenHandler` with paths `authorize`, `logout`, and `userinfo`.
+The token handler options MUST hold the route prefix and the login, logout, and userinfo paths of the token handler endpoints, set in the same BFF registration callback as the other token handler settings. That callback MUST be the only place to configure these routes. The defaults MUST be prefix `/TokenHandler` with paths `login`, `logout`, and `userinfo`.
 
 #### Scenario: Default routes are used
 - **GIVEN** the BFF registration does not change the endpoint routes
 - **WHEN** the host adds the token handler to its request pipeline
-- **THEN** the endpoints are served at `/TokenHandler/authorize`, `/TokenHandler/logout`, and `/TokenHandler/userinfo`
+- **THEN** the endpoints are served at `/TokenHandler/login`, `/TokenHandler/logout`, and `/TokenHandler/userinfo`
 
 #### Scenario: Custom routes are set at registration
-- **GIVEN** the BFF registration sets the route prefix to `/bff` and the authorize, logout, and userinfo paths to `login`, `signout`, and `me`
+- **GIVEN** the BFF registration sets the route prefix to `/bff` and the login, logout, and userinfo paths to `sign-in`, `signout`, and `me`
 - **WHEN** the host adds the token handler to its request pipeline
-- **THEN** the endpoints are served at `/bff/login`, `/bff/signout`, and `/bff/me`
+- **THEN** the endpoints are served at `/bff/sign-in`, `/bff/signout`, and `/bff/me`
 
 #### Scenario: A custom route replaces the default one
-- **GIVEN** the BFF registration sets the route prefix to `/bff` and the authorize path to `login`
-- **WHEN** an anonymous browser requests `/bff/login` and then `/TokenHandler/authorize`
-- **THEN** `/bff/login` starts the OIDC login, and `/TokenHandler/authorize` is not handled by the token handler
+- **GIVEN** the BFF registration sets the route prefix to `/bff` and the login path to `sign-in`
+- **WHEN** an anonymous browser requests `/bff/sign-in` and then `/TokenHandler/login`
+- **THEN** `/bff/sign-in` starts the OIDC login, and `/TokenHandler/login` is not handled by the token handler
 
 ### Requirement: One pipeline call adds the session middleware and the endpoints
-Adding the token handler to the host's request pipeline MUST, in a single call, enable session token substitution and map the authorize, logout, and userinfo endpoints at the configured routes. The library MUST NOT offer a separate way to map the endpoints.
+Adding the token handler to the host's request pipeline MUST, in a single call, enable session token substitution and map the login, logout, and userinfo endpoints at the configured routes. The library MUST NOT offer a separate way to map the endpoints.
 
 #### Scenario: The pipeline call maps the endpoints
 - **GIVEN** a BFF host that registered the token handler and added it to its pipeline with the single call
-- **WHEN** an anonymous browser requests the authorize route
+- **WHEN** an anonymous browser requests the login route
 - **THEN** the BFF starts the OIDC login
 
 #### Scenario: The pipeline call substitutes the access token
@@ -240,7 +240,7 @@ Adding the token handler to the request pipeline MUST fail at startup with an ex
 - **THEN** the call fails with an exception naming that path setting
 
 #### Scenario: Two paths are the same
-- **GIVEN** the BFF registration sets the logout path to `/Logout/` while the authorize path is `logout`
+- **GIVEN** the BFF registration sets the logout path to `/Logout/` while the login path is `logout`
 - **WHEN** the host adds the token handler to its request pipeline
 - **THEN** the call fails with an exception naming both path settings and the shared path
 

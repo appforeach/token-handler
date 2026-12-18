@@ -35,7 +35,7 @@ internal class Program
                 }
             };
             options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
-            options.EndpointOptions.AuthorizePath = "/authorize";
+            options.EndpointOptions.LoginPath = "/login";
             // After logout the browser returns to the SPA, not to / on the BFF (which YARP would forward to the API).
             options.PostLogoutRedirectUri = builder.Configuration.GetValue<string>("FrontEnd:RedirectAfterLogout") ?? "/";
         });
@@ -88,7 +88,7 @@ internal class Program
         // routing and can't see any endpoint.
         app.UseAuthorization();
 
-        // Swaps the session cookie for the access token and maps /TokenHandler/authorize, /logout, /userinfo;
+        // Swaps the session cookie for the access token and maps /TokenHandler/login, /logout, /userinfo;
         // their fixed segments win over the proxy's catch-all route.
         app.UseTokenHandler();
 

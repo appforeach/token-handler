@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Text.Json;
 using System.Security.Claims;
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Services;
@@ -57,7 +58,7 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
-    public async Task UserInfo_WithSessionCookie_ReturnsThePlaceholderAsText()
+    public async Task UserInfo_WithSessionCookie_ReturnsProfileAsJson()
     {
         await using var host = await StartHostAsync();
 
@@ -65,8 +66,14 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("TBD", await response.Content.ReadAsStringAsync());
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("alice", profile.RootElement.GetProperty("preferred_username").GetString());
+        Assert.Equal("alice-id", profile.RootElement.GetProperty("sub").GetString());
+        Assert.Equal("user", Assert.Single(profile.RootElement.GetProperty("roles").EnumerateArray()).GetString());
+        Assert.Equal(JsonValueKind.Null, profile.RootElement.GetProperty("email_verified").ValueKind);
+        Assert.Equal(8, profile.RootElement.EnumerateObject().Count());
     }
 
     [Fact]
@@ -104,7 +111,8 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("TBD", await response.Content.ReadAsStringAsync());
+        using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("alice", profile.RootElement.GetProperty("preferred_username").GetString());
     }
 
     [Fact]
@@ -142,6 +150,44 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", await host.CreateSessionCookieAsync("unreadable-id-token"))));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(JsonValueKind.Null, profile.RootElement.GetProperty("sub").ValueKind);
+        Assert.Empty(profile.RootElement.GetProperty("roles").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Endpoints_UseTheHostsRegisteredServices()
+    {
+        var login = new Mock<ILoginService>();
+        login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"))
+            .ReturnsAsync(Results.Text("custom login"));
+        var logout = new Mock<ILogoutService>();
+        logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))
+            .ReturnsAsync(Results.Text("custom logout"));
+        var userInfo = new Mock<IUserInfoService>();
+        userInfo.Setup(service => service.GetUserInfoAsync(It.Is<HttpContext>(context => context.User.Identity!.IsAuthenticated)))
+            .ReturnsAsync(Results.Text("custom profile"));
+
+        await using var host = await StartHostAsync(configureServices: services =>
+        {
+            services.AddScoped<ILoginService>(_ => login.Object);
+            services.AddScoped<ILogoutService>(_ => logout.Object);
+            services.AddScoped<IUserInfoService>(_ => userInfo.Object);
+        });
+
+        var loginResponse = await host.Client.GetAsync("/TokenHandler/login?returnUrl=/home");
+        var logoutResponse = await host.Client.PostAsync("/TokenHandler/logout", null);
+        var cookie = await host.CreateSessionCookieAsync("session-1");
+        var userInfoResponse = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+        var unauthorized = await host.Client.GetAsync("/TokenHandler/userinfo");
+
+        Assert.Equal("custom login", await loginResponse.Content.ReadAsStringAsync());
+        Assert.Equal("custom logout", await logoutResponse.Content.ReadAsStringAsync());
+        Assert.Equal("custom profile", await userInfoResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"), Times.Once);
+        logout.Verify(service => service.LogoutAsync(It.IsAny<HttpContext>()), Times.Once);
+        userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Once);
     }
 
     [Fact]
@@ -150,12 +196,12 @@ public class TokenHandlerPipelineTests
         await using var host = await StartHostAsync(configure: options =>
         {
             options.EndpointOptions.RoutePrefix = "/bff";
-            options.EndpointOptions.AuthorizePath = "login";
+            options.EndpointOptions.LoginPath = "sign-in";
         });
 
-        var login = await host.Client.GetAsync("/bff/login");
+        var login = await host.Client.GetAsync("/bff/sign-in");
         // With a session, as the catch-all route (the proxy) needs one.
-        var defaultRoute = await host.Client.SendAsync(Get("/TokenHandler/authorize", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
+        var defaultRoute = await host.Client.SendAsync(Get("/TokenHandler/login", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.StartsWith(IdpAuthorizationEndpoint, login.Headers.Location?.ToString());
@@ -167,7 +213,7 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync(authorization: options => options.FallbackPolicy = SignedInWithCookie);
 
-        var response = await host.Client.GetAsync("/TokenHandler/authorize");
+        var response = await host.Client.GetAsync("/TokenHandler/login");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.StartsWith(IdpAuthorizationEndpoint, response.Headers.Location?.ToString());
@@ -308,7 +354,7 @@ public class TokenHandlerPipelineTests
         await using var host = await StartHostAsync();
 
         // Start the code flow: the BFF redirects to the IdP and sets its correlation and nonce cookies.
-        var challenge = await host.Client.GetAsync("/TokenHandler/authorize");
+        var challenge = await host.Client.GetAsync("/TokenHandler/login");
         var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
         host.Idp.Nonce = authorizeQuery["nonce"];
 
@@ -370,8 +416,8 @@ public class TokenHandlerPipelineTests
     }
 
     [Theory]
-    [InlineData("POST", "/TokenHandler/authorize", "GET")]
-    [InlineData("HEAD", "/TokenHandler/authorize", "GET")]
+    [InlineData("POST", "/TokenHandler/login", "GET")]
+    [InlineData("HEAD", "/TokenHandler/login", "GET")]
     [InlineData("GET", "/TokenHandler/logout", "POST")]
     [InlineData("PUT", "/TokenHandler/logout", "POST")]
     [InlineData("DELETE", "/TokenHandler/logout", "POST")]
@@ -417,7 +463,7 @@ public class TokenHandlerPipelineTests
             authorization: options => options.FallbackPolicy = SignedInWithCookie,
             useAuthorizationAfterRouting: false);
 
-        var response = await host.Client.GetAsync("/TokenHandler/authorize");
+        var response = await host.Client.GetAsync("/TokenHandler/login");
 
         // The fallback policy is applied before routing has found the endpoint and its AllowAnonymous.
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -514,7 +560,8 @@ public class TokenHandlerPipelineTests
         ITokenService? tokenService = null,
         bool useRealTokenStorage = false,
         InMemoryTokenStorage? sharedStorage = null,
-        IConnectionMultiplexer? sharedRedis = null)
+        IConnectionMultiplexer? sharedRedis = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         // Production pins the behavior: in Development WebApplication would add the developer exception page.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -536,6 +583,7 @@ public class TokenHandlerPipelineTests
             builder.Services.AddSingleton(tokenService);
         }
 
+        configureServices?.Invoke(builder.Services);
         builder.Services.AddTokenHandler(options =>
         {
             options.CacheOptions.RedisConnectionString = "redis.example:6379";

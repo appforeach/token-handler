@@ -26,7 +26,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | Opaque cookie → server-side ticket/session → bearer swap, inline refresh | [Middleware/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/SessionTokenMiddleware.cs), [Services/SessionStore.cs](../src/AppForeach.TokenHandler/Services/SessionStore.cs) |
 | `TokenHandlerEndpointOptions` (route prefix and paths, and their validation) | [Options/TokenHandlerEndpointOptions.cs](../src/AppForeach.TokenHandler/Options/TokenHandlerEndpointOptions.cs) |
 | How `UseTokenHandler` maps the endpoints | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
-| `/TokenHandler/authorize`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Endpoints/TokenHandlerEndpoints.cs](../src/AppForeach.TokenHandler/Endpoints/TokenHandlerEndpoints.cs) |
+| `/TokenHandler/login`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Services](../src/AppForeach.TokenHandler/Services) |
 | Tokens and the session index in Redis | [Services/Token Storage/TokenStorageService.cs](../src/AppForeach.TokenHandler/Services/Token%20Storage/TokenStorageService.cs) |
 | `ShouldRefresh` / `RefreshAsync` (`grant_type=refresh_token`) | [Services/Token Refresh/TokenRefreshService.cs](../src/AppForeach.TokenHandler/Services/Token%20Refresh/TokenRefreshService.cs) |
 | Refresh pass over all sessions | [Services/Expiring Tokens Refresh/ExpiringTokensRefreshService.cs](../src/AppForeach.TokenHandler/Services/Expiring%20Tokens%20Refresh/ExpiringTokensRefreshService.cs), run by [src/AppForeach.TokenHandler.BackgroundWorker](../src/AppForeach.TokenHandler.BackgroundWorker/ExpiringTokensRefreshWorker.cs) |
@@ -75,8 +75,8 @@ builder.Services.AddTokenHandler(options =>
     options.CookieOptions.SlidingExpiration = true;
     options.CookieOptions.Name = "session-id";
     options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
-    // Endpoint routes; defaults /TokenHandler + authorize, logout, userinfo.
-    options.EndpointOptions.AuthorizePath = "/authorize";
+    // Endpoint routes; defaults /TokenHandler + login, logout, userinfo.
+    options.EndpointOptions.LoginPath = "/login";
     // Where the browser ends up after logout (default "/"); a local path or an absolute http(s) URL.
     options.PostLogoutRedirectUri = builder.Configuration["FrontEnd:RedirectAfterLogout"] ?? "/";
 });
@@ -91,13 +91,13 @@ var app = builder.Build();
 app.UseRouting();
 app.UseAuthorization();           // after UseRouting: enforces the endpoints' anonymous access and userinfo's session policy
 app.UseTokenHandler();            // before MapReverseProxy: sets the Authorization header YARP forwards,
-                                  // and maps /TokenHandler/authorize, /logout, /userinfo
+                                  // and maps /TokenHandler/login, /logout, /userinfo
 app.MapReverseProxy();
 ```
 
-- `UseTokenHandler` maps the token handler endpoints at the routes in `options.EndpointOptions` (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `authorize`, `logout`, `userinfo`); there is no separate mapping call, and hosts can't add their own conventions to these endpoints. Call it once. Bad routes (a null prefix, an empty path, two equal paths) and missing Redis or OIDC settings make it throw `InvalidOperationException` at startup. Authorize and logout allow anonymous access, so they work under a fallback authorization policy. Userinfo requires a token handler session through the `TokenHandlerSession` authentication scheme (`TokenHandlerSessionDefaults`): the configured session cookie (default `session-id`), not the ASP.NET auth cookie or an Authorization Bearer value, and 401 without one; a host fallback policy doesn't apply to it. The session's user carries the claims of the ID token stored for the session, with `preferred_username` as the name and `roles` as roles (the `oidc` scheme's settings). Other methods on the three paths (`POST /authorize`, `GET /logout`, `PUT /logout`, ... ; not OPTIONS) get 405 with an `Allow` header rather than falling through to the proxy. Endpoint names are `TokenHandler.Authorize` etc. for the default prefix and include the prefix otherwise (`TokenHandler[/bff].Authorize`). Poc.Yarp's `UseCors()` runs before `UseRouting()` and applies the default CORS policy to every request, these endpoints included. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
+- `UseTokenHandler` maps the token handler endpoints at the routes in `options.EndpointOptions` (`TokenHandlerEndpointOptions`, default `/TokenHandler` + `login`, `logout`, `userinfo`); there is no separate mapping call, and hosts can't add their own conventions to these endpoints. Call it once. Bad routes (a null prefix, an empty path, two equal paths) and missing Redis or OIDC settings make it throw `InvalidOperationException` at startup. Login and logout allow anonymous access, so they work under a fallback authorization policy. Userinfo requires a token handler session through the `TokenHandlerSession` authentication scheme (`TokenHandlerSessionDefaults`): the configured session cookie (default `session-id`), not the ASP.NET auth cookie or an Authorization Bearer value, and 401 without one; a host fallback policy doesn't apply to it. The session's user carries the claims of the ID token stored for the session, with `preferred_username` as the name and `roles` as roles (the `oidc` scheme's settings). Other methods on the three paths (`POST /login`, `GET /logout`, `PUT /logout`, ... ; not OPTIONS) get 405 with an `Allow` header rather than falling through to the proxy. Endpoint names are `TokenHandler.Login` etc. for the default prefix and include the prefix otherwise (`TokenHandler[/bff].Login`). Poc.Yarp's `UseCors()` runs before `UseRouting()` and applies the default CORS policy to every request, these endpoints included. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
 
-- No `UseAuthentication()` needed: `WebApplication` adds it because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`). It adds `UseAuthorization` too, but a host that calls `UseRouting()` itself, like this one, gets it in front of routing, where no endpoint is known yet. So call `app.UseAuthorization()` after `app.UseRouting()`: without it userinfo's session policy fails every request ("contains authorization metadata, but a middleware was not found"), and a fallback policy blocks `/TokenHandler/authorize`.
+- No `UseAuthentication()` needed: `WebApplication` adds it because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`). It adds `UseAuthorization` too, but a host that calls `UseRouting()` itself, like this one, gets it in front of routing, where no endpoint is known yet. So call `app.UseAuthorization()` after `app.UseRouting()`: without it userinfo's session policy fails every request ("contains authorization metadata, but a middleware was not found"), and a fallback policy blocks `/TokenHandler/login`.
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
 - Token exchange is optional and separate (`AddTokenExchange` + `.AddTokenExchangeTransform()`, see the [README](../README.md#token-exchange)). Without it, list the APIs' audience scopes in `Keycloak:AdditionalScopes` (e.g. `["api-audience"]`), or the API rejects the token with `The audience '(null)' is invalid`.
 
@@ -112,14 +112,14 @@ app.MapReverseProxy();
 
 | Action | How |
 |---|---|
-| Log in | Full-page navigation to `<bff>/TokenHandler/authorize` |
+| Log in | Full-page navigation to `<bff>/TokenHandler/login` |
 | Call an API | `fetch('<bff>/...', { credentials: 'include' })` |
 | Log out | Submit a form that posts to `<bff>/TokenHandler/logout` (POST only; GET gets 405, and `fetch` can't follow the redirects through Keycloak) |
 | Scripts, `.http` files, Postman | Forward the issued cookie header with the opaque cookie value (default name `session-id`) |
 
 ## 5. What happens at runtime
 
-**Login.** `/TokenHandler/authorize` → OIDC challenge (code flow) → Keycloak → the configured OIDC callback (`/signin-oidc` by default; `/gateway/signin-oidc` in Poc.Yarp) → `TokenHandlerOpenIdConnectEvents` creates a GUID session ID and stores the tokens → the cookie handler stores the authentication ticket under that ID and issues one protected opaque cookie → redirect to http://localhost:3000.
+**Login.** `/TokenHandler/login` → OIDC challenge (code flow) → Keycloak → the configured OIDC callback (`/signin-oidc` by default; `/gateway/signin-oidc` in Poc.Yarp) → `TokenHandlerOpenIdConnectEvents` creates a GUID session ID and stores the tokens → the cookie handler stores the authentication ticket under that ID and issues one protected opaque cookie → redirect to http://localhost:3000.
 
 **Every request** (`SessionTokenMiddleware`):
 
@@ -203,7 +203,7 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 ## 7. Known gaps
 
 - **Session lifetime is HybridCache's 5-minute default.** No explicit expiry is set, so only the worker keeps sessions alive.
-- **`returnUrl` is ignored.** `OnTokenValidated` sets the post-login redirect to `ProtocolMessage.RedirectUri ?? "http://localhost:3000"`, and Keycloak's authorization response carries no `redirect_uri`. `/TokenHandler/authorize` already accepts only local paths (`/...`) as `returnUrl`, so honouring it later won't create an open redirect.
+- **`returnUrl` is ignored.** `OnTokenValidated` sets the post-login redirect to `ProtocolMessage.RedirectUri ?? "http://localhost:3000"`, and Keycloak's authorization response carries no `redirect_uri`. `/TokenHandler/login` already accepts only local paths (`/...`) as `returnUrl`, so honouring it later won't create an open redirect.
 - **Single-instance index.** The session index is guarded by an in-process lock only; several BFF instances can lose index entries, and the worker then never refreshes those sessions.
 - **The access token outlives logout.** Logout revokes the refresh token, but the APIs validate the access token locally, so it works until it expires; keep Keycloak's access-token lifespan short.
 - **No antiforgery token on logout.** The `SameSite=Lax` session cookie isn't sent on a cross-site POST, but a page on the same site (another port or subdomain) can still log a user out.

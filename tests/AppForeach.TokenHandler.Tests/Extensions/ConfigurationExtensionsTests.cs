@@ -330,7 +330,7 @@ public class ConfigurationExtensionsTests
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
         var properties = new AuthenticationProperties();
-        properties.SetParameter(AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.IdTokenHintParameter, "stored-id-token");
+        properties.SetParameter(LogoutService.IdTokenHintParameter, "stored-id-token");
         var context = new RedirectContext(
             new DefaultHttpContext { RequestServices = serviceProvider },
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
@@ -344,7 +344,7 @@ public class ConfigurationExtensionsTests
 
         Assert.Equal("stored-id-token", context.ProtocolMessage.IdTokenHint);
         Assert.False(configuredEventInvoked);
-        Assert.DoesNotContain(AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.IdTokenHintParameter, properties.Items.Keys);
+        Assert.DoesNotContain(LogoutService.IdTokenHintParameter, properties.Items.Keys);
     }
 
     [Fact]
@@ -518,7 +518,7 @@ public class ConfigurationExtensionsTests
             .OfType<string>()
             .ToList();
         Assert.Equal(
-            [AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.AuthorizeEndpointName,
+            [AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LoginEndpointName,
              AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LogoutEndpointName,
              AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.UserInfoEndpointName],
             names);

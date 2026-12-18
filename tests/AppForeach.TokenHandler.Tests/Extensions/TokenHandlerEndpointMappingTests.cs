@@ -15,7 +15,7 @@ namespace AppForeach.TokenHandler.Tests.Extensions;
 public class TokenHandlerEndpointMappingTests
 {
     [Theory]
-    [InlineData(TokenHandlerEndpoints.AuthorizeEndpointName, "/TokenHandler/authorize", new[] { "GET" })]
+    [InlineData(TokenHandlerEndpoints.LoginEndpointName, "/TokenHandler/login", new[] { "GET" })]
     [InlineData(TokenHandlerEndpoints.LogoutEndpointName, "/TokenHandler/logout", new[] { "POST" })]
     [InlineData(TokenHandlerEndpoints.UserInfoEndpointName, "/TokenHandler/userinfo", new[] { "GET" })]
     public void UseTokenHandler_WithDefaults_MapsEachEndpointUnderTokenHandler(string name, string expectedRoute, string[] expectedMethods)
@@ -32,12 +32,12 @@ public class TokenHandlerEndpointMappingTests
         var endpoints = MapEndpoints(options =>
         {
             options.RoutePrefix = "/bff";
-            options.AuthorizePath = "login";
+            options.LoginPath = "sign-in";
             options.LogoutPath = "signout";
             options.UserInfoPath = "me";
         });
 
-        Assert.Equal("/bff/login", FindEndpoint(endpoints, "TokenHandler[/bff].Authorize").RoutePattern.RawText);
+        Assert.Equal("/bff/sign-in", FindEndpoint(endpoints, "TokenHandler[/bff].Login").RoutePattern.RawText);
         Assert.Equal("/bff/signout", FindEndpoint(endpoints, "TokenHandler[/bff].Logout").RoutePattern.RawText);
         Assert.Equal("/bff/me", FindEndpoint(endpoints, "TokenHandler[/bff].UserInfo").RoutePattern.RawText);
     }
@@ -47,7 +47,7 @@ public class TokenHandlerEndpointMappingTests
     {
         var endpoints = MapEndpoints();
 
-        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.AuthorizeEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LoginEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
         Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
 
         var userInfo = FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName);
@@ -58,7 +58,7 @@ public class TokenHandlerEndpointMappingTests
     }
 
     [Theory]
-    [InlineData("/TokenHandler/authorize", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
+    [InlineData("/TokenHandler/login", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
     [InlineData("/TokenHandler/logout", new[] { "GET", "PUT", "PATCH", "DELETE", "HEAD" })]
     [InlineData("/TokenHandler/userinfo", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
     public void UseTokenHandler_MapsTheOtherMethodsToAnUnnamedAnonymousEndpoint(string route, string[] otherMethods)
@@ -72,15 +72,15 @@ public class TokenHandlerEndpointMappingTests
     }
 
     [Theory]
-    [InlineData("authorize", "authorize", "userinfo", "TokenHandlerOptions.EndpointOptions.AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath")]
-    [InlineData("logout", "/Logout/", "userinfo", "TokenHandlerOptions.EndpointOptions.AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath")]
-    [InlineData("authorize", "", "userinfo", "TokenHandlerOptions.EndpointOptions.LogoutPath")]
-    [InlineData("authorize", "logout", " ", "TokenHandlerOptions.EndpointOptions.UserInfoPath")]
-    public void UseTokenHandler_WithEmptyOrClashingPaths_Throws(string authorizePath, string logoutPath, string userInfoPath, string expectedSettings)
+    [InlineData("login", "login", "userinfo", "TokenHandlerOptions.EndpointOptions.LoginPath and TokenHandlerOptions.EndpointOptions.LogoutPath")]
+    [InlineData("logout", "/Logout/", "userinfo", "TokenHandlerOptions.EndpointOptions.LoginPath and TokenHandlerOptions.EndpointOptions.LogoutPath")]
+    [InlineData("login", "", "userinfo", "TokenHandlerOptions.EndpointOptions.LogoutPath")]
+    [InlineData("login", "logout", " ", "TokenHandlerOptions.EndpointOptions.UserInfoPath")]
+    public void UseTokenHandler_WithEmptyOrClashingPaths_Throws(string loginPath, string logoutPath, string userInfoPath, string expectedSettings)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => MapEndpoints(options =>
         {
-            options.AuthorizePath = authorizePath;
+            options.LoginPath = loginPath;
             options.LogoutPath = logoutPath;
             options.UserInfoPath = userInfoPath;
         }));
