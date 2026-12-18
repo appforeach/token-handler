@@ -5,11 +5,24 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AppForeach.TokenHandler.Endpoints;
 
 internal static class Extensions
 {
+    internal static IServiceCollection AddEndpointsServices(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddScoped<ILoginService, LoginService>();
+        services.TryAddScoped<ILogoutService, LogoutService>();
+        services.TryAddScoped<IUserInfoService, UserInfoService>();
+
+        return services;
+    }
+
     // The methods answered with 405 on the token handler paths when not mapped there, instead of falling through to
     // the host's other routes (e.g. a YARP catch-all that would forward them with the user's access token).
     // OPTIONS is left out so CORS preflight keeps working.
