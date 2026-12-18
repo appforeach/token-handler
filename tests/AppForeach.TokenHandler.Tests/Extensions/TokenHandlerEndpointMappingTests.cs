@@ -15,9 +15,9 @@ namespace AppForeach.TokenHandler.Tests.Extensions;
 public class TokenHandlerEndpointMappingTests
 {
     [Theory]
-    [InlineData(TokenHandlerEndpoints.LoginEndpointName, "/TokenHandler/login", new[] { "GET" })]
-    [InlineData(TokenHandlerEndpoints.LogoutEndpointName, "/TokenHandler/logout", new[] { "POST" })]
-    [InlineData(TokenHandlerEndpoints.UserInfoEndpointName, "/TokenHandler/userinfo", new[] { "GET" })]
+    [InlineData("TokenHandler.Login", "/TokenHandler/login", new[] { "GET" })]
+    [InlineData("TokenHandler.Logout", "/TokenHandler/logout", new[] { "POST" })]
+    [InlineData("TokenHandler.UserInfo", "/TokenHandler/userinfo", new[] { "GET" })]
     public void UseTokenHandler_WithDefaults_MapsEachEndpointUnderTokenHandler(string name, string expectedRoute, string[] expectedMethods)
     {
         var endpoint = FindEndpoint(MapEndpoints(), name);
@@ -47,14 +47,26 @@ public class TokenHandlerEndpointMappingTests
     {
         var endpoints = MapEndpoints();
 
-        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LoginEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.NotNull(FindEndpoint(endpoints, TokenHandlerEndpoints.LogoutEndpointName).Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.Login").Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.Logout").Metadata.GetMetadata<IAllowAnonymous>());
 
-        var userInfo = FindEndpoint(endpoints, TokenHandlerEndpoints.UserInfoEndpointName);
+        var userInfo = FindEndpoint(endpoints, "TokenHandler.UserInfo");
         Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
         Assert.Contains(
             userInfo.Metadata.GetOrderedMetadata<AuthorizationPolicy>(),
             policy => policy.AuthenticationSchemes.SequenceEqual([TokenHandlerSessionDefaults.AuthenticationScheme]));
+    }
+
+    [Theory]
+    [InlineData("/TokenHandler", "TokenHandler.Logout")]
+    [InlineData("/tokenhandler/", "TokenHandler.Logout")]
+    [InlineData("/bff", "TokenHandler[/bff].Logout")]
+    [InlineData("", "TokenHandler[/].Logout")]
+    public void UseTokenHandler_EndpointNamesIncludeTheRoutePrefixUnlessItIsTheDefault(string routePrefix, string expectedName)
+    {
+        var endpoints = MapEndpoints(options => options.RoutePrefix = routePrefix);
+
+        Assert.NotNull(FindEndpoint(endpoints, expectedName));
     }
 
     [Theory]

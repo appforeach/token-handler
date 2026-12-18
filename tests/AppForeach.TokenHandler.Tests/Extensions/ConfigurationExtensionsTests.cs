@@ -519,9 +519,7 @@ public class ConfigurationExtensionsTests
             .OfType<string>()
             .ToList();
         Assert.Equal(
-            [AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LoginEndpointName,
-             AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LogoutEndpointName,
-             AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.UserInfoEndpointName],
+            ["TokenHandler.Login", "TokenHandler.Logout", "TokenHandler.UserInfo"],
             names);
     }
 

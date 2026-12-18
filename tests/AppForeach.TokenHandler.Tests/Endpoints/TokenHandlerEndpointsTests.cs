@@ -259,18 +259,6 @@ public class TokenHandlerEndpointsTests
         Assert.Equal(0, _httpContext.Response.Headers.SetCookie.Count);
         AssertIdentityProviderNotCalled();
     }
-
-
-    [Theory]
-    [InlineData("/TokenHandler", "TokenHandler.Logout")]
-    [InlineData("/tokenhandler/", "TokenHandler.Logout")]
-    [InlineData("/bff", "TokenHandler[/bff].Logout")]
-    [InlineData("", "TokenHandler[/].Logout")]
-    public void EndpointName_IncludesTheRoutePrefixUnlessItIsTheDefault(string routePrefix, string expected)
-    {
-        Assert.Equal(expected, TokenHandlerEndpoints.EndpointName(routePrefix, "Logout"));
-    }
-
     private void UseOptions(TokenHandlerOptions options)
     {
         _httpContext.RequestServices = new ServiceCollection()

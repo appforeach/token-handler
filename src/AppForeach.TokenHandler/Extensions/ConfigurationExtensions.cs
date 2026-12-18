@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
@@ -156,3 +157,4 @@ public static class ConfigurationExtensions
         return app;
     }
 }
+
