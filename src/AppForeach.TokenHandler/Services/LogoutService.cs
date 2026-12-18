@@ -9,6 +9,7 @@ namespace AppForeach.TokenHandler.Services;
 
 public class LogoutService(
     ITokenStorageService tokenStorage,
+    ISessionService sessionService,
     ITokenRevocationService tokenRevocation,
     ILogger<LogoutService> logger,
     IOptions<TokenHandlerOptions> tokenHandlerOptions) : ILogoutService
@@ -59,7 +60,7 @@ public class LogoutService(
 
         if (sessionId is not null)
         {
-            await tokenStorage.RemoveAsync(sessionId);
+            await sessionService.RemoveAsync(sessionId);
         }
         if (hasSessionCookie)
         {

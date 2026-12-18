@@ -1,27 +1,20 @@
-using AppForeach.TokenHandler.Extensions;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Services;
 
-//TODO: Introduce cache service properly, and split token storage and ticket storage
 public class TokenStorageService : ITokenStorageService
 {
     internal const string SessionIndexCacheKey = "token-handler:sessions";
-    internal const string TicketCacheKeyPrefix = "token-handler:ticket:";
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly HybridCache _cache;
-    private readonly IDistributedCache _distributedCache;
+    private readonly ICacheService _cache;
     private readonly SemaphoreSlim _sessionIndexLock = new(1, 1);
 
-    public TokenStorageService(HybridCache cache, IDistributedCache distributedCache)
+    public TokenStorageService(ICacheService cache)
     {
         _cache = cache;
-        _distributedCache = distributedCache;
     }
 
     public async Task<string> StoreAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
@@ -36,7 +29,7 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(tokenResponse);
 
-        await _cache.SetAsync(sessionId, tokenResponse, cancellationToken: cancellationToken);
+        await _cache.SetAsync(sessionId, tokenResponse, cancellationToken);
         await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Add, cancellationToken);
     }
 
@@ -44,26 +37,6 @@ public class TokenStorageService : ITokenStorageService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         return _cache.GetOrDefaultAsync<OpenIdConnectMessage>(sessionId, default, cancellationToken);
-    }
-
-    public Task StoreTicketAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        ArgumentNullException.ThrowIfNull(ticket);
-
-        var options = new DistributedCacheEntryOptions();
-        if (expiresAt.HasValue)
-        {
-            options.AbsoluteExpiration = expiresAt.Value;
-        }
-
-        return _distributedCache.SetAsync(GetTicketCacheKey(sessionId), ticket, options, cancellationToken);
-    }
-
-    public ValueTask<byte[]?> GetTicketAsync(string sessionId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        return new ValueTask<byte[]?>(_distributedCache.GetAsync(GetTicketCacheKey(sessionId), cancellationToken));
     }
 
     public async Task<IReadOnlyCollection<string>> GetSessionIdsAsync(CancellationToken cancellationToken = default)
@@ -77,11 +50,8 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
         await _cache.RemoveAsync(sessionId, cancellationToken);
-        await _distributedCache.RemoveAsync(GetTicketCacheKey(sessionId), cancellationToken);
         await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Remove, cancellationToken);
     }
-
-    private static string GetTicketCacheKey(string sessionId) => TicketCacheKeyPrefix + sessionId;
 
     private async Task UpdateSessionIndexAsync(string sessionId, ActionWithSession action, CancellationToken cancellationToken)
     {
@@ -103,7 +73,7 @@ public class TokenStorageService : ITokenStorageService
             }
 
             var payload = JsonSerializer.SerializeToUtf8Bytes(sessionIds, SerializerOptions);
-            await _distributedCache.SetAsync(SessionIndexCacheKey, payload, new DistributedCacheEntryOptions(), cancellationToken);
+            await _cache.SetBytesAsync(SessionIndexCacheKey, payload, cancellationToken: cancellationToken);
         }
         finally
         {
@@ -113,7 +83,7 @@ public class TokenStorageService : ITokenStorageService
 
     private async Task<HashSet<string>> ReadSessionIdsAsync(CancellationToken cancellationToken)
     {
-        var payload = await _distributedCache.GetAsync(SessionIndexCacheKey, cancellationToken);
+        var payload = await _cache.GetBytesAsync(SessionIndexCacheKey, cancellationToken);
         if (payload is null || payload.Length == 0)
         {
             return new HashSet<string>(StringComparer.Ordinal);

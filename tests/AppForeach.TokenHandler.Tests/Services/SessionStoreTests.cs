@@ -14,14 +14,14 @@ public class SessionStoreTests
     [Fact]
     public async Task StoreAsync_UsesSessionIdClaimAsTicketKey()
     {
-        var tokenStorage = new Mock<ITokenStorageService>();
+        var ticketStorage = new Mock<ITicketStorageService>();
         var ticket = CreateTicket("session-1");
-        var store = new SessionStore(tokenStorage.Object, new EphemeralDataProtectionProvider());
+        var store = new SessionStore(ticketStorage.Object, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
 
         var key = await store.StoreAsync(ticket);
 
         Assert.Equal("session-1", key);
-        tokenStorage.Verify(service => service.StoreTicketAsync("session-1", It.Is<byte[]>(bytes => !bytes.SequenceEqual(TicketSerializer.Default.Serialize(ticket))), ticket.Properties.ExpiresUtc, It.IsAny<CancellationToken>()), Times.Once);
+        ticketStorage.Verify(service => service.StoreAsync("session-1", It.Is<byte[]>(bytes => !bytes.SequenceEqual(TicketSerializer.Default.Serialize(ticket))), ticket.Properties.ExpiresUtc, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public class SessionStoreTests
     {
         var ticket = CreateTicket("session-1");
         var storage = CreateStorage(new Dictionary<string, byte[]>());
-        var store = new SessionStore(storage, new EphemeralDataProtectionProvider());
+        var store = new SessionStore(storage, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
         await store.StoreAsync(ticket);
 
         var restored = await store.RetrieveAsync("session-1");
@@ -43,18 +43,18 @@ public class SessionStoreTests
     public async Task RenewAsync_UpdatesTicketWithoutChangingSessionKey()
     {
         var ticket = CreateTicket("session-1");
-        var tokenStorage = new Mock<ITokenStorageService>();
-        var store = new SessionStore(tokenStorage.Object, new EphemeralDataProtectionProvider());
+        var ticketStorage = new Mock<ITicketStorageService>();
+        var store = new SessionStore(ticketStorage.Object, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
 
         await store.RenewAsync("session-1", ticket);
 
-        tokenStorage.Verify(service => service.StoreTicketAsync("session-1", It.Is<byte[]>(bytes => !bytes.SequenceEqual(TicketSerializer.Default.Serialize(ticket))), ticket.Properties.ExpiresUtc, It.IsAny<CancellationToken>()), Times.Once);
+        ticketStorage.Verify(service => service.StoreAsync("session-1", It.Is<byte[]>(bytes => !bytes.SequenceEqual(TicketSerializer.Default.Serialize(ticket))), ticket.Properties.ExpiresUtc, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task RenewAsync_RejectsDifferentSessionId()
     {
-        var store = new SessionStore(Mock.Of<ITokenStorageService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.RenewAsync("session-1", CreateTicket("session-2")));
     }
@@ -62,18 +62,18 @@ public class SessionStoreTests
     [Fact]
     public async Task RemoveAsync_RemovesTokenSessionAndTicket()
     {
-        var tokenStorage = new Mock<ITokenStorageService>();
-        var store = new SessionStore(tokenStorage.Object, new EphemeralDataProtectionProvider());
+        var sessionService = new Mock<ISessionService>();
+        var store = new SessionStore(Mock.Of<ITicketStorageService>(), sessionService.Object, new EphemeralDataProtectionProvider());
 
         await store.RemoveAsync("session-1");
 
-        tokenStorage.Verify(service => service.RemoveAsync("session-1", It.IsAny<CancellationToken>()), Times.Once);
+        sessionService.Verify(service => service.RemoveAsync("session-1", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task StoreAsync_RequiresSessionIdClaim()
     {
-        var store = new SessionStore(Mock.Of<ITokenStorageService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.StoreAsync(CreateTicket(null)));
     }
@@ -85,8 +85,8 @@ public class SessionStoreTests
         var cache = new Dictionary<string, byte[]>();
         var storage = CreateStorage(cache);
         var provider = new EphemeralDataProtectionProvider();
-        var reader = new SessionStore(storage, provider);
-        var otherKeyReader = new SessionStore(storage, new EphemeralDataProtectionProvider());
+        var reader = new SessionStore(storage, Mock.Of<ISessionService>(), provider);
+        var otherKeyReader = new SessionStore(storage, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
         await reader.StoreAsync(CreateTicket(sessionId));
 
         Assert.Null(await otherKeyReader.RetrieveAsync(sessionId));
@@ -107,15 +107,15 @@ public class SessionStoreTests
         Assert.Null(await reader.RetrieveAsync(sessionId));
     }
 
-    private static ITokenStorageService CreateStorage(Dictionary<string, byte[]> cache)
+    private static ITicketStorageService CreateStorage(Dictionary<string, byte[]> cache)
     {
-        var storage = new Mock<ITokenStorageService>();
-        storage.Setup(service => service.StoreTicketAsync(
+        var storage = new Mock<ITicketStorageService>();
+        storage.Setup(service => service.StoreAsync(
                 It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .Callback((string key, byte[] bytes, DateTimeOffset? _, CancellationToken _) => cache[key] = bytes)
             .Returns(Task.CompletedTask);
-        storage.Setup(service => service.GetTicketAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns((string key, CancellationToken _) => ValueTask.FromResult(cache.GetValueOrDefault(key)));
+        storage.Setup(service => service.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string key, CancellationToken _) => Task.FromResult(cache.GetValueOrDefault(key)));
         return storage.Object;
     }
 

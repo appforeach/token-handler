@@ -22,6 +22,7 @@ public class TokenHandlerEndpointsTests
 
     private readonly Mock<IAuthenticationService> _authenticationServiceMock = new();
     private readonly Mock<ITokenStorageService> _tokenStorageServiceMock = new();
+    private readonly Mock<ISessionService> _sessionServiceMock = new();
     private readonly Mock<ITokenRevocationService> _tokenRevocationServiceMock = new();
     private readonly DefaultHttpContext _httpContext;
 
@@ -83,8 +84,8 @@ public class TokenHandlerEndpointsTests
             .Setup(service => service.RevokeRefreshTokenAsync("refresh-token", It.IsAny<CancellationToken>()))
             .Callback(() => calls.Add("revoke"))
             .ReturnsAsync(true);
-        _tokenStorageServiceMock
-            .Setup(storage => storage.RemoveAsync("session-123", It.IsAny<CancellationToken>()))
+        _sessionServiceMock
+            .Setup(service => service.RemoveAsync("session-123", It.IsAny<CancellationToken>()))
             .Callback(() => calls.Add("remove"))
             .Returns(Task.CompletedTask);
 
@@ -138,7 +139,7 @@ public class TokenHandlerEndpointsTests
         _tokenRevocationServiceMock.Verify(
             service => service.RevokeRefreshTokenAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("session-123", It.IsAny<CancellationToken>()), Times.Once);
+        _sessionServiceMock.Verify(service => service.RemoveAsync("session-123", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -209,7 +210,7 @@ public class TokenHandlerEndpointsTests
 
         await Logout();
 
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("custom-session-id", It.IsAny<CancellationToken>()), Times.Once);
+        _sessionServiceMock.Verify(service => service.RemoveAsync("custom-session-id", It.IsAny<CancellationToken>()), Times.Once);
         Assert.Contains(_httpContext.Response.Headers.SetCookie, cookie => cookie!.StartsWith("custom-session=;"));
     }
 
@@ -220,7 +221,7 @@ public class TokenHandlerEndpointsTests
 
         await Logout();
 
-        _tokenStorageServiceMock.Verify(
+        _sessionServiceMock.Verify(
             storage => storage.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _tokenStorageServiceMock.Verify(
@@ -237,8 +238,8 @@ public class TokenHandlerEndpointsTests
 
         await Logout();
 
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("cookie-session", It.IsAny<CancellationToken>()), Times.Once);
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync("access-token", It.IsAny<CancellationToken>()), Times.Never);
+        _sessionServiceMock.Verify(storage => storage.RemoveAsync("cookie-session", It.IsAny<CancellationToken>()), Times.Once);
+        _sessionServiceMock.Verify(storage => storage.RemoveAsync("access-token", It.IsAny<CancellationToken>()), Times.Never);
         Assert.Contains(
             _httpContext.Response.Headers.SetCookie,
             cookie => cookie!.StartsWith("session-id=;"));
@@ -252,7 +253,7 @@ public class TokenHandlerEndpointsTests
         var result = await Logout();
 
         Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
-        _tokenStorageServiceMock.Verify(
+        _sessionServiceMock.Verify(
             storage => storage.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
         Assert.Equal(0, _httpContext.Response.Headers.SetCookie.Count);
@@ -293,7 +294,7 @@ public class TokenHandlerEndpointsTests
 
     private void AssertSessionEnded(string sessionId)
     {
-        _tokenStorageServiceMock.Verify(storage => storage.RemoveAsync(sessionId, It.IsAny<CancellationToken>()), Times.Once);
+        _sessionServiceMock.Verify(storage => storage.RemoveAsync(sessionId, It.IsAny<CancellationToken>()), Times.Once);
         Assert.Contains(_httpContext.Response.Headers.SetCookie, cookie => cookie!.StartsWith("session-id=;"));
     }
 
@@ -325,6 +326,7 @@ public class TokenHandlerEndpointsTests
 
         return new LogoutService(
             _tokenStorageServiceMock.Object,
+            _sessionServiceMock.Object,
             _tokenRevocationServiceMock.Object,
             NullLogger<LogoutService>.Instance,
             _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LogoutAsync(_httpContext);

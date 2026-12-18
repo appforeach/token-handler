@@ -4,6 +4,7 @@ namespace AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 
 internal class ExpiringTokensRefreshService(
     ITokenStorageService tokenStorageService,
+    ISessionService sessionService,
     ITokenRefreshService tokenRefreshService,
     ILogger<ExpiringTokensRefreshService> logger) : IExpiringTokensRefreshService
 {
@@ -21,7 +22,7 @@ internal class ExpiringTokensRefreshService(
                 if (tokenResponse is null)
                 {
                     //do we need to remove sessionId from index if tokenResponse is null? probably yes, to avoid trying to refresh every time.
-                    await tokenStorageService.RemoveAsync(sessionId, cancellationToken);
+                    await sessionService.RemoveAsync(sessionId, cancellationToken);
                     continue;
                 }
 

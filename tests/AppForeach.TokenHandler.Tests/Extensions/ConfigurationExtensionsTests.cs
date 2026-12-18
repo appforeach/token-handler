@@ -70,7 +70,7 @@ public class ConfigurationExtensionsTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => oidcOptions.Events.OnTokenValidated(context));
             Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                new SessionStore(storage.Object, new EphemeralDataProtectionProvider())
+                new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider())
                     .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
             return;
         }
@@ -295,6 +295,9 @@ public class ConfigurationExtensionsTests
 
         var serviceProvider = services.BuildServiceProvider();
         Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
+        Assert.NotNull(serviceProvider.GetService<ICacheService>());
+        Assert.NotNull(serviceProvider.GetService<ITicketStorageService>());
+        Assert.NotNull(serviceProvider.GetService<ISessionService>());
         Assert.NotNull(serviceProvider.GetService<ITokenRefreshService>());
         Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
         Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());

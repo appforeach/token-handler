@@ -268,11 +268,11 @@ public class TokenHandlerPipelineTests
         var afterRenewal = await issuer.Client.SendAsync(Get("/_tests/protected", renewedCookie));
         Assert.Equal(HttpStatusCode.OK, afterRenewal.StatusCode);
 
-        var ticket = await storage.GetTicketAsync("session-1");
+        var ticket = await issuer.App.Services.GetRequiredService<ITicketStorageService>().GetAsync("session-1");
         Assert.NotNull(ticket);
         var unreadableTicket = ticket.ToArray();
         unreadableTicket[^1] ^= 1;
-        await storage.StoreTicketAsync("session-1", unreadableTicket, expiresAt: null);
+        await issuer.App.Services.GetRequiredService<ITicketStorageService>().StoreAsync("session-1", unreadableTicket, expiresAt: null);
         var afterTampering = await receiver.Client.SendAsync(Get("/TokenHandler/userinfo", renewedCookie));
         Assert.Equal(HttpStatusCode.Unauthorized, afterTampering.StatusCode);
     }
@@ -377,7 +377,7 @@ public class TokenHandlerPipelineTests
         var stored = storedSession.Value;
         Assert.Equal(StubIdentityProvider.AccessToken, stored.AccessToken);
         Assert.Equal(StubIdentityProvider.RefreshToken, stored.RefreshToken);
-        var ticketBytes = await host.Storage.GetTicketAsync(sessionId);
+        var ticketBytes = await host.App.Services.GetRequiredService<ITicketStorageService>().GetAsync(sessionId);
         Assert.NotNull(ticketBytes);
         Assert.Null(TicketSerializer.Default.Deserialize(ticketBytes));
         var ticket = await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(sessionId);
@@ -575,7 +575,9 @@ public class TokenHandlerPipelineTests
         storage.Sessions["unreadable-id-token"] = new OpenIdConnectMessage { AccessToken = "access-token-3", IdToken = "not-a-jwt" };
         if (!useRealTokenStorage)
         {
+            builder.Services.AddSingleton(storage);
             builder.Services.AddSingleton<ITokenStorageService>(storage);
+            builder.Services.AddSingleton<ITicketStorageService, InMemoryTicketStorage>();
         }
         builder.Services.AddSingleton(Mock.Of<ITokenRefreshService>());
         if (tokenService is not null)
@@ -772,7 +774,7 @@ public class TokenHandlerPipelineTests
     private sealed class InMemoryTokenStorage : ITokenStorageService
     {
         public ConcurrentDictionary<string, OpenIdConnectMessage> Sessions { get; } = new();
-        private readonly ConcurrentDictionary<string, byte[]> _tickets = new();
+        public ConcurrentDictionary<string, byte[]> Tickets { get; } = new();
 
         public async Task<string> StoreAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
         {
@@ -790,21 +792,33 @@ public class TokenHandlerPipelineTests
         public ValueTask<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(Sessions.TryGetValue(sessionId, out var tokens) ? tokens : null);
 
-        public Task StoreTicketAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
-        {
-            _tickets[sessionId] = ticket;
-            return Task.CompletedTask;
-        }
-
-        public ValueTask<byte[]?> GetTicketAsync(string sessionId, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(_tickets.TryGetValue(sessionId, out var ticket) ? ticket : null);
-
         public Task<IReadOnlyCollection<string>> GetSessionIdsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyCollection<string>>(Sessions.Keys.ToList());
 
         public Task RemoveAsync(string sessionId, CancellationToken cancellationToken = default)
         {
             Sessions.TryRemove(sessionId, out _);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class InMemoryTicketStorage : ITicketStorageService
+    {
+        private readonly ConcurrentDictionary<string, byte[]> _tickets;
+
+        public InMemoryTicketStorage(InMemoryTokenStorage storage) => _tickets = storage.Tickets;
+
+        public Task StoreAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
+        {
+            _tickets[sessionId] = ticket;
+            return Task.CompletedTask;
+        }
+
+        public Task<byte[]?> GetAsync(string sessionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_tickets.TryGetValue(sessionId, out var ticket) ? ticket : null);
+
+        public Task RemoveAsync(string sessionId, CancellationToken cancellationToken = default)
+        {
             _tickets.TryRemove(sessionId, out _);
             return Task.CompletedTask;
         }

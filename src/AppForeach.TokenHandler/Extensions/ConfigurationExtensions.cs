@@ -42,6 +42,9 @@ public static class ConfigurationExtensions
                 redisOptions.Configuration = tokenHandlerOptions.Value.CacheOptions.RedisConnectionString);
 
         services.AddHybridCache();
+        services.TryAddSingleton<ICacheService, CacheService>();
+        services.TryAddSingleton<ITicketStorageService, TicketStorageService>();
+        services.TryAddSingleton<ISessionService, SessionService>();
         services.AddHttpClient(TokenHandlerHttpClientName);
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
