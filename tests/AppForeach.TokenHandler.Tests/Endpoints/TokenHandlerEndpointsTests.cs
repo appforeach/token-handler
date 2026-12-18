@@ -39,9 +39,9 @@ public class TokenHandlerEndpointsTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public void Authorize_WithoutReturnUrl_ChallengesOidcAndReturnsToRoot(string? returnUrl)
+    public async Task Authorize_WithoutReturnUrl_ChallengesOidcAndReturnsToRoot(string? returnUrl)
     {
-        var result = TokenHandlerEndpoints.Authorize(returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext, returnUrl));
 
         Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
         Assert.False(result.Properties?.IsPersistent ?? false);
@@ -52,9 +52,9 @@ public class TokenHandlerEndpointsTests
     [InlineData("/")]
     [InlineData("/custom/path")]
     [InlineData("/custom/path?x=1#y")]
-    public void Authorize_WithLocalReturnUrl_ChallengesOidcAndReturnsToIt(string returnUrl)
+    public async Task Authorize_WithLocalReturnUrl_ChallengesOidcAndReturnsToIt(string returnUrl)
     {
-        var result = TokenHandlerEndpoints.Authorize(returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext, returnUrl));
 
         Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
         Assert.Equal(returnUrl, result.Properties?.RedirectUri);
@@ -67,9 +67,9 @@ public class TokenHandlerEndpointsTests
     [InlineData("javascript:alert(1)")]
     [InlineData("custom/path")]
     [InlineData("/path\r\nLocation: https://evil.example/")]
-    public void Authorize_WithNonLocalReturnUrl_ReturnsToRoot(string returnUrl)
+    public async Task Authorize_WithNonLocalReturnUrl_ReturnsToRoot(string returnUrl)
     {
-        var result = TokenHandlerEndpoints.Authorize(returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext, returnUrl));
 
         Assert.Equal("/", result.Properties?.RedirectUri);
     }
@@ -105,7 +105,7 @@ public class TokenHandlerEndpointsTests
 
         var result = await Logout();
 
-        Assert.IsType<EmptyHttpResult>(result.Result);
+        Assert.IsType<EmptyHttpResult>(result);
         Assert.Equal(IdpEndSession, _httpContext.Response.Headers.Location.ToString());
         _authenticationServiceMock.Verify(
             service => service.SignOutAsync(_httpContext, "Cookies", null),
@@ -113,7 +113,7 @@ public class TokenHandlerEndpointsTests
         _authenticationServiceMock.Verify(
             service => service.SignOutAsync(_httpContext, "oidc", It.Is<AuthenticationProperties>(p =>
                 p.RedirectUri == "https://localhost:3000/"
-                && p.GetParameter<string>(TokenHandlerEndpoints.IdTokenHintParameter) == "id-token")),
+                && p.GetParameter<string>(LogoutService.IdTokenHintParameter) == "id-token")),
             Times.Once);
     }
 
@@ -125,7 +125,7 @@ public class TokenHandlerEndpointsTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result.Result).Url);
+        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class TokenHandlerEndpointsTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result.Result).Url);
+        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
         AssertSessionEnded("session-123");
     }
 
@@ -196,7 +196,7 @@ public class TokenHandlerEndpointsTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result.Result).Url);
+        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
         Assert.Contains(_httpContext.Response.Headers.SetCookie, cookie => cookie!.StartsWith("session-id=;"));
         AssertIdentityProviderNotCalled();
     }
@@ -251,7 +251,7 @@ public class TokenHandlerEndpointsTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result.Result).Url);
+        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
         _tokenStorageServiceMock.Verify(
             storage => storage.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -259,14 +259,6 @@ public class TokenHandlerEndpointsTests
         AssertIdentityProviderNotCalled();
     }
 
-    [Fact]
-    public void UserInfo_ReturnsPlaceholderAsPlainText()
-    {
-        var result = TokenHandlerEndpoints.UserInfo();
-
-        // TypedResults.Text fills in text/plain when it executes; TokenHandlerPipelineTests checks the response.
-        Assert.Equal("TBD", result.ResponseContent);
-    }
 
     [Theory]
     [InlineData("/TokenHandler", "TokenHandler.Logout")]
@@ -315,10 +307,10 @@ public class TokenHandlerEndpointsTests
             Times.Never);
     }
 
-    private Task<Results<EmptyHttpResult, RedirectHttpResult>> Logout() =>
+    private Task<IResult> Logout() =>
         LogoutWithConfiguredAuthentication();
 
-    private Task<Results<EmptyHttpResult, RedirectHttpResult>> LogoutWithConfiguredAuthentication()
+    private Task<IResult> LogoutWithConfiguredAuthentication()
     {
         var cookieName = _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CookieOptions.Name;
         var sessionId = _httpContext.Request.Cookies[cookieName];
@@ -331,11 +323,10 @@ public class TokenHandlerEndpointsTests
         _authenticationServiceMock.Setup(service => service.AuthenticateAsync(_httpContext, "Cookies"))
             .ReturnsAsync(authentication);
 
-        return TokenHandlerEndpoints.Logout(
-            _httpContext,
+        return new LogoutService(
             _tokenStorageServiceMock.Object,
             _tokenRevocationServiceMock.Object,
-            NullLoggerFactory.Instance,
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>());
+            NullLogger<LogoutService>.Instance,
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LogoutAsync(_httpContext);
     }
 }

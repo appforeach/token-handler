@@ -70,6 +70,9 @@ public static class ConfigurationExtensions
 
         // Only the BFF logs users out; the refresh worker never revokes.
         services.TryAddSingleton<ITokenRevocationService, TokenRevocationService>();
+        services.TryAddScoped<ILoginService, LoginService>();
+        services.TryAddScoped<ILogoutService, LogoutService>();
+        services.TryAddScoped<IUserInfoService, UserInfoService>();
 
         services.AddAuthentication(options =>
         {

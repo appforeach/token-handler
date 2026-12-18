@@ -1,4 +1,3 @@
-using AppForeach.TokenHandler.Endpoints;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
@@ -14,7 +13,7 @@ public sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
         OnTokenValidated = HandleTokenValidatedAsync;
         OnRedirectToIdentityProviderForSignOut = context =>
         {
-            if (context.Properties?.GetParameter<string>(TokenHandlerEndpoints.IdTokenHintParameter) is { Length: > 0 } idToken)
+            if (context.Properties?.GetParameter<string>(LogoutService.IdTokenHintParameter) is { Length: > 0 } idToken)
             {
                 context.ProtocolMessage.IdTokenHint = idToken;
             }

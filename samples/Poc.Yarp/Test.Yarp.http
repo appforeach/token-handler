@@ -1,4 +1,4 @@
-﻿@Poc.Yarp_HostAddress = http://localhost:5198
+@Poc.Yarp_HostAddress = http://localhost:5198
 @Poc.KeyCloak_HostAddress = http://localhost:8080
 @Poc.KeyCloak_TokenEndpoint = http://localhost:8080/realms/poc/protocol/openid-connect/token
 
@@ -30,7 +30,7 @@ grant_type=password&client_id=bff&client_secret=your-client-secret-here&username
 ### Login Via Yarp
 
 # Starts the browser login: the answer is a 302 to Keycloak's login page, so open the URL in a browser.
-GET {{Poc.Yarp_HostAddress}}/TokenHandler/authorize
+GET {{Poc.Yarp_HostAddress}}/TokenHandler/login
 Accept: application/json
 
 ###

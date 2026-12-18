@@ -85,7 +85,7 @@ public class TokenHandlerOptionsTests
 
         Assert.NotNull(options.EndpointOptions);
         Assert.Equal("/TokenHandler", options.EndpointOptions.RoutePrefix);
-        Assert.Equal("authorize", options.EndpointOptions.AuthorizePath);
+        Assert.Equal("login", options.EndpointOptions.LoginPath);
         Assert.Equal("logout", options.EndpointOptions.LogoutPath);
         Assert.Equal("userinfo", options.EndpointOptions.UserInfoPath);
     }
@@ -101,12 +101,12 @@ public class TokenHandlerOptionsTests
     [Fact]
     public void EndpointOptionsValidator_RejectsClashingPaths()
     {
-        var options = new EndpointOptions { LogoutPath = "/AUTHORIZE/" };
+        var options = new EndpointOptions { LogoutPath = "/LOGIN/" };
 
         var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
 
         Assert.True(result.Failed);
-        Assert.Contains("AuthorizePath and TokenHandlerOptions.EndpointOptions.LogoutPath", result.FailureMessage);
+        Assert.Contains("LoginPath and TokenHandlerOptions.EndpointOptions.LogoutPath", result.FailureMessage);
     }
 
     [Fact]

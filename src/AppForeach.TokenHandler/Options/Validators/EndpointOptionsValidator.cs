@@ -13,7 +13,7 @@ internal sealed class EndpointOptionsValidator : IValidateOptions<EndpointOption
 
         (string Name, string? Path)[] paths =
         [
-            (nameof(options.AuthorizePath), options.AuthorizePath),
+            (nameof(options.LoginPath), options.LoginPath),
             (nameof(options.LogoutPath), options.LogoutPath),
             (nameof(options.UserInfoPath), options.UserInfoPath)
         ];

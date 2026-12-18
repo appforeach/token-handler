@@ -8,12 +8,14 @@ function App() {
   const [loginStatus, setLoginStatus] = useState<string>('');
   const [weather, setWeather] = useState<any>(null);
   const [internalData, setInternalApData] = useState<any>(null);
+  const [userInfo, setUserInfo] = useState<string>('');
+  const [userInfoLoading, setUserInfoLoading] = useState(false);
 
   
   const handleLogin = async () => {
     setLoginStatus('');
 
-    window.location.href = `${bffUrl}/TokenHandler/authorize`;
+    window.location.href = `${bffUrl}/TokenHandler/login`;
   };
 
   // Logout is POST-only. A real form post (not fetch) lets the browser follow the BFF's redirects through
@@ -21,12 +23,36 @@ function App() {
   const handleLogout = () => {
     setWeather(null);
     setInternalApData(null);
+    setUserInfo('');
 
     const form = document.createElement('form');
     form.method = 'post';
     form.action = `${bffUrl}/TokenHandler/logout`;
     document.body.appendChild(form);
     form.submit();
+  };
+
+  const handleUserInfo = async () => {
+    setUserInfo('');
+    setUserInfoLoading(true);
+
+    try {
+      const response = await fetch(`${bffUrl}/TokenHandler/userinfo`, {
+        credentials: 'include',
+      });
+
+      if (response.status === 401) {
+        setUserInfo('No active session. Please log in first.');
+      } else if (!response.ok) {
+        setUserInfo(`User info request failed (${response.status}).`);
+      } else {
+        setUserInfo(JSON.stringify(await response.json(), null, 2));
+      }
+    } catch {
+      setUserInfo('Could not load user info.');
+    } finally {
+      setUserInfoLoading(false);
+    }
   };
 
     const handleWeather = async () => {
@@ -89,6 +115,12 @@ function App() {
       <button onClick={handleLogout} style={{ marginLeft: 10 }}>Logout</button>
       <span style={{ marginLeft: 10 }}>{loginStatus}</span>
       <br /><br />
+      <button onClick={handleUserInfo} disabled={userInfoLoading}>
+        {userInfoLoading ? 'Loading user info…' : 'Get User Info'}
+      </button>
+      <div style={{ marginTop: 20 }} aria-live="polite">
+        {userInfo && <pre>{userInfo}</pre>}
+      </div>
       <button onClick={handleWeather}>BFF &#8594; API</button>
       <div style={{ marginTop: 20 }}>
         {weather && (

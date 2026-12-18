@@ -1,17 +1,17 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Options.Validators;
+using AppForeach.TokenHandler.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Extensions;
 
-//TODO: Map each endpoint to separate service class aka LoginService, LogoutService, UserInfoService (use servioce provider to resovle them)
-//TODO: Swtich to default path Authorize => Login, update frontend
 internal static class TokenHandlerEndpointRouteBuilderExtensions
 {
     // The methods answered with 405 on the token handler paths when not mapped there, instead of falling through to
@@ -40,20 +40,23 @@ internal static class TokenHandlerEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup(options.RoutePrefix);
 
         // Login and logout must work for anonymous users, even when the host sets a fallback authorization policy.
-        group.MapGet(options.AuthorizePath, TokenHandlerEndpoints.Authorize)
-            .WithName(TokenHandlerEndpoints.EndpointName(options.RoutePrefix, "Authorize"))
+        group.MapGet(options.LoginPath, (HttpContext context, string? returnUrl, [FromServices] ILoginService service) =>
+                service.LoginAsync(context, returnUrl))
+            .WithName(TokenHandlerEndpoints.EndpointName(options.RoutePrefix, "Login"))
             .AllowAnonymous();
-        MapOtherMethodsNotAllowed(group, options.AuthorizePath, HttpMethods.Get);
+        MapOtherMethodsNotAllowed(group, options.LoginPath, HttpMethods.Get);
 
         // POST only: a form post from the frontend. GET would let another site log users out with a link or an image;
         // a cross-site POST carries no SameSite=Lax session cookie, so it ends no session.
-        group.MapPost(options.LogoutPath, TokenHandlerEndpoints.Logout)
+        group.MapPost(options.LogoutPath, (HttpContext context, [FromServices] ILogoutService service) =>
+                service.LogoutAsync(context))
             .WithName(TokenHandlerEndpoints.EndpointName(options.RoutePrefix, "Logout"))
             .AllowAnonymous();
         MapOtherMethodsNotAllowed(group, options.LogoutPath, HttpMethods.Post);
 
         // Requires a token handler session (not the ASP.NET auth cookie), answering 401 without one.
-        group.MapGet(options.UserInfoPath, TokenHandlerEndpoints.UserInfo)
+        group.MapGet(options.UserInfoPath, (HttpContext context, [FromServices] IUserInfoService service) =>
+                service.GetUserInfoAsync(context))
             .WithName(TokenHandlerEndpoints.EndpointName(options.RoutePrefix, "UserInfo"))
             .RequireAuthorization(SessionPolicy);
         MapOtherMethodsNotAllowed(group, options.UserInfoPath, HttpMethods.Get);
