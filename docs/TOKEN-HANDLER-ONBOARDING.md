@@ -29,7 +29,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | `/TokenHandler/login`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Services](../src/AppForeach.TokenHandler/Services) |
 | Tokens and the session index in Redis | [Services/Token Storage/TokenStorageService.cs](../src/AppForeach.TokenHandler/Services/Token%20Storage/TokenStorageService.cs) |
 | Access-token lookup, refresh, and refresh-token revocation | [Services/Token Service/TokenService.cs](../src/AppForeach.TokenHandler/Services/Token%20Service/TokenService.cs) |
-| Refresh pass over all sessions | [Services/Expiring Tokens Refresh/ExpiringTokensRefreshService.cs](../src/AppForeach.TokenHandler/Services/Expiring%20Tokens%20Refresh/ExpiringTokensRefreshService.cs), run by [src/AppForeach.TokenHandler.BackgroundWorker](../src/AppForeach.TokenHandler.BackgroundWorker/ExpiringTokensRefreshWorker.cs) |
+| Refresh pass over all sessions | [Services/BackgroundTokenRefreshService.cs](../src/AppForeach.TokenHandler/Services/BackgroundTokenRefreshService.cs), run by [src/AppForeach.TokenHandler.BackgroundWorker](../src/AppForeach.TokenHandler.BackgroundWorker/ExpiringTokensRefreshWorker.cs) |
 | Reference host | [samples/Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs) |
 
 ## 3. Run it locally
@@ -152,7 +152,7 @@ A session ends when its refresh token stops working (Keycloak session timeouts):
 | Did login store a session? | `TokenHandlerOpenIdConnectEvents` and `SessionStore` |
 | Which token goes downstream? | `SessionTokenMiddleware.InvokeAsync`: inspect the authenticated ticket's session ID and resolved access token |
 | Why did a refresh fail? | `TokenService.RefreshAsync`: inspect the token endpoint response (status and body); HTTP/network exceptions propagate |
-| What does the worker do? | `ExpiringTokensRefreshService.HandleAsync` |
+| What does the worker do? | `BackgroundTokenRefreshService.HandleAsync` |
 
 **Logs**
 

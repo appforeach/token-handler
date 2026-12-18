@@ -1,12 +1,11 @@
 using AppForeach.TokenHandler.Services;
-using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Services;
 
-public class ExpiringTokensRefreshServiceTests
+public class BackgroundTokenRefreshServiceTests
 {
     [Fact]
     public async Task HandleAsync_WhenIndexedTokenIsMissing_RemovesTicketTokenAndIndex()
@@ -19,7 +18,7 @@ public class ExpiringTokensRefreshServiceTests
         var tickets = new Mock<ITicketStorageService>();
         var removal = new SessionService(tokens.Object, tickets.Object);
         var tokenService = new Mock<ITokenService>();
-        var service = new ExpiringTokensRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<ExpiringTokensRefreshService>.Instance);
+        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
 
         await service.HandleAsync(CancellationToken.None);
 
@@ -40,7 +39,7 @@ public class ExpiringTokensRefreshServiceTests
         var tokenService = new Mock<ITokenService>();
         tokenService.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
         tokenService.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
-        var service = new ExpiringTokensRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<ExpiringTokensRefreshService>.Instance);
+        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
 
         await service.HandleAsync(CancellationToken.None);
 

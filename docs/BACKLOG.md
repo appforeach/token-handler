@@ -29,7 +29,7 @@
 
 ## 3. Report why a token refresh failed
 
-**From:** [ExpiringTokensRefreshService.cs:38](../src/AppForeach.TokenHandler/Services/Expiring%20Tokens%20Refresh/ExpiringTokensRefreshService.cs) ("why failed").
+**From:** [BackgroundTokenRefreshService.cs:38](../src/AppForeach.TokenHandler/Services/BackgroundTokenRefreshService.cs) ("why failed").
 
 **Now:** `TokenService.RefreshAsync` returns `null` for a missing refresh token, a non-2xx answer from Keycloak, or a body without an access token. HTTP exceptions propagate. The worker logs "Token refresh failed" without a reason and tries again on every poll; the middleware forwards the request without swapping the header.
 

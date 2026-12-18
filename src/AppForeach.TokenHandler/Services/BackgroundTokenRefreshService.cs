@@ -1,17 +1,17 @@
 ﻿using Microsoft.Extensions.Logging;
 
-namespace AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
+namespace AppForeach.TokenHandler.Services;
 
-public interface IExpiringTokensRefreshService
+public interface IBackgroundTokenRefreshService
 {
     Task HandleAsync(CancellationToken cancellationToken);
 }
 
-internal class ExpiringTokensRefreshService(
+internal class BackgroundTokenRefreshService(
     ITokenStorageService tokenStorageService,
     ISessionService sessionService,
     ITokenService tokenService,
-    ILogger<ExpiringTokensRefreshService> logger) : IExpiringTokensRefreshService
+    ILogger<BackgroundTokenRefreshService> logger) : IBackgroundTokenRefreshService
 {
     public async Task HandleAsync(CancellationToken cancellationToken)
     {
@@ -26,7 +26,7 @@ internal class ExpiringTokensRefreshService(
                 var tokenResponse = await tokenStorageService.GetAsync(sessionId, cancellationToken);
                 if (tokenResponse is null)
                 {
-                    //do we need to remove sessionId from index if tokenResponse is null? probably yes, to avoid trying to refresh every time.
+                    // Remove stale sessions from the ticket store and session index.
                     await sessionService.RemoveAsync(sessionId, cancellationToken);
                     continue;
                 }

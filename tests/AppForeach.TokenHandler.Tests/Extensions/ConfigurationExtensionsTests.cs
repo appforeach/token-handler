@@ -299,7 +299,7 @@ public class ConfigurationExtensionsTests
         Assert.NotNull(serviceProvider.GetService<ITicketStorageService>());
         Assert.NotNull(serviceProvider.GetService<ISessionService>());
         Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
-        Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
+        Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.IBackgroundTokenRefreshService>());
     }
 
     [Fact]
@@ -398,7 +398,7 @@ public class ConfigurationExtensionsTests
 
         using var provider = services.BuildServiceProvider();
         Assert.IsType<TokenService>(provider.GetService<ITokenService>());
-        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
+        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.IBackgroundTokenRefreshService>());
     }
 
     [Fact]
