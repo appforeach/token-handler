@@ -1,11 +1,11 @@
 using AppForeach.TokenHandler.BackgroundWorker.Options;
-using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
+using AppForeach.TokenHandler.Services;
 using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.BackgroundWorker;
 
 public class ExpiringTokensRefreshWorker(
-    IExpiringTokensRefreshService expiringSessionsRefreshService,
+    IBackgroundTokenRefreshService backgroundTokenRefreshService,
     IOptions<ExpiringTokensRefreshWorkerOptions> options) : BackgroundService
 {
     // Validated here rather than in ExecuteAsync: since .NET 10, BackgroundService runs
@@ -24,7 +24,7 @@ public class ExpiringTokensRefreshWorker(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await expiringSessionsRefreshService.HandleAsync(stoppingToken);
+            await backgroundTokenRefreshService.HandleAsync(stoppingToken);
             await Task.Delay(options.Value.PollingIntervalInMinutes, stoppingToken);
         }
     }

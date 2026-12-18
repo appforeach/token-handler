@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 namespace AppForeach.TokenHandler.Services;
 
 /// <summary>Stores authentication tickets under the token handler session identifier.</summary>
-public sealed class SessionStore(ITokenStorageService tokenStorage, IDataProtectionProvider dataProtectionProvider) : ITicketStore
+public sealed class SessionStore(ITicketStorageService ticketStorage, ISessionService sessionService, IDataProtectionProvider dataProtectionProvider) : ITicketStore
 {
     private readonly IDataProtector _ticketProtector = dataProtectionProvider.CreateProtector("AppForeach.TokenHandler.SessionStore.v1");
 
@@ -22,7 +22,7 @@ public sealed class SessionStore(ITokenStorageService tokenStorage, IDataProtect
     public async Task<AuthenticationTicket?> RetrieveAsync(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var storedTicket = await tokenStorage.GetTicketAsync(key);
+        var storedTicket = await ticketStorage.GetAsync(key);
         if (storedTicket is null)
             return null;
 
@@ -53,7 +53,7 @@ public sealed class SessionStore(ITokenStorageService tokenStorage, IDataProtect
     public Task RemoveAsync(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return tokenStorage.RemoveAsync(key);
+        return sessionService.RemoveAsync(key);
     }
 
     private Task WriteTicketAsync(string sessionId, AuthenticationTicket ticket)
@@ -61,6 +61,6 @@ public sealed class SessionStore(ITokenStorageService tokenStorage, IDataProtect
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         var serializedTicket = TicketSerializer.Default.Serialize(ticket);
         var protectedTicket = _ticketProtector.CreateProtector(sessionId).Protect(serializedTicket);
-        return tokenStorage.StoreTicketAsync(sessionId, protectedTicket, ticket.Properties.ExpiresUtc);
+        return ticketStorage.StoreAsync(sessionId, protectedTicket, ticket.Properties.ExpiresUtc);
     }
 }

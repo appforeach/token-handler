@@ -70,7 +70,7 @@ public class ConfigurationExtensionsTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => oidcOptions.Events.OnTokenValidated(context));
             Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                new SessionStore(storage.Object, new EphemeralDataProtectionProvider())
+                new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider())
                     .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
             return;
         }
@@ -287,7 +287,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersTokenRefreshServices()
+    public void AddTokenHandler_RegistersTokenLifecycleServices()
     {
         var services = new ServiceCollection();
 
@@ -295,9 +295,11 @@ public class ConfigurationExtensionsTests
 
         var serviceProvider = services.BuildServiceProvider();
         Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
-        Assert.NotNull(serviceProvider.GetService<ITokenRefreshService>());
+        Assert.NotNull(serviceProvider.GetService<ICacheService>());
+        Assert.NotNull(serviceProvider.GetService<ITicketStorageService>());
+        Assert.NotNull(serviceProvider.GetService<ISessionService>());
         Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
-        Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
+        Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Services.IBackgroundTokenRefreshService>());
     }
 
     [Fact]
@@ -369,13 +371,13 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersTokenRevocationService()
+    public void AddTokenHandler_RegistersTokenServiceForRevocation()
     {
         var services = new ServiceCollection();
 
         RegisterTokenHandler(services);
 
-        Assert.IsType<TokenRevocationService>(services.BuildServiceProvider().GetService<ITokenRevocationService>());
+        Assert.IsType<TokenService>(services.BuildServiceProvider().GetService<ITokenService>());
     }
 
     [Fact]
@@ -395,9 +397,8 @@ public class ConfigurationExtensionsTests
         });
 
         using var provider = services.BuildServiceProvider();
-        Assert.Null(provider.GetService<ITokenRevocationService>());
         Assert.IsType<TokenService>(provider.GetService<ITokenService>());
-        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh.IExpiringTokensRefreshService>());
+        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Services.IBackgroundTokenRefreshService>());
     }
 
     [Fact]

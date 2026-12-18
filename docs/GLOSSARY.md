@@ -8,7 +8,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Token handler endpoints** — The BFF's own HTTP endpoints: `/TokenHandler/login` (starts the OIDC login), `/TokenHandler/logout` (POST only) and `/TokenHandler/userinfo` (session profile JSON). Mapped by `UseTokenHandler`; prefix and paths in `TokenHandlerOptions.EndpointOptions` (`EndpointOptions`), implemented by the scoped `ILoginService`, `ILogoutService` and `IUserInfoService` services.
 
-**Token revocation** — Asking Keycloak to invalidate a token before it expires (RFC 7009, `{Authority}/protocol/openid-connect/revoke`). Logout revokes the session's refresh token through `ITokenRevocationService` (`TokenRevocationService`), best effort; in Keycloak this also ends the user's session. Access tokens are not revoked: APIs validate them locally.
+**Token revocation** — Asking Keycloak to invalidate a token before it expires (RFC 7009, `{Authority}/protocol/openid-connect/revoke`). Logout revokes the session's refresh token through `ITokenService.RevokeRefreshTokenAsync`, best effort; in Keycloak this also ends the user's session. Access tokens are not revoked: APIs validate them locally.
 
 **Post-logout redirect URI** — Where the browser ends up after logout (`TokenHandlerOptions.PostLogoutRedirectUri`, default `/`): a local path or an absolute http(s) URL such as the SPA's origin. Set at registration, never taken from the request. Not the OIDC signed-out callback (`/signout-callback-oidc`), which Keycloak returns to first.
 
@@ -30,9 +30,9 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Data Protection key ring** — The ASP.NET Core keys used to protect authentication cookies and server-side authentication tickets. The BFF stores them in Redis at `CacheOptions.DataProtectionKeysRedisKey` using the configured cache connection. Instances serving the same sessions share the key ring and application name.
 
-**Expiring-tokens refresh** — Proactive refresh of tokens that are close to expiry, independent of user requests. Logic in `ExpiringTokensRefreshService`, scheduled by `ExpiringTokensRefreshWorker`.
+**Expiring-tokens refresh** — Proactive refresh of tokens that are close to expiry, independent of user requests. Logic in `BackgroundTokenRefreshService`, scheduled by `ExpiringTokensRefreshWorker`.
 
-**Refresh window** — How long before expiry a token counts as "expiring" (`RefreshBeforeExpirationInMinutes`, default 5 minutes). Used by both the middleware and the worker via `ITokenRefreshService.ShouldRefresh`.
+**Refresh window** — How long before expiry a token counts as "expiring" (`RefreshBeforeExpirationInMinutes`, default 5 minutes). Used by both the middleware and the worker via `ITokenService.ShouldRefresh`.
 
 **Polling interval** — How often the worker scans the session index (`PollingIntervalInMinutes`, default 1 minute).
 
@@ -54,7 +54,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Access token** — Short-lived JWT presented to APIs. Its `exp` claim drives `ShouldRefresh`.
 
-**Refresh token** — Long-lived credential used to obtain a new access token without user interaction (`grant_type=refresh_token`, `TokenRefreshService`).
+**Refresh token** — Long-lived credential used to obtain a new access token without user interaction (`grant_type=refresh_token`, `TokenService`).
 
 **ID token** — JWT describing the signed-in user. Kept alongside the access and refresh tokens.
 

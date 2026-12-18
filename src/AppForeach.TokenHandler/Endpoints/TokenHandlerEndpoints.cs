@@ -1,5 +1,7 @@
 namespace AppForeach.TokenHandler.Endpoints;
 
+//TODO destroy this, 3 fields pure for tests, method naming can be moved. DefaultRouteKey should become an option
+
 /// <summary>Names of the token handler endpoints.</summary>
 internal static class TokenHandlerEndpoints
 {

@@ -136,7 +136,7 @@ Successful OIDC token validation MUST create the token session and establish its
 - **THEN** the token handler event implementation is installed and the host event callbacks are not invoked
 
 ### Requirement: Authentication tickets are stored server-side
-The BFF MUST store authentication tickets server-side behind an opaque cookie identifier. The ticket store key MUST be the token session ID.
+The BFF MUST store authentication tickets server-side behind an opaque cookie identifier. The ticket store key MUST be the token session ID. Removing a stored ticket during sign-out MUST also remove its token response and session index entry.
 
 #### Scenario: Ticket is stored using the token session ID
 - **GIVEN** OIDC validation has created a token session and associated its ID with the ticket
@@ -156,7 +156,7 @@ The BFF MUST store authentication tickets server-side behind an opaque cookie id
 #### Scenario: Ticket removal removes the associated session
 - **GIVEN** a stored ticket is removed during sign-out
 - **WHEN** the ticket store processes removal
-- **THEN** the ticket and its token session index entry are removed through the token service
+- **THEN** the ticket, token response, and session index entry for that session ID are removed
 
 ### Requirement: Server-side authentication tickets are cryptographically protected
 The BFF MUST encrypt and integrity-protect stored authentication tickets on creation and renewal. Protection MUST bind each ticket to its token session ID. An unreadable or unverifiable ticket MUST be treated as an unavailable session.
@@ -271,3 +271,22 @@ When a host that registered the BFF adds the token handler to its request pipeli
 #### Scenario: A caller stores an initial token response
 - **WHEN** a caller uses the `StoreAsync` overload without a session ID
 - **THEN** storage generates a session ID, saves and indexes the token response under that ID, and returns it
+
+### Requirement: Token and ticket storage have separate contracts
+The library MUST expose `ITokenStorageService` for token responses and session enumeration, and `ITicketStorageService` for stored authentication ticket bytes. Ticket operations MUST NOT be members of `ITokenStorageService`.
+
+#### Scenario: A caller stores and retrieves tokens
+- **WHEN** a caller uses `ITokenStorageService` with a session ID
+- **THEN** it can store and retrieve the session's token response and enumerate indexed session IDs
+
+#### Scenario: A caller stores and retrieves a ticket
+- **WHEN** a caller uses `ITicketStorageService` with a session ID and expiration
+- **THEN** it can store and retrieve the ticket bytes under that ID with the supplied expiration
+
+### Requirement: Existing server-side sessions remain readable after storage separation
+The library MUST continue to resolve previously stored token responses and protected tickets using their existing session IDs and expiration behavior.
+
+#### Scenario: Session was created before the storage split
+- **GIVEN** a session's token response and protected ticket were stored before the change
+- **WHEN** a valid cookie for that session is presented after the change
+- **THEN** the BFF retrieves the ticket and token response for the same session ID

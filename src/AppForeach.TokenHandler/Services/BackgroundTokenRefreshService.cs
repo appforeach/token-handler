@@ -1,11 +1,17 @@
 ﻿using Microsoft.Extensions.Logging;
 
-namespace AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
+namespace AppForeach.TokenHandler.Services;
 
-internal class ExpiringTokensRefreshService(
+public interface IBackgroundTokenRefreshService
+{
+    Task HandleAsync(CancellationToken cancellationToken);
+}
+
+internal class BackgroundTokenRefreshService(
     ITokenStorageService tokenStorageService,
-    ITokenRefreshService tokenRefreshService,
-    ILogger<ExpiringTokensRefreshService> logger) : IExpiringTokensRefreshService
+    ISessionService sessionService,
+    ITokenService tokenService,
+    ILogger<BackgroundTokenRefreshService> logger) : IBackgroundTokenRefreshService
 {
     public async Task HandleAsync(CancellationToken cancellationToken)
     {
@@ -20,18 +26,18 @@ internal class ExpiringTokensRefreshService(
                 var tokenResponse = await tokenStorageService.GetAsync(sessionId, cancellationToken);
                 if (tokenResponse is null)
                 {
-                    //do we need to remove sessionId from index if tokenResponse is null? probably yes, to avoid trying to refresh every time.
-                    await tokenStorageService.RemoveAsync(sessionId, cancellationToken);
+                    // Remove stale sessions from the ticket store and session index.
+                    await sessionService.RemoveAsync(sessionId, cancellationToken);
                     continue;
                 }
 
-                if (!tokenRefreshService.ShouldRefresh(tokenResponse))
+                if (!tokenService.ShouldRefresh(tokenResponse))
                 {
                     logger.LogDebug("Token for session {SessionId} does not need refresh.", sessionId);
                     continue;
                 }
 
-                var refreshedToken = await tokenRefreshService.RefreshAsync(tokenResponse, cancellationToken);
+                var refreshedToken = await tokenService.RefreshAsync(tokenResponse, cancellationToken);
                 if (refreshedToken is null)
                 {
                     logger.LogWarning("Token refresh failed for session {SessionId}.", sessionId);
@@ -48,3 +54,4 @@ internal class ExpiringTokensRefreshService(
         }
     }
 }
+

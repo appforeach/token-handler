@@ -68,7 +68,7 @@ The BFF encrypts and verifies server-side authentication tickets through the sam
 
 Users with an existing unprotected ticket must sign in again after upgrading.
 
-Code that constructs `SessionStore` directly must pass the application's `IDataProtectionProvider` as the second constructor argument. `AddTokenHandler` supplies it through dependency injection.
+Code that constructs `SessionStore` directly must pass an `ITicketStorageService`, an `ISessionService`, and the application's `IDataProtectionProvider`. `AddTokenHandler` supplies them through dependency injection.
 
 ### Token exchange
 
@@ -191,7 +191,7 @@ dotnet run
 
 `ITokenService.GetAccessToken(sessionId, cancellationToken)` handles access-token lookup and request-time refresh. Hosts can override it by registering their implementation before `AddTokenHandler`.
 
-To create a session, call `ITokenStorageService.StoreAsync(tokenResponse, cancellationToken)`. It returns the generated session ID after saving the token response. Use the overload that takes a session ID when updating existing tokens. Custom storage implementations must support both overloads. Hosts that construct `SessionStore` pass an `ITokenStorageService`, which it uses to store and renew tickets under the same session ID.
+To create a token session, call `ITokenStorageService.StoreAsync(tokenResponse, cancellationToken)`. It returns the generated session ID after saving the token response. Use the overload that takes a session ID when updating existing tokens. Custom token storage implementations must support both overloads. Ticket bytes are stored separately through `ITicketStorageService`, keyed by that same session ID. Code that previously called `StoreTicketAsync` or `GetTicketAsync` on `ITokenStorageService` must migrate to `ITicketStorageService.StoreAsync` or `ITicketStorageService.GetAsync`; ticket removal and session removal are coordinated by the library.
 
 Existing cookies and Redis records are compatible with this change when the BFF keeps the same Data Protection and Redis configuration.
 

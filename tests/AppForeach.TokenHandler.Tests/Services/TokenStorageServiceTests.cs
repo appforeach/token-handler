@@ -1,7 +1,12 @@
 using AppForeach.TokenHandler.Services;
+using AppForeach.TokenHandler.Extensions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using System.Security.Claims;
+using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Services;
 
@@ -10,7 +15,7 @@ public class TokenStorageServiceTests
     [Fact]
     public async Task StoreAsync_WithoutSessionId_StoresAndIndexesTheGeneratedSession()
     {
-        var storage = new TokenStorageService(new TestHybridCache(), new TestDistributedCache());
+        var storage = new TokenStorageService(new CacheService(new TestHybridCache(), new TestDistributedCache()));
         var tokens = new OpenIdConnectMessage { AccessToken = "access-token" };
 
         var sessionId = await storage.StoreAsync(tokens);
@@ -25,7 +30,7 @@ public class TokenStorageServiceTests
     {
         var cache = new TestHybridCache();
         var distributedCache = new TestDistributedCache();
-        var store = new TokenStorageService(cache, distributedCache);
+        var store = new TokenStorageService(new CacheService(cache, distributedCache));
         var tokenResponse = new OpenIdConnectMessage
         {
             AccessToken = "access-token",
@@ -47,7 +52,7 @@ public class TokenStorageServiceTests
     {
         var cache = new TestHybridCache();
         var distributedCache = new TestDistributedCache();
-        var store = new TokenStorageService(cache, distributedCache);
+        var store = new TokenStorageService(new CacheService(cache, distributedCache));
         await store.StoreAsync("session-1", new OpenIdConnectMessage { AccessToken = "access-token" });
 
         await store.RemoveAsync("session-1");
@@ -60,20 +65,64 @@ public class TokenStorageServiceTests
     }
 
     [Fact]
+    public async Task ExistingTokenAndIndexKeysRemainReadableAfterStorageSplit()
+    {
+        const string sessionId = "legacy-session";
+        var hybridCache = new TestHybridCache();
+        var distributedCache = new TestDistributedCache();
+        await hybridCache.SetAsync(sessionId, new OpenIdConnectMessage { AccessToken = "legacy-access" });
+        distributedCache.Set("token-handler:sessions", System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new[] { sessionId }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), new DistributedCacheEntryOptions());
+        var storage = new TokenStorageService(new CacheService(hybridCache, distributedCache));
+
+        Assert.Equal("legacy-access", (await storage.GetAsync(sessionId))?.AccessToken);
+        Assert.Equal(new[] { sessionId }, await storage.GetSessionIdsAsync());
+    }
+
+    [Fact]
+    public async Task ExistingTokenAndProtectedTicketRecordsRemainReadableAndHonorExpiration()
+    {
+        const string sessionId = "legacy-session";
+        var hybridCache = new TestHybridCache();
+        var distributedCache = new TestDistributedCache();
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(10);
+        var provider = new EphemeralDataProtectionProvider();
+        var ticket = new AuthenticationTicket(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionExtensions.SessionIdClaimType, sessionId)], "Cookies")),
+            new AuthenticationProperties { ExpiresUtc = expiresAt },
+            "Cookies");
+        var protectedBytes = provider.CreateProtector("AppForeach.TokenHandler.SessionStore.v1")
+            .CreateProtector(sessionId)
+            .Protect(TicketSerializer.Default.Serialize(ticket));
+
+        await hybridCache.SetAsync(sessionId, new OpenIdConnectMessage { AccessToken = "legacy-access" });
+        distributedCache.Set("token-handler:sessions", System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new[] { sessionId }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), new DistributedCacheEntryOptions());
+        distributedCache.Set("token-handler:ticket:" + sessionId, protectedBytes, new DistributedCacheEntryOptions { AbsoluteExpiration = expiresAt });
+        var cache = new CacheService(hybridCache, distributedCache);
+        var store = new SessionStore(new TicketStorageService(cache), Mock.Of<ISessionService>(), provider);
+
+        Assert.Equal("legacy-access", (await new TokenStorageService(cache).GetAsync(sessionId))?.AccessToken);
+        Assert.Equal(sessionId, (await store.RetrieveAsync(sessionId))?.Principal.FindFirst(SessionExtensions.SessionIdClaimType)?.Value);
+
+        distributedCache.Set("token-handler:ticket:" + sessionId, protectedBytes, new DistributedCacheEntryOptions { AbsoluteExpiration = DateTimeOffset.UtcNow.AddMinutes(-1) });
+        Assert.Null(await store.RetrieveAsync(sessionId));
+    }
+
+    [Fact]
     public async Task TicketOperations_UseTheExistingCacheKey()
     {
         const string ticketKey = "token-handler:ticket:session-1";
         var distributedCache = new TestDistributedCache();
-        var store = new TokenStorageService(new TestHybridCache(), distributedCache);
+        var cache = new CacheService(new TestHybridCache(), distributedCache);
+        var store = new TicketStorageService(cache);
         var payload = new byte[] { 1, 2, 3, 4 };
-        await store.StoreAsync("session-1", new OpenIdConnectMessage { AccessToken = "access-token" });
-
-        await store.StoreTicketAsync("session-1", payload, DateTimeOffset.UtcNow.AddMinutes(10));
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(10);
+        await store.StoreAsync("session-1", payload, expiresAt);
 
         Assert.Equal(payload, distributedCache.Get(ticketKey));
+        Assert.Equal(expiresAt, distributedCache.LastOptions?.AbsoluteExpiration);
         var existingPayload = new byte[] { 5, 6, 7 };
         distributedCache.Set(ticketKey, existingPayload, new DistributedCacheEntryOptions());
-        Assert.Equal(existingPayload, await store.GetTicketAsync("session-1"));
+        Assert.Equal(existingPayload, await store.GetAsync("session-1"));
         await store.RemoveAsync("session-1");
         Assert.Null(distributedCache.Get(ticketKey));
     }
@@ -81,8 +130,18 @@ public class TokenStorageServiceTests
     private sealed class TestDistributedCache : IDistributedCache
     {
         private readonly Dictionary<string, byte[]> _values = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, DateTimeOffset?> _expirations = new(StringComparer.Ordinal);
+        public DistributedCacheEntryOptions? LastOptions { get; private set; }
 
-        public byte[]? Get(string key) => _values.TryGetValue(key, out var value) ? value : null;
+        public byte[]? Get(string key)
+        {
+            if (_expirations.TryGetValue(key, out var expiresAt) && expiresAt <= DateTimeOffset.UtcNow)
+            {
+                Remove(key);
+                return null;
+            }
+            return _values.TryGetValue(key, out var value) ? value : null;
+        }
 
         public Task<byte[]?> GetAsync(string key, CancellationToken token = default) =>
             Task.FromResult(Get(key));
@@ -93,7 +152,11 @@ public class TokenStorageServiceTests
 
         public Task RefreshAsync(string key, CancellationToken token = default) => Task.CompletedTask;
 
-        public void Remove(string key) => _values.Remove(key);
+        public void Remove(string key)
+        {
+            _values.Remove(key);
+            _expirations.Remove(key);
+        }
 
         public Task RemoveAsync(string key, CancellationToken token = default)
         {
@@ -101,8 +164,12 @@ public class TokenStorageServiceTests
             return Task.CompletedTask;
         }
 
-        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) =>
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
+        {
+            LastOptions = options;
             _values[key] = value;
+            _expirations[key] = options.AbsoluteExpiration;
+        }
 
         public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
         {

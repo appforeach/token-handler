@@ -2,7 +2,6 @@ using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Services.Date_Time_Provider;
-using AppForeach.TokenHandler.Services.Expiring_Sessions_Refresh;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -23,7 +22,7 @@ namespace AppForeach.TokenHandler.Extensions;
 public static class ConfigurationExtensions
 {
     /// <summary>
-    /// Name of the <see cref="HttpClient"/> the token handler uses to call the token endpoint (refresh).
+    /// Name of the <see cref="HttpClient"/> the token handler uses to call the token and revocation endpoints.
     /// </summary>
     public const string TokenHandlerHttpClientName = "TokenHandler";
 
@@ -42,12 +41,14 @@ public static class ConfigurationExtensions
                 redisOptions.Configuration = tokenHandlerOptions.Value.CacheOptions.RedisConnectionString);
 
         services.AddHybridCache();
+        services.TryAddSingleton<ICacheService, CacheService>();
+        services.TryAddSingleton<ITicketStorageService, TicketStorageService>();
+        services.TryAddSingleton<ISessionService, SessionService>();
         services.AddHttpClient(TokenHandlerHttpClientName);
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.TryAddSingleton<ITokenService, TokenService>();
-        services.TryAddSingleton<ITokenRefreshService, TokenRefreshService>();
-        services.TryAddSingleton<IExpiringTokensRefreshService, ExpiringTokensRefreshService>();
+        services.TryAddSingleton<IBackgroundTokenRefreshService, BackgroundTokenRefreshService>();
         return services;
     }
 
@@ -68,8 +69,6 @@ public static class ConfigurationExtensions
                 keyOptions.XmlRepository = new RedisXmlRepository(() => redis.GetDatabase(), tokenHandlerOptions.Value.CacheOptions.DataProtectionKeysRedisKey);
             });
 
-        // Only the BFF logs users out; the refresh worker never revokes.
-        services.TryAddSingleton<ITokenRevocationService, TokenRevocationService>();
         services.TryAddScoped<ILoginService, LoginService>();
         services.TryAddScoped<ILogoutService, LogoutService>();
         services.TryAddScoped<IUserInfoService, UserInfoService>();

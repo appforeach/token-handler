@@ -7,9 +7,16 @@ using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Services;
 
+/// <summary>Ends the current token handler session.</summary>
+public interface ILogoutService
+{
+    Task<IResult> LogoutAsync(HttpContext httpContext);
+}
+
 public class LogoutService(
     ITokenStorageService tokenStorage,
-    ITokenRevocationService tokenRevocation,
+    ISessionService sessionService,
+    ITokenService tokenService,
     ILogger<LogoutService> logger,
     IOptions<TokenHandlerOptions> tokenHandlerOptions) : ILogoutService
 {
@@ -59,7 +66,7 @@ public class LogoutService(
 
         if (sessionId is not null)
         {
-            await tokenStorage.RemoveAsync(sessionId);
+            await sessionService.RemoveAsync(sessionId);
         }
         if (hasSessionCookie)
         {
@@ -107,7 +114,7 @@ public class LogoutService(
 
         try
         {
-            if (!await tokenRevocation.RevokeRefreshTokenAsync(refreshToken, timeout.Token))
+            if (!await tokenService.RevokeRefreshTokenAsync(refreshToken, timeout.Token))
             {
                 logger.LogWarning("The identity provider did not revoke the session's refresh token; logout continues.");
             }
@@ -118,3 +125,4 @@ public class LogoutService(
         }
     }
 }
+
