@@ -42,7 +42,7 @@ internal static class Extensions
             })
             .WithName(routeNamePrefix + options.LoginPath.Trim('/'))
             .AllowAnonymous();
-        MapOtherMethodsNotAllowed(app, loginRoute, HttpMethods.Get);
+        app.MapOtherMethodsNotAllowed(loginRoute, HttpMethods.Get);
 
         app.MapPost(logoutRoute, (HttpContext context, ILogoutService logoutService) =>
             {
@@ -50,7 +50,7 @@ internal static class Extensions
             })
             .WithName(routeNamePrefix + options.LogoutPath.Trim('/'))
             .AllowAnonymous();
-        MapOtherMethodsNotAllowed(app, logoutRoute, HttpMethods.Post);
+        app.MapOtherMethodsNotAllowed(logoutRoute, HttpMethods.Post);
 
         app.MapGet(userInfoRoute, (HttpContext context, IUserInfoService userInfoService) =>
             {
@@ -58,12 +58,12 @@ internal static class Extensions
             })
             .WithName(routeNamePrefix + options.UserInfoPath.Trim('/'))
             .RequireAuthorization(SessionPolicy);
-        MapOtherMethodsNotAllowed(app, userInfoRoute, HttpMethods.Get);
+        app.MapOtherMethodsNotAllowed(userInfoRoute, HttpMethods.Get);
 
         return app;
     }
 
-    private static void MapOtherMethodsNotAllowed(IEndpointRouteBuilder endpoints, string path, params string[] allowedMethods)
+    private static void MapOtherMethodsNotAllowed(this IEndpointRouteBuilder endpoints, string path, params string[] allowedMethods)
     {
         var allow = string.Join(", ", allowedMethods);
 
