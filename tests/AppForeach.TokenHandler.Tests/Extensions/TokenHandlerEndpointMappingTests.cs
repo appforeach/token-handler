@@ -45,6 +45,14 @@ public class TokenHandlerEndpointMappingTests
     }
 
     [Fact]
+    public void UseTokenHandler_EndpointNamesTrimOuterPathSlashes()
+    {
+        var endpoints = MapEndpoints(options => options.LogoutPath = "/signed-out/");
+
+        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.signed-out"));
+    }
+
+    [Fact]
     public void UseTokenHandler_LoginAndLogoutAllowAnonymous_UserInfoRequiresTheSession()
     {
         var endpoints = MapEndpoints();

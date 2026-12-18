@@ -196,7 +196,7 @@ The BFF MUST persist ASP.NET Core Data Protection keys in Redis using the connec
 - **THEN** the receiving instance can unprotect the cookie
 
 ### Requirement: Endpoint routes are configured at BFF registration
-The token handler options MUST hold the route prefix and endpoint paths, configured in the BFF registration callback. The defaults MUST be prefix `/TokenHandler` and paths `login`, `logout`, and `userinfo`. Each route name MUST consist of the prefix without outer slashes, a dot, and the corresponding configured path verbatim.
+The token handler options MUST hold the route prefix and endpoint paths, configured in the BFF registration callback. The defaults MUST be prefix `/TokenHandler` and paths `login`, `logout`, and `userinfo`. Each route name MUST consist of the prefix without outer slashes, a dot, and the corresponding configured path with outer slashes removed.
 
 #### Scenario: Default routes are used
 - **GIVEN** the BFF registration does not change the endpoint routes
@@ -207,6 +207,11 @@ The token handler options MUST hold the route prefix and endpoint paths, configu
 - **GIVEN** the BFF registration sets the route prefix to `/bff` and paths to `sign-in`, `signout`, and `me`
 - **WHEN** the host adds the token handler to its request pipeline
 - **THEN** the endpoints are served at `/bff/sign-in`, `/bff/signout`, and `/bff/me` with names `bff.sign-in`, `bff.signout`, and `bff.me`
+
+#### Scenario: Outer path slashes are removed from route names
+- **GIVEN** the BFF registration sets the logout path to `/signed-out/`
+- **WHEN** the host adds the token handler to its request pipeline
+- **THEN** the logout endpoint route name is `TokenHandler.signed-out`
 
 #### Scenario: A custom route replaces the default one
 - **GIVEN** the BFF registration sets the route prefix to `/bff` and the login path to `sign-in`

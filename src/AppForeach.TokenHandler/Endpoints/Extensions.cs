@@ -39,7 +39,7 @@ internal static class Extensions
                 var returnUrl = context.Request.Query["returnUrl"].FirstOrDefault();
                 return context.RequestServices.GetRequiredService<ILoginService>().LoginAsync(context, returnUrl);
             }))
-            .WithName(routeNamePrefix + options.LoginPath)
+            .WithName(routeNamePrefix + options.LoginPath.Trim('/'))
             .AllowAnonymous();
         MapOtherMethodsNotAllowed(group, options.LoginPath, HttpMethods.Get);
 
@@ -49,7 +49,7 @@ internal static class Extensions
             {
                 return context.RequestServices.GetRequiredService<ILogoutService>().LogoutAsync(context);
             }))
-            .WithName(routeNamePrefix + options.LogoutPath)
+            .WithName(routeNamePrefix + options.LogoutPath.Trim('/'))
             .AllowAnonymous();
         MapOtherMethodsNotAllowed(group, options.LogoutPath, HttpMethods.Post);
 
@@ -58,7 +58,7 @@ internal static class Extensions
             {
                 return context.RequestServices.GetRequiredService<IUserInfoService>().GetUserInfoAsync(context);
             }))
-            .WithName(routeNamePrefix + options.UserInfoPath)
+            .WithName(routeNamePrefix + options.UserInfoPath.Trim('/'))
             .RequireAuthorization(SessionPolicy);
         MapOtherMethodsNotAllowed(group, options.UserInfoPath, HttpMethods.Get);
 
