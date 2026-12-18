@@ -506,7 +506,9 @@ public class ConfigurationExtensionsTests
     public void UseTokenHandler_ReturnsTheAppAndMapsTheEndpoints()
     {
         // Arrange
-        using var app = WebApplication.CreateSlimBuilder().Build();
+        var builder = WebApplication.CreateSlimBuilder();
+        RegisterTokenHandler(builder.Services);
+        using var app = builder.Build();
 
         // Act
         var result = app.UseTokenHandler();
@@ -519,9 +521,7 @@ public class ConfigurationExtensionsTests
             .OfType<string>()
             .ToList();
         Assert.Equal(
-            [AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LoginEndpointName,
-             AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.LogoutEndpointName,
-             AppForeach.TokenHandler.Endpoints.TokenHandlerEndpoints.UserInfoEndpointName],
+            ["TokenHandler.login", "TokenHandler.logout", "TokenHandler.userinfo"],
             names);
     }
 

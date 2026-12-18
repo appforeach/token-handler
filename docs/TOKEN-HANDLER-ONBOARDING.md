@@ -25,7 +25,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | Infrastructure and session cookie options: refresh window, Redis connection, session cookie name, and cookie attributes/lifetime | `TokenHandlerOptions.CookieOptions` |
 | Opaque cookie → server-side ticket/session → bearer swap, inline refresh | [Middleware/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Middleware/SessionTokenMiddleware.cs), [Services/SessionStore.cs](../src/AppForeach.TokenHandler/Services/SessionStore.cs) |
 | `TokenHandlerEndpointOptions` (route prefix and paths, and their validation) | [Options/TokenHandlerEndpointOptions.cs](../src/AppForeach.TokenHandler/Options/TokenHandlerEndpointOptions.cs) |
-| How `UseTokenHandler` maps the endpoints | [Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs](../src/AppForeach.TokenHandler/Extensions/TokenHandlerEndpointRouteBuilderExtensions.cs) |
+| How `UseTokenHandler` maps the endpoints | [Endpoints/Extensions.cs](../src/AppForeach.TokenHandler/Endpoints/Extensions.cs) |
 | `/TokenHandler/login`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Services](../src/AppForeach.TokenHandler/Services) |
 | Tokens and the session index in Redis | [Services/Token Storage/TokenStorageService.cs](../src/AppForeach.TokenHandler/Services/Token%20Storage/TokenStorageService.cs) |
 | Access-token lookup, refresh, and refresh-token revocation | [Services/Token Service/TokenService.cs](../src/AppForeach.TokenHandler/Services/Token%20Service/TokenService.cs) |

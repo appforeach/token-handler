@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Endpoints;
 using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
@@ -141,7 +142,7 @@ public static class ConfigurationExtensions
     /// It needs the services registered by <see cref="AddTokenHandler"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The endpoint routes are invalid (a null prefix, an empty path, or two paths that are the same), or required
+    /// The endpoint routes are invalid (a null prefix, an empty path or name, or two paths that are the same), or required
     /// Redis or OIDC settings are missing.
     /// </exception>
     public static WebApplication UseTokenHandler(this WebApplication app)
@@ -156,3 +157,4 @@ public static class ConfigurationExtensions
         return app;
     }
 }
+
