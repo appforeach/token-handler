@@ -6,7 +6,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Token Handler** — The pattern (and this library) in which the browser never sees OAuth tokens. The server keeps them and attaches them to outgoing requests. Entry point: `AddTokenHandler` / `UseTokenHandler` in `ConfigurationExtensions.cs`.
 
-**Token handler endpoints** — The BFF's own HTTP endpoints: `/TokenHandler/authorize` (starts the OIDC login), `/TokenHandler/logout` (POST only) and `/TokenHandler/userinfo` (placeholder). Mapped by `UseTokenHandler`; prefix and paths in `TokenHandlerOptions.EndpointOptions` (`TokenHandlerEndpointOptions`), handlers in `TokenHandlerEndpoints`. They replaced `TokenHandlerController`, which is kept as `LegacyTokenHandlerController` and no longer routed.
+**Token handler endpoints** — The BFF's own HTTP endpoints: `/TokenHandler/authorize` (starts the OIDC login), `/TokenHandler/logout` (POST only) and `/TokenHandler/userinfo` (placeholder). Mapped by `UseTokenHandler`; prefix and paths in `TokenHandlerOptions.EndpointOptions` (`TokenHandlerEndpointOptions`), handlers in `TokenHandlerEndpoints`.
 
 **Token revocation** — Asking Keycloak to invalidate a token before it expires (RFC 7009, `{Authority}/protocol/openid-connect/revoke`). Logout revokes the session's refresh token through `ITokenRevocationService` (`TokenRevocationService`), best effort; in Keycloak this also ends the user's session. Access tokens are not revoked: APIs validate them locally.
 
