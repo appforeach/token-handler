@@ -32,8 +32,6 @@ public class LogoutService(
     /// <summary>How long logout waits for the identity provider to revoke the refresh token.</summary>
     internal static readonly TimeSpan RevocationTimeout = TimeSpan.FromSeconds(5);
 
-    //TODO configure valid url for logut in idp
-
     /// <summary>
     /// Ends the session named by the configured cookie, in this order:
     /// <list type="number">
