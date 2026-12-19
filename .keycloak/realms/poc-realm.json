@@ -291,7 +291,7 @@
         "access.token.lifespan": "600",
         "client.secret.creation.time": "1234567890",
         "standard.token.exchange.enabled": "true",
-        "post.logout.redirect.uris": "+"
+        "post.logout.redirect.uris": "https://localhost:3000/gateway/signout-callback-oidc"
       },
       "defaultClientScopes": [
         "email",

@@ -105,7 +105,7 @@ app.MapReverseProxy();
 
 - Confidential client with Standard flow (authorization code) enabled.
 - Valid redirect URIs include the configured callback path (Poc.Yarp uses `/gateway/signin-oidc`; its client allows `http://localhost:5198/*` and, for the `https` launch profile, `https://localhost:7064/*`).
-- Valid post logout redirect URIs include the configured signed-out callback path (Poc.Yarp uses `/gateway/signout-callback-oidc`; the client sets `post.logout.redirect.uris` to `+`, i.e. the same list as the redirect URIs).
+- Valid post logout redirect URIs include the exact public signed-out callback URL. Poc.Yarp uses `https://localhost:3000/gateway/signout-callback-oidc`; `.keycloak/realms/poc-realm.json` explicitly allows that URL for the `bff` client. Keycloak imports this file only when creating the realm, so update **Clients → bff → Settings → Valid post logout redirect URIs** on an existing realm.
 - Every scope in `AdditionalScopes` is one of the client's optional client scopes.
 
 **Frontend contract**
@@ -197,7 +197,7 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 | Worker logs `Token refresh failed` | Refresh token expired, or wrong client secret. |
 | Frontend calls arrive without the cookie | `credentials: 'include'` is missing, or the BFF runs on plain http under a host other than `localhost` (the cookie is `Secure`). |
 | Keycloak rejects the login with a `redirect_uri` error (with .NET's pushed authorization requests it shows up as an `OpenIdConnectProtocolException` on the BFF's error page) | `<bff origin>/signin-oidc` isn't in the client's Valid redirect URIs. The realm JSON is imported only once, so a Keycloak that already has the realm needs the URI added in the admin console (or `docker-compose down -v`). |
-| Logout ends on Keycloak's "Invalid redirect uri" page | `<bff origin>/signout-callback-oidc` isn't in the client's Valid post logout redirect URIs (the realm JSON sets `+`; an older imported realm needs it set in the admin console). |
+| Logout ends on Keycloak's "Invalid redirect uri" page | The exact signed-out callback URL sent as `post_logout_redirect_uri` isn't in the `bff` client's Valid post logout redirect URIs. Poc.Yarp's URL is `https://localhost:3000/gateway/signout-callback-oidc`; update it in the admin console if the realm was already imported. |
 | After logout, login doesn't ask for a password | Keycloak wasn't reached at logout: look for the BFF warning "Signing out at the identity provider failed". |
 | Logout answers 405 | It was a GET (a link or `window.location`). Logout is POST-only: submit a form. |
 
