@@ -39,6 +39,7 @@ public class TokenHandlerPipelineTests
     private const string IdpAuthorizationEndpoint = "https://idp.test/auth";
     private const string IdpEndSessionEndpoint = "https://idp.test/logout";
     private const string IdpTokenEndpoint = "https://idp.test/realms/poc/protocol/openid-connect/token";
+    private const string IdpParEndpoint = "https://idp.test/par";
     private const string IdpRevocationEndpoint = "https://idp.test/realms/poc/protocol/openid-connect/revoke";
     private const string Proxied = "proxied";
     private const string WhoAmIPath = "/test/whoami";
@@ -533,18 +534,85 @@ public class TokenHandlerPipelineTests
         Assert.Empty(host.Idp.Requests);
     }
 
-    [Fact]
-    public async Task Login_PutsNoTokenInAnyCookie_AndStoresTheTokensForTheSession()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Login_ApprovedHintsOverrideDefaultsOnlyForTheirChallenge(bool enablePar)
     {
-        await using var host = await StartHostAsync();
+        await using var host = await StartHostAsync(enablePar: enablePar, configure: options =>
+        {
+            options.AllowedOidcParameters = ["acr_values", "kc_idp_hint"];
+            var configureOidc = options.ConfigureOidcOptions;
+            options.ConfigureOidcOptions = oidc =>
+            {
+                configureOidc!(oidc);
+                oidc.AdditionalAuthorizationParameters["acr_values"] = "default";
+            };
+        });
+
+        async Task<System.Collections.Specialized.NameValueCollection> Challenge(string query)
+        {
+            using var response = await host.Client.GetAsync("/TokenHandler/login" + query);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            return System.Web.HttpUtility.ParseQueryString(response.Headers.Location!.Query);
+        }
+
+        var first = await Challenge("?acr_values=example%20mfa&kc_idp_hint=partner&state=spoof&client_id=spoof&redirect_uri=spoof&response_type=spoof&nonce=spoof&code_challenge=spoof&unused=ignored");
+        var second = await Challenge("?acr_values=&ACR_VALUES=duplicate");
+        var concurrent = await Task.WhenAll(Challenge("?acr_values=one"), Challenge("?acr_values=two"));
+        var messages = enablePar
+            ? host.Idp.Requests.Where(request => request.Uri == IdpParEndpoint).Select(request => request.Form).ToArray()
+            : new[] { first, second, concurrent[0], concurrent[1] };
+
+        Assert.Equal(4, messages.Length);
+        Assert.Equal("example mfa", messages[0]["acr_values"]);
+        Assert.Equal("partner", messages[0]["kc_idp_hint"]);
+        Assert.Equal("default", messages[1]["acr_values"]);
+        Assert.Null(messages[1]["kc_idp_hint"]);
+        Assert.Equal(new[] { "one", "two" }, messages.Skip(2).Select(message => message["acr_values"]).Order().ToArray());
+        foreach (var message in messages)
+        {
+            Assert.Equal("bff", message["client_id"]);
+            Assert.Equal("code", message["response_type"]);
+            Assert.EndsWith("/signin-oidc", message["redirect_uri"]);
+            Assert.NotNull(message["state"]);
+            Assert.NotEqual("spoof", message["state"]);
+            Assert.NotNull(message["nonce"]);
+            Assert.NotEqual("spoof", message["nonce"]);
+            Assert.NotNull(message["code_challenge"]);
+            Assert.NotEqual("spoof", message["code_challenge"]);
+            Assert.Null(message["unused"]);
+            Assert.Null(message["returnUrl"]);
+        }
+
+        if (enablePar)
+            Assert.Equal("urn:example:request", first["request_uri"]);
+    }
+
+    [Theory]
+    [InlineData(false, null, "/")]
+    [InlineData(false, "/home?tab=profile#details", "/home?tab=profile#details")]
+    [InlineData(true, "/dashboard/profile", "/dashboard/profile")]
+    [InlineData(true, "https://frontend.example/app/orders?sort=date#latest", "https://frontend.example/app/orders?sort=date#latest")]
+    [InlineData(false, "https://frontend.example/app/orders", "/")]
+    [InlineData(true, "https://frontend.example/application", "/")]
+    public async Task Login_PutsNoTokenInAnyCookie_AndStoresTheTokensForTheSession(bool allowExternal, string? returnUrl, string expected)
+    {
+        await using var host = await StartHostAsync(configure: options =>
+        {
+            options.AllowedRedirectUrls = allowExternal ? ["https://frontend.example/app"] : [];
+            options.AllowedOidcParameters = ["acr_values"];
+        });
 
         // Start the code flow: the BFF redirects to the IdP and sets its correlation and nonce cookies.
-        var challenge = await host.Client.GetAsync("/TokenHandler/login");
+        var challenge = await host.Client.GetAsync("/TokenHandler/login?acr_values=partner%20mfa"
+            + (returnUrl is null ? "" : "&returnUrl=" + Uri.EscapeDataString(returnUrl)));
         var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
+        Assert.Equal("partner mfa", authorizeQuery["acr_values"]);
         host.Idp.Nonce = authorizeQuery["nonce"];
 
         // The IdP posts the code back (form_post); the BFF redeems it at the stub token endpoint.
-        var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc")
+        var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc?returnUrl=https%3A%2F%2Fevil.test")
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
@@ -556,6 +624,7 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.SendAsync(callback);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(expected, response.Headers.Location?.OriginalString);
         var setCookies = response.Headers.GetValues("Set-Cookie").ToList();
         var storedSession = host.Storage.Sessions.Single(session => session.Value.AccessToken == StubIdentityProvider.AccessToken);
         var sessionId = storedSession.Key;
@@ -746,7 +815,7 @@ public class TokenHandlerPipelineTests
         bool useRealTokenStorage = false,
         InMemoryTokenStorage? sharedStorage = null,
         IConnectionMultiplexer? sharedRedis = null,
-        Action<IServiceCollection>? configureServices = null, bool useRealTokenService = false)
+        Action<IServiceCollection>? configureServices = null, bool useRealTokenService = false, bool enablePar = false)
     {
         // Production pins the behavior: in Development WebApplication would add the developer exception page.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -816,6 +885,8 @@ public class TokenHandlerPipelineTests
                 TokenEndpoint = IdpTokenEndpoint,
                 EndSessionEndpoint = endSessionEndpoint
             };
+            if (enablePar)
+                configuration.PushedAuthorizationRequestEndpoint = IdpParEndpoint;
             configuration.SigningKeys.Add(StubIdentityProvider.SigningKey);
             options.Configuration = configuration;
             options.BackchannelHttpHandler = idp;
@@ -920,6 +991,11 @@ public class TokenHandlerPipelineTests
 
             return uri switch
             {
+                IdpParEndpoint => new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent("""{"request_uri":"urn:example:request","expires_in":60}""",
+                        System.Text.Encoding.UTF8, "application/json")
+                },
                 IdpRevocationEndpoint => new HttpResponseMessage(RevocationStatus),
                 IdpTokenEndpoint => new HttpResponseMessage(HttpStatusCode.OK)
                 {

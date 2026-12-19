@@ -10,6 +10,10 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Token revocation** — Asking Keycloak to invalidate a token before it expires (RFC 7009, `{Authority}/protocol/openid-connect/revoke`). Logout revokes the session's refresh token through `ITokenService.RevokeRefreshTokenAsync`, best effort; in Keycloak this also ends the user's session. Access tokens are not revoked: APIs validate them locally.
 
+**Login return URL** — The browser destination after successful login, requested through `returnUrl`. Local paths are allowed by default. `AllowedRedirectUrls` permits absolute HTTP(S) prefixes matching scheme, host, effective port and case-sensitive path segment boundaries. Missing, ambiguous, malformed or disallowed destinations resolve to `/`.
+
+**Allowed OIDC parameters** — Host-approved authorization parameter names in `TokenHandlerOptions.AllowedOidcParameters` (empty by default). A single nonblank login query value for an approved name overrides the host default for that challenge, e.g. `acr_values` or Keycloak's `kc_idp_hint`. Protocol-owned names are reserved.
+
 **Post-logout redirect URI** — Where the browser ends up after logout (`TokenHandlerOptions.PostLogoutRedirectUri`, default `/`): a local path or an absolute http(s) URL such as the SPA's origin. Set at registration, never taken from the request. Not the OIDC signed-out callback (`/signout-callback-oidc`), which Keycloak returns to first.
 
 **Cookie authentication scheme** — ASP.NET Core Cookies authenticates the opaque session cookie by retrieving its server-side authentication ticket. Userinfo explicitly requires this scheme, disables cookie redirects and uses SessionTokenMiddleware to resolve a usable access token before returning the latest stored ID token profile. Host authorization sees login-time ticket claims. The former TokenHandlerSession scheme has been removed.

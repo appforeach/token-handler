@@ -43,7 +43,7 @@ public class TokenHandlerEndpointsTests
     public async Task Authorize_WithoutReturnUrl_ChallengesOidcAndReturnsToRoot(string? returnUrl)
     {
         _httpContext.Request.QueryString = returnUrl is null ? QueryString.Empty : QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
 
         Assert.Empty(result.AuthenticationSchemes);
         Assert.False(result.Properties?.IsPersistent ?? false);
@@ -57,7 +57,7 @@ public class TokenHandlerEndpointsTests
     public async Task Authorize_WithLocalReturnUrl_ChallengesOidcAndReturnsToIt(string returnUrl)
     {
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
 
         Assert.Empty(result.AuthenticationSchemes);
         Assert.Equal(returnUrl, result.Properties?.RedirectUri);
@@ -73,9 +73,95 @@ public class TokenHandlerEndpointsTests
     public async Task Authorize_WithNonLocalReturnUrl_ReturnsToRoot(string returnUrl)
     {
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
 
         Assert.Equal("/", result.Properties?.RedirectUri);
+    }
+
+    [Theory]
+    [InlineData("/dashboard", true)]
+    [InlineData("https://frontend.example/app", true)]
+    [InlineData("https://FRONTEND.example:443/app/orders?sort=date#latest", true)]
+    [InlineData("http://other.example:3000/home", true)]
+    [InlineData("https://frontend.example/application", false)]
+    [InlineData("https://frontend.example/App", false)]
+    [InlineData("http://frontend.example/app", false)]
+    [InlineData("https://frontend.example:8443/app", false)]
+    [InlineData("https://frontend.example.evil.test/app", false)]
+    [InlineData("https://frontend.example@evil.test/app", false)]
+    [InlineData("https://user@frontend.example/app", false)]
+    [InlineData("https://frontend.example/app/../other", false)]
+    [InlineData("https://frontend.example/app/%2e%2e/other", false)]
+    [InlineData("https://frontend.example/app/%2fother", false)]
+    [InlineData("https://frontend.example/app/%5cother", false)]
+    [InlineData("https://frontend.example/app/%0d", false)]
+    [InlineData("https://frontend.example/app/%zz", false)]
+    [InlineData("/%2fevil.example", false)]
+    [InlineData("/path/../evil", false)]
+    [InlineData(" https://frontend.example/app", false)]
+    public async Task Authorize_WithConfiguredPrefixes_SelectsOnlyAllowedDestinations(string returnUrl, bool allowed)
+    {
+        UseOptions(new TokenHandlerOptions
+        {
+            AllowedRedirectUrls = ["https://frontend.example/app/", "http://other.example:3000"]
+        });
+        _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+
+        Assert.Equal(allowed ? returnUrl : "/", result.Properties?.RedirectUri);
+    }
+
+    [Theory]
+    [InlineData("/local", "/local")]
+    [InlineData("https://frontend.example/app", "/")]
+    public async Task Authorize_WithNullPrefixes_RetainsLocalOnlyPolicy(string returnUrl, string expected)
+    {
+        UseOptions(new TokenHandlerOptions { AllowedRedirectUrls = null! });
+        _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+
+        Assert.Equal(expected, result.Properties?.RedirectUri);
+    }
+
+    [Fact]
+    public async Task Authorize_WithRepeatedReturnUrl_ReturnsToRoot()
+    {
+        _httpContext.Request.QueryString = new QueryString("?returnUrl=/first&ReturnUrl=/second");
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+
+        Assert.Equal("/", result.Properties?.RedirectUri);
+    }
+
+    [Theory]
+    [InlineData("?acr_values=example%20mfa&kc_idp_hint=partner&unused=ignored", "example mfa", "partner")]
+    [InlineData("?ACR_VALUES=mfa", "mfa", null)]
+    [InlineData("?acr_values=&kc_idp_hint=%20", null, null)]
+    [InlineData("?acr_values=one&ACR_VALUES=two", null, null)]
+    [InlineData("?returnUrl=/home&state=spoof&unused=ignored", null, null)]
+    public async Task Authorize_CollectsOnlySingleApprovedParameters(string query, string? acr, string? provider)
+    {
+        UseOptions(new TokenHandlerOptions { AllowedOidcParameters = ["acr_values", "kc_idp_hint"] });
+        _httpContext.Request.QueryString = new QueryString(query);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+
+        Assert.Equal(acr, result.Properties!.GetParameter<string>("acr_values"));
+        Assert.Equal(provider, result.Properties.GetParameter<string>("kc_idp_hint"));
+        Assert.Equal((acr is null ? 0 : 1) + (provider is null ? 0 : 1), result.Properties.Parameters.Count);
+        Assert.DoesNotContain(result.Properties.Items, item => item.Key != ".redirect");
+    }
+
+    [Fact]
+    public async Task Authorize_WithoutAllowedParameters_IgnoresQueryHints()
+    {
+        _httpContext.Request.QueryString = new QueryString("?acr_values=mfa&prompt=login");
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+
+        Assert.Empty(result.Properties!.Parameters);
     }
 
     [Fact]

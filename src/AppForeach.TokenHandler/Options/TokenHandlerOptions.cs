@@ -2,11 +2,12 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 
 namespace AppForeach.TokenHandler.Options;
 
-//TODO: OIDC Options acr_values, etc are still needed for login bypass
 public class TokenHandlerOptions
 {
-    // TODO: Validate redirect URLs against this gateway allowlist in loginService
+    /// <summary>Absolute HTTP(S) prefixes allowed as login return URLs. Local paths are always allowed.</summary>
     public List<string> AllowedRedirectUrls { get; set; } = [];
+    /// <summary>OIDC authorization parameter names callers may supply on individual login requests.</summary>
+    public List<string> AllowedOidcParameters { get; set; } = [];
     public CookieOptions CookieOptions { get; set; } = new();
     public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();
