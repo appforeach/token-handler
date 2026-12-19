@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Medallion.Threading;
 
 namespace AppForeach.TokenHandler.BackgroundWorker.Tests;
 
@@ -46,6 +47,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         Assert.True(workerOptions.Enabled);
         Assert.Equal(TimeSpan.FromSeconds(30), workerOptions.PollingIntervalInMinutes);
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(ExpiringTokensRefreshWorker));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IDistributedLockProvider));
         Assert.Null(provider.GetService<IAuthenticationSchemeProvider>());
     }
 

@@ -132,16 +132,17 @@ app.MapReverseProxy();
 
 | Key | Content | TTL |
 |---|---|---|
-| `TokenHandler_<session-id>` | Redis hash; the tokens are in field `data` (HybridCache payload) | 5 min after the last write (HybridCache's default) |
-| `TokenHandler_token-handler:sessions` | Hash; field `data` holds a JSON array of all session ids, which the worker iterates | none |
+| `TokenHandler_token-handler:token:<session-id>` | Serialized token response parameters | Access-token remaining lifetime + 5 min; positive `expires_in` + 5 min if JWT expiry is unavailable, otherwise 5 min |
+| `TokenHandler_token-handler:ticket:<session-id>` | Protected authentication ticket bytes | Ticket's supplied absolute expiration |
+| `TokenHandler_token-handler:sessions` | JSON set of session IDs, which the refresh worker iterates | none |
 
-Reads don't extend the TTL; only a refresh writes the entry again. Hence:
+Token and ticket reads don't extend their Redis TTL. Successful refresh replaces the token response with a new lifetime. The session index is updated under a Redis distributed lock shared by BFF and worker instances. Hence:
 
-> **Run the worker.** Without it, a `bff` session (10-minute access token) is gone about 5 min after login, before the inline refresh would start. The worker (polls every 1 min, refreshes tokens with less than 8 min left) refreshes each token 2–3 min after it is issued, which resets the TTL. If you change the token lifespan or the worker settings, keep *token lifespan − refresh window + polling interval < 5 min*.
+> **Enable one proactive scheduler if needed.** Poc.Yarp enables its hosted refresh service by default. The standalone worker is disabled by default; enable it explicitly when deploying it, and disable YARP's hosted refresher when both share one session store. Use one proactive scheduler per Redis session store until per-session refresh coordination is implemented.
 
-A session ends when its refresh token stops working (Keycloak session timeouts): the worker logs `Token refresh failed for session …` and the entry expires within 5 min.
+A session ends when its refresh token stops working (Keycloak session timeouts): the refresher logs `Token refresh failed for session …`, and the token response eventually expires according to its stored TTL.
 
-**Logout** authenticates the opaque cookie, removes its ticket and token session from Redis and the session index, deletes the cookie, signs out of the OIDC scheme, and redirects to Keycloak's end-session endpoint with `id_token_hint`. An Authorization Bearer value without a valid session cookie does not identify a BFF session to remove. That ends the Keycloak SSO session; Keycloak then returns to `/signout-callback-oidc`, which redirects to `/`. If Keycloak can't be reached (or advertises no end-session endpoint), local logout still completes, a warning is logged, and the response redirects to `/`; the Keycloak session then survives. The refresh token is not revoked (backlog task 6).
+**Logout** authenticates the opaque cookie, revokes its refresh token on a best-effort basis, removes its ticket and token session from Redis and the session index, deletes the cookie, signs out of the OIDC scheme, and redirects to Keycloak's end-session endpoint with `id_token_hint`. An Authorization Bearer value without a valid session cookie does not identify a BFF session to remove. That ends the Keycloak SSO session; Keycloak then returns to `/signout-callback-oidc`, which redirects to `/`. If Keycloak can't be reached (or advertises no end-session endpoint), local logout still completes, a warning is logged, and the response redirects to `/`; the Keycloak session then survives.
 
 ## 6. Debugging
 
@@ -202,9 +203,8 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 
 ## 7. Known gaps
 
-- **Session lifetime is HybridCache's 5-minute default.** No explicit expiry is set, so only the worker keeps sessions alive.
+- **Refresh and logout of one session are not coordinated across processes.** The distributed lock protects only session index mutations; use one proactive scheduler for each Redis session store.
 - **`returnUrl` is ignored.** `OnTokenValidated` sets the post-login redirect to `ProtocolMessage.RedirectUri ?? "http://localhost:3000"`, and Keycloak's authorization response carries no `redirect_uri`. `/TokenHandler/login` already accepts only local paths (`/...`) as `returnUrl`, so honouring it later won't create an open redirect.
-- **Single-instance index.** The session index is guarded by an in-process lock only; several BFF instances can lose index entries, and the worker then never refreshes those sessions.
 - **The access token outlives logout.** Logout revokes the refresh token, but the APIs validate the access token locally, so it works until it expires; keep Keycloak's access-token lifespan short.
 - **No antiforgery token on logout.** The `SameSite=Lax` session cookie isn't sent on a cross-site POST, but a page on the same site (another port or subdomain) can still log a user out.
 - **Development-only:** `RequireHttpsMetadata = false` in the sample host. The session cookie name and attributes are configurable through `TokenHandlerOptions`.

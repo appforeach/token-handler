@@ -7,7 +7,7 @@ Defines the required configuration and validation behavior for token handler reg
 ## Requirements
 
 ### Requirement: Redis configuration is required for token persistence
-The token persistence and refresh infrastructure MUST require a non-empty Redis connection string in the cache options group and MUST fail options resolution when the value is absent or whitespace.
+The token persistence and refresh infrastructure MUST require a non-empty Redis connection string in the cache options group and MUST fail options resolution when the value is absent or whitespace. The default infrastructure MUST use the same configured distributed Redis cache for token responses, authentication tickets and the session index, with a distributed index lock using the same Redis configuration.
 
 #### Scenario: Redis connection string is omitted
 - **WHEN** token handler options are resolved with token persistence and refresh infrastructure configured without a Redis connection string in cache options
@@ -15,7 +15,11 @@ The token persistence and refresh infrastructure MUST require a non-empty Redis 
 
 #### Scenario: Redis connection string is configured
 - **WHEN** the token persistence and refresh infrastructure is configured with a non-empty Redis connection string in cache options
-- **THEN** the distributed cache uses that connection string for token persistence
+- **THEN** the distributed cache uses that connection string for token and ticket persistence and session indexing
+
+#### Scenario: The BFF and worker configure the same Redis store
+- **WHEN** BFF and worker instances register the default token handler infrastructure with the same Redis configuration
+- **THEN** they use the same Redis database for the session index and its distributed lock
 
 ### Requirement: BFF registration validates required OIDC settings
 The BFF registration entry point MUST apply host-provided OIDC configuration to the named OIDC options after applying library defaults, and MUST validate that authority, client ID, and client secret are present in the configured options. The refresh worker MUST configure and validate the same required OIDC values without registering an authentication scheme.
@@ -288,10 +292,3 @@ The library MUST expose `ITokenStorageService` for token responses and session e
 - **WHEN** a caller uses `ITicketStorageService` with a session ID and expiration
 - **THEN** it can store and retrieve the ticket bytes under that ID with the supplied expiration
 
-### Requirement: Existing server-side sessions remain readable after storage separation
-The library MUST continue to resolve previously stored token responses and protected tickets using their existing session IDs and expiration behavior.
-
-#### Scenario: Session was created before the storage split
-- **GIVEN** a session's token response and protected ticket were stored before the change
-- **WHEN** a valid cookie for that session is presented after the change
-- **THEN** the BFF retrieves the ticket and token response for the same session ID

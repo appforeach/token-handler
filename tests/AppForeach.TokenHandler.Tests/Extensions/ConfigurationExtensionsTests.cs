@@ -7,7 +7,8 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Caching.Distributed;
+using Medallion.Threading;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -243,7 +244,7 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_RegistersMemoryCacheServices()
+    public void AddTokenHandler_RegistersSharedDistributedCacheAndLockProvider()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -253,8 +254,10 @@ public class ConfigurationExtensionsTests
 
         // Assert
         var serviceProvider = services.BuildServiceProvider();
-        var hybridCache = serviceProvider.GetService<HybridCache>();
-        Assert.NotNull(hybridCache);
+        Assert.NotNull(serviceProvider.GetService<IDistributedCache>());
+        Assert.NotNull(serviceProvider.GetService<IDistributedLockProvider>());
+        Assert.IsType<CacheService>(serviceProvider.GetService<ICacheService>());
+        Assert.Equal(ServiceLifetime.Singleton, services.Single(descriptor => descriptor.ServiceType == typeof(ICacheService)).Lifetime);
     }
 
     [Fact]
@@ -387,6 +390,7 @@ public class ConfigurationExtensionsTests
     public void AddExpiringTokensRefreshInfrastructure_RegistersScheduledRefreshWithoutRevocation()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(TestRedisConnection.Create());
 
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {

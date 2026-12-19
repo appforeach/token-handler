@@ -23,7 +23,7 @@ public class TokenStorageService : ITokenStorageService
     private static readonly TimeSpan RefreshRetryWindow = TimeSpan.FromMinutes(5);
 
     private readonly ICacheService _cache;
-    private readonly SemaphoreSlim _sessionIndexLock = new(1, 1);
+    private static readonly TimeSpan SessionIndexLockTimeout = TimeSpan.FromSeconds(5);
 
     public TokenStorageService(ICacheService cache)
     {
@@ -42,20 +42,43 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(tokenResponse);
 
-        await _cache.SetWithExpirationAsync(sessionId, tokenResponse, GetTokenRetention(tokenResponse), cancellationToken);
-        await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Add, cancellationToken);
+        await _cache.ExecuteWithLockAsync(SessionIndexCacheKey, async lockToken =>
+        {
+            await _cache.SetWithExpirationAsync(GetTokenKey(sessionId), tokenResponse.Parameters, GetTokenRetention(tokenResponse), lockToken);
+            lockToken.ThrowIfCancellationRequested();
+            await UpdateSessionIndexAsync(sessionId, ActionWithSession.Add, lockToken);
+        }, SessionIndexLockTimeout, cancellationToken);
     }
 
     public ValueTask<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        return _cache.GetOrDefaultAsync<OpenIdConnectMessage>(sessionId, default, cancellationToken);
+        return GetTokenAsync(sessionId, cancellationToken);
     }
+
+    private async ValueTask<OpenIdConnectMessage?> GetTokenAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        var parameters = await _cache.GetOrDefaultAsync<Dictionary<string, string>>(GetTokenKey(sessionId), default, cancellationToken);
+        if (parameters is null)
+        {
+            return null;
+        }
+
+        var tokenResponse = new OpenIdConnectMessage();
+        foreach (var (key, value) in parameters)
+        {
+            tokenResponse.SetParameter(key, value);
+        }
+
+        return tokenResponse;
+    }
+
+    private static string GetTokenKey(string sessionId) => "token-handler:token:" + sessionId;
 
     private static TimeSpan GetTokenRetention(OpenIdConnectMessage tokenResponse)
     {
         // Keep the refresh token available past access-token expiry so polling can refresh it.
-        // HybridCache's default five-minute TTL can otherwise expire the response before the refresh window.
+        // Keep the response available through the refresh window even when the access token has expired.
         var jwtHandler = new JwtSecurityTokenHandler();
         try
         {
@@ -92,36 +115,29 @@ public class TokenStorageService : ITokenStorageService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
-        await _cache.RemoveAsync(sessionId, cancellationToken);
-        await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Remove, cancellationToken);
+        await _cache.ExecuteWithLockAsync(SessionIndexCacheKey, async lockToken =>
+        {
+            await _cache.RemoveAsync(GetTokenKey(sessionId), lockToken);
+            lockToken.ThrowIfCancellationRequested();
+            await UpdateSessionIndexAsync(sessionId, ActionWithSession.Remove, lockToken);
+        }, SessionIndexLockTimeout, cancellationToken);
     }
 
     private async Task UpdateSessionIndexAsync(string sessionId, ActionWithSession action, CancellationToken cancellationToken)
     {
-        // Implement Distributed Lock when necessary for scaling out purposes.
-
-        await _sessionIndexLock.WaitAsync(cancellationToken);
-
-        try
+        var sessionIds = await ReadSessionIdsAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (action == ActionWithSession.Add)
         {
-            var sessionIds = await ReadSessionIdsAsync(cancellationToken);
-
-            if (action == ActionWithSession.Add)
-            {
-                sessionIds.Add(sessionId);
-            }
-            else if (action == ActionWithSession.Remove)
-            {
-                sessionIds.Remove(sessionId);
-            }
-
-            var payload = JsonSerializer.SerializeToUtf8Bytes(sessionIds, SerializerOptions);
-            await _cache.SetBytesAsync(SessionIndexCacheKey, payload, cancellationToken: cancellationToken);
+            sessionIds.Add(sessionId);
         }
-        finally
+        else
         {
-            _sessionIndexLock.Release();
+            sessionIds.Remove(sessionId);
         }
+
+        var payload = JsonSerializer.SerializeToUtf8Bytes(sessionIds, SerializerOptions);
+        await _cache.SetBytesAsync(SessionIndexCacheKey, payload, cancellationToken: cancellationToken);
     }
 
     private async Task<HashSet<string>> ReadSessionIdsAsync(CancellationToken cancellationToken)
