@@ -58,8 +58,8 @@ public static class ConfigurationExtensions
         services.AddAuthentication(options =>
         {
             options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-            options.DefaultChallengeScheme = "oidc";
-            options.DefaultSignOutScheme = "oidc";
+            options.DefaultChallengeScheme = TokenHandlerDefaults.OidcScheme;
+            options.DefaultSignOutScheme = TokenHandlerDefaults.OidcScheme;
         })
         .AddCookie(options =>
         {
@@ -71,7 +71,7 @@ public static class ConfigurationExtensions
             options.Cookie.MaxAge = tokenHandlerOptions.CookieOptions.Cookie.MaxAge ?? tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
             options.ExpireTimeSpan = tokenHandlerOptions.CookieOptions.ExpireTimeSpan;
         })
-        .AddOpenIdConnect("oidc", options =>
+        .AddOpenIdConnect(TokenHandlerDefaults.OidcScheme, options =>
         {
             options.ResponseType = OpenIdConnectResponseType.Code;
 
@@ -102,7 +102,7 @@ public static class ConfigurationExtensions
                 cookieAuthenticationOptions.SessionStore = sessionStore);
 
         services.AddScoped<TokenHandlerOpenIdConnectEvents>();
-        services.AddOptions<OpenIdConnectOptions>("oidc")
+        services.AddOptions<OpenIdConnectOptions>(TokenHandlerDefaults.OidcScheme)
             .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
             {
                 tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(options);

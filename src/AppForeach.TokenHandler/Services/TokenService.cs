@@ -81,7 +81,7 @@ public sealed class TokenService(
             return null;
         }
 
-        var oidc = oidcOptions.Get("oidc");
+        var oidc = oidcOptions.Get(TokenHandlerDefaults.OidcScheme);
         var tokenEndpoint = $"{oidc.Authority!.TrimEnd('/')}/protocol/openid-connect/token";
 
         using var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
@@ -128,7 +128,7 @@ public sealed class TokenService(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(refreshToken);
 
-        var oidc = oidcOptions.Get("oidc");
+        var oidc = oidcOptions.Get(TokenHandlerDefaults.OidcScheme);
         var revocationEndpoint = $"{oidc.Authority!.TrimEnd('/')}/protocol/openid-connect/revoke";
 
         using var request = new HttpRequestMessage(HttpMethod.Post, revocationEndpoint)

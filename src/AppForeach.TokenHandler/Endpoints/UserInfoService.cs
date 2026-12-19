@@ -39,7 +39,7 @@ public class UserInfoService(ITokenStorageService tokenStorage, IOptionsMonitor<
 
         var claims = ReadIdTokenClaims(tokens.IdToken, sessionId);
         string? FindClaim(string type) => claims.FirstOrDefault(claim => claim.Type == type)?.Value;
-        var roleClaimType = oidcOptions.Get("oidc").TokenValidationParameters.RoleClaimType;
+        var roleClaimType = oidcOptions.Get(TokenHandlerDefaults.OidcScheme).TokenValidationParameters.RoleClaimType;
         var emailVerified = bool.TryParse(FindClaim("email_verified"), out var verified)
             ? (bool?)verified
             : null;
