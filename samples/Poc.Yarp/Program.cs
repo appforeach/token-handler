@@ -20,6 +20,8 @@ internal class Program
 
         builder.Services.AddTokenHandler(options =>
         {
+            options.AllowedRedirectUrls = builder.Configuration.GetSection("TokenHandler:AllowedRedirectUrls").Get<List<string>>() ?? [];
+            options.AllowedOidcParameters = builder.Configuration.GetSection("TokenHandler:AllowedOidcParameters").Get<List<string>>() ?? [];
             options.BackgroundRefreshOptions.Enabled = true;
             builder.Configuration.GetSection("TokenHandler:BackgroundRefreshOptions").Bind(options.BackgroundRefreshOptions);
             builder.Configuration.GetSection("TokenHandler:AccessTokenOptions").Bind(options.AccessTokenOptions);

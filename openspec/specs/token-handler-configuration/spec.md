@@ -398,3 +398,133 @@ The BFF MUST expose an optional `LoginFailureRedirectUri` through `TokenHandlerO
 #### Scenario: Host configures an invalid recovery destination
 - **WHEN** the host supplies an empty or whitespace value, an invalid relative path, a protocol-relative URL, a slash-backslash path, a URL with control characters, or an unsupported URL scheme
 - **THEN** options resolution fails and identifies `TokenHandlerOptions.LoginFailureRedirectUri`
+
+### Requirement: Login return destinations are configurable
+
+The BFF MUST allow well-formed local absolute paths as the login endpoint's request-supplied `returnUrl`. An absolute HTTP(S) return URL MUST match at least one host-configured `AllowedRedirectUrls` prefix. An empty or omitted list MUST permit local destinations only. A missing, ambiguous, malformed or disallowed destination MUST fall back to `/` and continue OIDC authentication.
+
+#### Scenario: An empty allowlist permits local paths
+
+- **GIVEN** no allowed redirect prefixes are configured
+- **WHEN** a caller supplies `/home?tab=profile#details` as its return URL
+- **THEN** the successful OIDC login returns the browser to the supplied destination including query and fragment
+
+#### Scenario: An empty allowlist rejects external URLs
+
+- **GIVEN** no allowed redirect prefixes are configured
+- **WHEN** a caller supplies `https://frontend.example/home` as its return URL
+- **THEN** login completes with `/` as its return destination
+
+#### Scenario: An allowed external prefix matches a return path
+
+- **GIVEN** allowed prefixes include `https://frontend.example/app`
+- **WHEN** a caller requests `https://frontend.example/app/orders?sort=date#latest`
+- **THEN** the supplied destination is retained and used after successful login
+
+#### Scenario: Local paths remain available with an external allowlist
+
+- **GIVEN** allowed prefixes include `https://frontend.example/app`
+- **WHEN** a caller requests `/dashboard/profile`
+- **THEN** the local destination is retained and used after successful login
+
+#### Scenario: A return destination falls outside its allowed prefix
+
+- **GIVEN** the only allowed prefix is `https://frontend.example/app`
+- **WHEN** the return URL has a different scheme, host, port or path outside `/app`, including `https://frontend.example/application`
+- **THEN** login completes with `/` as its return destination
+
+#### Scenario: An invalid return destination is supplied
+
+- **WHEN** the return URL is omitted, empty, duplicated, a bare relative path, protocol-relative, contains backslashes or control characters, contains URL credentials, or uses an unsupported scheme
+- **THEN** the BFF starts OIDC login with `/` as its return destination regardless of the allowlist
+
+#### Scenario: Callback query attempts to change the destination
+
+- **GIVEN** a login challenge carries a validated return destination
+- **WHEN** the OIDC callback completes successfully with a different return URL in its query
+- **THEN** the browser is directed to the destination selected when the challenge was issued
+
+### Requirement: Allowed redirect prefixes are matched structurally
+
+The BFF MUST match absolute prefixes to destinations with an identical scheme, hostname and effective port. It MUST match normalized paths at a segment boundary with case-sensitive path comparison. Prefix validation MUST prevent ambiguity from malformed URI syntax and path traversal.
+
+#### Scenario: A hostname lookalike or alternate port is supplied
+
+- **GIVEN** the prefix `https://frontend.example` is configured
+- **WHEN** the caller requests `https://frontend.example.evil.test/app`, `https://frontend.example@evil.test/app`, or `https://frontend.example:8443/app`
+- **THEN** the destination is rejected
+
+#### Scenario: Normalized path escapes the configured prefix
+
+- **GIVEN** the prefix `https://frontend.example/app` is configured
+- **WHEN** the caller requests `https://frontend.example/app/../other` or an equivalent encoded traversal outside the prefix
+- **THEN** the destination is rejected
+
+#### Scenario: An origin prefix is configured
+
+- **GIVEN** the prefix `https://FRONTEND.example:443` is configured
+- **WHEN** the caller requests `https://frontend.example/home`
+- **THEN** the destination is accepted
+
+### Requirement: Redirect prefix configuration is validated
+
+Each configured redirect prefix MUST be a valid absolute HTTP(S) URL, without credentials, query, fragment, wildcard or ambiguous path syntax. Invalid entries MUST cause options resolution to fail with an error identifying `AllowedRedirectUrls`.
+
+#### Scenario: A malformed prefix is configured
+
+- **WHEN** a host configures a blank entry, local path, protocol-relative URL, wildcard host, non-HTTP(S) URL or a prefix containing a query or fragment
+- **THEN** adding the token handler to the BFF pipeline fails with a configuration error identifying the invalid prefix
+
+### Requirement: Login callers can supply approved OIDC authorization parameters
+
+The BFF MUST expose an initially empty `AllowedOidcParameters` list of host-approved query parameter names. For a login challenge, a nonblank single value for each configured name MUST be forwarded to the identity provider using the configured parameter name. Unlisted, absent, blank and ambiguous repeated query values MUST be ignored. Approved supplied values MUST override host defaults for that challenge only.
+
+#### Scenario: A caller supplies an approved authentication parameter
+
+- **GIVEN** the host allows `acr_values` and `kc_idp_hint`
+- **WHEN** the caller requests login with `acr_values=example%20mfa&kc_idp_hint=partner&unused=ignored`
+- **THEN** the identity provider receives `acr_values` with the value `example mfa` and `kc_idp_hint` with the value `partner`
+- **AND** neither the unlisted parameter nor the login return URL is forwarded as an authorization parameter
+
+#### Scenario: Forwarding is disabled by default
+
+- **GIVEN** the configured allowed OIDC parameters list is empty
+- **WHEN** a login request supplies `acr_values`, `prompt` or other additional query parameters
+- **THEN** the caller-supplied values do not change the authorization request
+
+#### Scenario: Values are scoped to one challenge
+
+- **GIVEN** the host sets an OIDC default for `acr_values` and permits callers to supply that parameter
+- **WHEN** one caller supplies an alternate value and another omits it
+- **THEN** the first authorization request gets the supplied value and the second gets the host default
+
+#### Scenario: An approved parameter is empty or repeated
+
+- **WHEN** the caller supplies an empty, whitespace-only or repeated approved parameter
+- **THEN** the authorization request retains the host default for that parameter or omits it when no default is set
+
+### Requirement: OIDC parameter forwarding preserves authorization protocol protections
+
+The host MUST be able to configure authentication hints and provider-specific extension parameters without permitting callers to replace protocol-owned values, token endpoint credentials, the configured scopes or the return URL. Invalid or reserved parameter names MUST fail options resolution. Forwarding MUST work with both ordinary and supported pushed authorization requests.
+
+#### Scenario: A caller attempts to override protocol parameters
+
+- **WHEN** a login request supplies its own `client_id`, `redirect_uri`, `response_type`, `state`, `nonce` or `code_challenge`
+- **THEN** the authorization request uses the OIDC handler's configured and generated values
+
+#### Scenario: A host attempts to allow reserved names
+
+- **WHEN** host configuration includes reserved names such as `redirect_uri`, `state`, `scope`, `request_uri`, `client_secret` or `returnUrl` in the forwarded parameter list
+- **THEN** options resolution fails and identifies `AllowedOidcParameters`
+
+#### Scenario: An identity provider advertises pushed authorization requests
+
+- **GIVEN** pushed authorization requests are enabled and the identity provider supports them
+- **WHEN** the login request supplies an approved OIDC parameter
+- **THEN** the pushed authorization request contains that parameter and the OIDC handler continues its normal flow
+
+#### Scenario: A user completes authentication using forwarded parameters
+
+- **WHEN** the identity provider successfully authenticates the user and the OIDC callback validates
+- **THEN** the BFF creates the server-side token session and opaque cookie and returns the user to the selected destination
+- **AND** forwarding does not itself authenticate a user or make an unsuccessful OIDC callback succeed

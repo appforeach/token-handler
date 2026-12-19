@@ -1,3 +1,6 @@
+using AppForeach.TokenHandler.Options;
+using AppForeach.TokenHandler.Options.Validators;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 
@@ -9,37 +12,27 @@ public interface ILoginService
     Task<IResult> LoginAsync(HttpContext httpContext);
 }
 
-public class LoginService : ILoginService
+public class LoginService(IOptions<TokenHandlerOptions> options) : ILoginService
 {
     private const string Home = "/";
 
     /// <summary>Starts the OIDC code flow; <c>OnTokenValidated</c> creates the session when Keycloak redirects back.</summary>
     public Task<IResult> LoginAsync(HttpContext httpContext)
     {
-        var returnUrl = httpContext.Request.Query["returnUrl"].FirstOrDefault();
+        var values = httpContext.Request.Query["returnUrl"];
+        var returnUrl = values.Count == 1 ? values[0] : null;
         var properties = new AuthenticationProperties
         {
-            // Only paths on this site, so the login can't be used to send the user somewhere else.
-            RedirectUri = IsLocalUrl(returnUrl) ? returnUrl : Home
+            RedirectUri = LoginRedirectPolicy.IsAllowed(returnUrl, options.Value.AllowedRedirectUrls) ? returnUrl : Home
         };
+
+        foreach (var name in options.Value.AllowedOidcParameters ?? [])
+        {
+            var parameter = httpContext.Request.Query[name];
+            if (parameter.Count == 1 && !string.IsNullOrWhiteSpace(parameter[0]))
+                properties.SetParameter(name, parameter[0]);
+        }
 
         return Task.FromResult<IResult>(TypedResults.Challenge(properties));
     }
-
-    /// <summary>A path on this site (<c>/...</c>), not a protocol-relative (<c>//host</c>, <c>/\host</c>) or absolute URL.</summary>
-    internal static bool IsLocalUrl(string? url)
-    {
-        if (string.IsNullOrEmpty(url) || url[0] != '/')
-        {
-            return false;
-        }
-
-        if (url.Length == 1)
-        {
-            return true;
-        }
-
-        return url[1] != '/' && url[1] != '\\' && !url.Any(char.IsControl);
-    }
 }
-

@@ -12,6 +12,18 @@ namespace AppForeach.TokenHandler.Services;
 /// <summary>Creates the token handler session before the cookie handler stores the authentication ticket.</summary>
 internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptions> options, ITokenStorageService storage, ILogger<TokenHandlerOpenIdConnectEvents> logger) : OpenIdConnectEvents
 {
+    public override Task RedirectToIdentityProvider(RedirectContext context)
+    {
+        foreach (var name in options.Value.AllowedOidcParameters ?? [])
+        {
+            if (context.Properties.GetParameter<string>(name) is { } value
+                && !string.IsNullOrWhiteSpace(value))
+                context.ProtocolMessage.SetParameter(name, value);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public override Task RedirectToIdentityProviderForSignOut(RedirectContext context)
     {
         if (context.Properties?.GetParameter<string>(LogoutService.IdTokenHintParameter) is { Length: > 0 } idToken)

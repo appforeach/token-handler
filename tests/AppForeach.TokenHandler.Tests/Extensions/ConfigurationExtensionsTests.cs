@@ -375,6 +375,35 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
+    public async Task OnRedirectToIdentityProvider_ForwardsOnlyApprovedProperties()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, options => options.AllowedOidcParameters = ["acr_values", "prompt"]);
+        using var provider = services.BuildServiceProvider();
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        using var scope = provider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
+        var properties = new AuthenticationProperties();
+        properties.SetParameter("acr_values", "mfa");
+        properties.SetParameter("state", "spoof");
+        properties.SetParameter("unused", "ignored");
+        var context = new RedirectContext(
+            new DefaultHttpContext { RequestServices = scope.ServiceProvider },
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            oidcOptions, properties)
+        {
+            ProtocolMessage = new OpenIdConnectMessage { State = "protected", Prompt = "login" }
+        };
+
+        await events.RedirectToIdentityProvider(context);
+
+        Assert.Equal("mfa", context.ProtocolMessage.GetParameter("acr_values"));
+        Assert.Equal("protected", context.ProtocolMessage.State);
+        Assert.Equal("login", context.ProtocolMessage.Prompt);
+        Assert.Null(context.ProtocolMessage.GetParameter("unused"));
+    }
+
+    [Fact]
     public async Task OnRedirectToIdentityProviderForSignOut_SetsIdTokenHintFromTheParameter_AndReplacesTheHostHandler()
     {
         var configuredEventInvoked = false;

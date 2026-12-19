@@ -111,6 +111,88 @@ public class TokenHandlerOptionsTests
         Assert.Contains("TokenHandlerOptions.LoginFailureRedirectUri", result.FailureMessage);
     }
 
+    [Fact]
+    public void AllowedRedirectUrls_DefaultsToEmpty() =>
+        Assert.Empty(new TokenHandlerOptions().AllowedRedirectUrls);
+
+    [Theory]
+    [InlineData("https://frontend.example/app")]
+    [InlineData("http://localhost:3000")]
+    [InlineData("https://FRONTEND.example:443/")]
+    public void AllowedRedirectUrls_AcceptsAbsolutePrefixes(string prefix)
+    {
+        var options = CreateValidOptions();
+        options.AllowedRedirectUrls = [prefix];
+        Assert.True(new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("/app")]
+    [InlineData("//frontend.example")]
+    [InlineData("https://*.example")]
+    [InlineData("ftp://frontend.example")]
+    [InlineData("https://frontend.example?")]
+    [InlineData("https://frontend.example#")]
+    [InlineData("https://user@frontend.example")]
+    [InlineData("https://frontend.example/app/%2e%2e")]
+    [InlineData("https://frontend.example/app/%2f")]
+    [InlineData("https://frontend.example/app/%zz")]
+    public void AllowedRedirectUrls_RejectsInvalidPrefixes(string? prefix)
+    {
+        var options = CreateValidOptions();
+        options.AllowedRedirectUrls = [prefix!];
+        var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains("AllowedRedirectUrls[0]", result.FailureMessage);
+    }
+
+    [Fact]
+    public void AllowedOidcParameters_DefaultsToEmpty() =>
+        Assert.Empty(new TokenHandlerOptions().AllowedOidcParameters);
+
+    [Fact]
+    public void AllowedOidcParameters_AcceptsAuthenticationHints()
+    {
+        var options = CreateValidOptions();
+        options.AllowedOidcParameters = ["acr_values", "prompt", "kc_idp_hint", "custom.param-1"];
+        Assert.True(new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("bad name")]
+    [InlineData("bad&name")]
+    [InlineData("nónascii")]
+    [InlineData("redirect_uri")]
+    [InlineData("STATE")]
+    [InlineData("scope")]
+    [InlineData("request_uri")]
+    [InlineData("client_secret")]
+    [InlineData("returnUrl")]
+    [InlineData("code_challenge")]
+    [InlineData("id_token_hint")]
+    public void AllowedOidcParameters_RejectsInvalidOrReservedNames(string? name)
+    {
+        var options = CreateValidOptions();
+        options.AllowedOidcParameters = [name!];
+        var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains("AllowedOidcParameters[0]", result.FailureMessage);
+    }
+
+    [Fact]
+    public void AllowedOidcParameters_RejectsCaseInsensitiveDuplicates()
+    {
+        var options = CreateValidOptions();
+        options.AllowedOidcParameters = ["acr_values", "ACR_VALUES"];
+        var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains("AllowedOidcParameters[1]", result.FailureMessage);
+    }
+
     private static TokenHandlerOptions CreateValidOptions() => new()
     {
         CacheOptions = { RedisConnectionString = "redis.example:6379" },
