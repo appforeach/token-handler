@@ -64,7 +64,7 @@ public class TokenHandlerEndpointMappingTests
         Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
         Assert.Contains(
             userInfo.Metadata.GetOrderedMetadata<AuthorizationPolicy>(),
-            policy => policy.AuthenticationSchemes.SequenceEqual([TokenHandlerSessionDefaults.AuthenticationScheme]));
+            policy => policy.AuthenticationSchemes.SequenceEqual([Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme]));
     }
 
     [Fact]

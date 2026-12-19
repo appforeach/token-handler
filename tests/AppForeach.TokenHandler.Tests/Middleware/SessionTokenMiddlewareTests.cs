@@ -28,6 +28,23 @@ public class SessionTokenMiddlewareTests
     }
 
     [Fact]
+    public async Task InvokeAsync_WithAuthenticatedTicketWithoutSessionId_Returns401()
+    {
+        var context = new DefaultHttpContext();
+        var authentication = new Mock<IAuthenticationService>();
+        authentication.Setup(service => service.AuthenticateAsync(context, "Cookies"))
+            .ReturnsAsync(AuthenticateResult.Success(new AuthenticationTicket(
+                new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "user")], "Cookies")), "Cookies")));
+        context.RequestServices = new ServiceCollection().AddSingleton(authentication.Object).BuildServiceProvider();
+
+        await _middleware.InvokeAsync(context);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _nextMock.Verify(next => next(context), Times.Never);
+    }
+
+    [Fact]
     public void Constructor_WithValidParameters_InitializesMiddleware()
     {
         var middleware = new SessionTokenMiddleware(

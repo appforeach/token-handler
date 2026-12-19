@@ -24,6 +24,15 @@ namespace AppForeach.TokenHandler.Tests.Extensions;
 
 public class ConfigurationExtensionsTests
 {
+    [Fact]
+    public async Task AddTokenHandler_RegistersOnlyCookieAndOidcSchemes()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services);
+        using var provider = services.BuildServiceProvider();
+        var schemes = await provider.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync();
+        Assert.Equal(new[] { "Cookies", "oidc" }, schemes.Select(scheme => scheme.Name).Order().ToArray());
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

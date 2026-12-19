@@ -59,6 +59,83 @@ public class TokenHandlerPipelineTests
     }
 
     [Fact]
+    public async Task UserInfo_WithInvalidCookie_Returns401()
+    {
+        await using var host = await StartHostAsync();
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", "session-id=invalid")));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UserInfo_WithUnusableTokenSession_DoesNotInvokeProfile(bool refreshRequired)
+    {
+        var userInfo = new Mock<IUserInfoService>(MockBehavior.Strict);
+        await using var host = await StartHostAsync(useRealTokenService: true, configureServices: services =>
+            services.AddScoped<IUserInfoService>(_ => userInfo.Object));
+        var cookie = await host.CreateSessionCookieAsync("session-1");
+        if (refreshRequired)
+        {
+            host.Storage.Sessions["session-1"] = new OpenIdConnectMessage
+            {
+                AccessToken = ExpiringAccessToken()
+            };
+        }
+        else
+        {
+            await host.Storage.RemoveAsync("session-1");
+        }
+
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UserInfo_WithCookieTicketMissingSessionId_DoesNotInvokeProfile()
+    {
+        var userInfo = new Mock<IUserInfoService>(MockBehavior.Strict);
+        await using var host = await StartHostAsync(configureServices: services =>
+        {
+            services.AddScoped<IUserInfoService>(_ => userInfo.Object);
+            services.Configure<CookieAuthenticationOptions>("Cookies", options =>
+                options.Events.OnValidatePrincipal = context =>
+                {
+                    context.ReplacePrincipal(new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim("sub", "user")], "Cookies")));
+                    return Task.CompletedTask;
+                });
+        });
+        var cookie = await host.CreateSessionCookieAsync("session-1");
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Never);
+    }
+
+    private static string ExpiringAccessToken() =>
+        new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddSeconds(10)));
+
+    [Fact]
+    public async Task UserInfo_AfterRequestTimeRefresh_ReturnsUpdatedProfile()
+    {
+        await using var host = await StartHostAsync(useRealTokenService: true);
+        host.Storage.Sessions["session-1"].AccessToken = ExpiringAccessToken();
+        var cookie = await host.CreateSessionCookieAsync("session-1");
+
+        var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("carol", profile.RootElement.GetProperty("preferred_username").GetString());
+        Assert.Equal("carol-id", profile.RootElement.GetProperty("sub").GetString());
+        Assert.Empty(profile.RootElement.GetProperty("roles").EnumerateArray());
+        Assert.Single(host.Idp.Requests, request => request.Uri == IdpTokenEndpoint);
+    }
+
+    [Fact]
     public async Task UserInfo_WithSessionCookie_ReturnsProfileAsJson()
     {
         await using var host = await StartHostAsync();
@@ -80,12 +157,27 @@ public class TokenHandlerPipelineTests
     [Fact]
     public async Task UserInfo_WithBearerAccessTokenButNoCookie_Returns401()
     {
-        await using var host = await StartHostAsync();
+        await using var host = await StartHostAsync(configureServices: services =>
+        {
+            services.AddAuthentication().AddJwtBearer(options =>
+            {
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidIssuer = StubIdentityProvider.Issuer,
+                    ValidAudience = "bff",
+                    IssuerSigningKey = StubIdentityProvider.SigningKey
+                };
+            });
+            services.PostConfigure<AuthenticationOptions>(options =>
+                options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme);
+        });
+        var bearer = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+            issuer: StubIdentityProvider.Issuer, audience: "bff",
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: new SigningCredentials(StubIdentityProvider.SigningKey, SecurityAlgorithms.RsaSha256)));
 
         var response = await host.Client.SendAsync(Get(
-            "/TokenHandler/userinfo",
-            ("Authorization", JwtBearerDefaults.AuthenticationScheme + " access-token")));
-
+            "/TokenHandler/userinfo", ("Authorization", "Bearer " + bearer)));
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -129,11 +221,11 @@ public class TokenHandlerPipelineTests
         Assert.Equal(HttpStatusCode.Unauthorized, withoutSession.StatusCode);
     }
 
-    // The session's user carries the claims of its stored ID token, with the oidc scheme's name and role claim types.
+    // Host policies use the claims of the authenticated cookie ticket.
     [Theory]
-    [InlineData("session-id=admin-session", "bob", true)]
-    [InlineData("session-id=session-1", "alice", false)]
-    public async Task SessionScheme_UsesTheNameAndRolesFromTheSessionsIdToken(string cookie, string expectedName, bool expectedAdmin)
+    [InlineData("session-id=admin-session", "ticket-bob", false)]
+    [InlineData("session-id=session-1", "ticket-alice", true)]
+    public async Task CookiePolicy_UsesTicketNameAndRoles(string cookie, string expectedName, bool expectedAdmin)
     {
         await using var host = await StartHostAsync();
 
@@ -166,7 +258,7 @@ public class TokenHandlerPipelineTests
         logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(Results.Text("custom logout"));
         var userInfo = new Mock<IUserInfoService>();
-        userInfo.Setup(service => service.GetUserInfoAsync(It.Is<HttpContext>(context => context.User.Identity!.IsAuthenticated)))
+        userInfo.Setup(service => service.GetUserInfoAsync(It.Is<HttpContext>(context => context.User.Identity!.IsAuthenticated && context.User.Identity.Name == "ticket-alice" && context.User.IsInRole("admin") && context.Request.Headers.Authorization == "Bearer access-token-1")))
             .ReturnsAsync(Results.Text("custom profile"));
 
         await using var host = await StartHostAsync(configureServices: services =>
@@ -179,7 +271,9 @@ public class TokenHandlerPipelineTests
         var loginResponse = await host.Client.GetAsync("/TokenHandler/login?returnUrl=/home");
         var logoutResponse = await host.Client.PostAsync("/TokenHandler/logout", null);
         var cookie = await host.CreateSessionCookieAsync("session-1");
-        var userInfoResponse = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
+        var userInfoRequest = Get("/TokenHandler/userinfo", ("Cookie", cookie));
+        userInfoRequest.Headers.TryAddWithoutValidation("Authorization", "Bearer caller-token");
+        var userInfoResponse = await host.Client.SendAsync(userInfoRequest);
         var unauthorized = await host.Client.GetAsync("/TokenHandler/userinfo");
 
         Assert.Equal("custom login", await loginResponse.Content.ReadAsStringAsync());
@@ -562,7 +656,7 @@ public class TokenHandlerPipelineTests
         bool useRealTokenStorage = false,
         InMemoryTokenStorage? sharedStorage = null,
         IConnectionMultiplexer? sharedRedis = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null, bool useRealTokenService = false)
     {
         // Production pins the behavior: in Development WebApplication would add the developer exception page.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -584,7 +678,7 @@ public class TokenHandlerPipelineTests
         {
             builder.Services.AddSingleton(tokenService);
         }
-        else
+        else if (!useRealTokenService)
         {
             builder.Services.AddSingleton<ITokenService, StorageBackedTokenService>();
         }
@@ -656,7 +750,7 @@ public class TokenHandlerPipelineTests
         app.MapGet("/_tests/create-cookie/{sessionId}", async (string sessionId, HttpContext context) =>
         {
             var now = DateTimeOffset.UtcNow;
-            var identity = new ClaimsIdentity([new Claim(SessionIdClaimType, sessionId)], "Cookies");
+            var identity = new ClaimsIdentity([new Claim(SessionIdClaimType, sessionId), new Claim("preferred_username", sessionId == "admin-session" ? "ticket-bob" : "ticket-alice"), new Claim("roles", sessionId == "admin-session" ? "user" : "admin")], "Cookies", "preferred_username", "roles");
             await context.SignInAsync("Cookies", new ClaimsPrincipal(identity), new AuthenticationProperties
             {
                 IssuedUtc = now,
@@ -684,7 +778,7 @@ public class TokenHandlerPipelineTests
             .RequireAuthorization();
         app.MapGet(WhoAmIPath, (ClaimsPrincipal principal) =>
                 $"{principal.Identity?.Name}|{principal.IsInRole("admin")}")
-            .RequireAuthorization(new AuthorizationPolicyBuilder(TokenHandlerSessionDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build());
+            .RequireAuthorization(new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build());
 
         // Stands in for YARP's "/{**catch-all}" route.
         app.Map("/{**catch-all}", () => Proxied);

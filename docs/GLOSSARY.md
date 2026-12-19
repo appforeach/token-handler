@@ -12,7 +12,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Post-logout redirect URI** — Where the browser ends up after logout (`TokenHandlerOptions.PostLogoutRedirectUri`, default `/`): a local path or an absolute http(s) URL such as the SPA's origin. Set at registration, never taken from the request. Not the OIDC signed-out callback (`/signout-callback-oidc`), which Keycloak returns to first.
 
-**`TokenHandlerSession` scheme** — The authentication scheme `AddTokenHandler` registers for the token handler session itself (`TokenHandlerSessionDefaults.AuthenticationScheme`): a request is authenticated by resolving the session ID from the opaque cookie's server-side authentication ticket and loading the ID token claims. A challenge answers 401 instead of redirecting to Keycloak. Authorization Bearer values are access tokens, not session IDs. `/TokenHandler/userinfo` requires this scheme.
+**Cookie authentication scheme** — ASP.NET Core Cookies authenticates the opaque session cookie by retrieving its server-side authentication ticket. Userinfo explicitly requires this scheme, disables cookie redirects and uses SessionTokenMiddleware to resolve a usable access token before returning the latest stored ID token profile. Host authorization sees login-time ticket claims. The former TokenHandlerSession scheme has been removed.
 
 **BFF (Backend for Frontend)** — A server-side component that sits between the browser and the APIs and owns authentication for the frontend. In the samples this is `Poc.Yarp`.
 

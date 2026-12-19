@@ -292,3 +292,68 @@ The library MUST expose `ITokenStorageService` for token responses and session e
 - **WHEN** a caller uses `ITicketStorageService` with a session ID and expiration
 - **THEN** it can store and retrieve the ticket bytes under that ID with the supplied expiration
 
+### Requirement: Token handler session authentication uses the existing cookie scheme
+The BFF MUST use its existing cookie authentication scheme to authenticate token handler sessions and MUST NOT register a separate session authentication scheme or create a synthetic session identity. Userinfo MUST explicitly require cookie authentication and MUST respond with HTTP 401 instead of a login redirect when the request lacks a valid session.
+
+#### Scenario: BFF authentication schemes are registered
+- **WHEN** a host registers the token handler
+- **THEN** the library registers cookie and OIDC authentication without a separate `TokenHandlerSession` scheme
+
+#### Scenario: Userinfo is requested without a valid cookie ticket
+- **WHEN** a browser requests userinfo without a cookie or with a cookie whose authentication ticket is unavailable, expired, or invalid
+- **THEN** the response is HTTP 401 without a login redirect
+
+#### Scenario: Another authentication scheme authenticates the request
+- **WHEN** a request to userinfo carries a bearer token or another authenticated identity but lacks a valid token handler cookie ticket
+- **THEN** the response is HTTP 401
+
+#### Scenario: Host configures a fallback authorization policy
+- **WHEN** userinfo is requested on a host with a fallback authorization policy
+- **THEN** userinfo uses its explicit cookie policy and still returns HTTP 401 for a missing session
+
+#### Scenario: Login has no valid session
+- **WHEN** a browser requests the login endpoint without a valid session
+- **THEN** the endpoint can start OIDC authentication
+
+#### Scenario: Logout has no available token session
+- **WHEN** a browser posts to logout with a stale cookie or without a token session
+- **THEN** local logout clears the cookie if present and redirects to the configured post-logout destination
+
+### Requirement: Userinfo requires a usable token session
+Userinfo MUST require both a valid authenticated cookie ticket with a session ID and an available token session with a usable access token. The existing session middleware MUST perform its normal request-time access token lookup and refresh before userinfo executes. Userinfo MUST return HTTP 401 if the token response is missing when it reads the session.
+
+#### Scenario: Token response is missing
+- **GIVEN** a valid cookie ticket identifies a session whose token response is absent
+- **WHEN** the browser requests userinfo
+- **THEN** the response is HTTP 401
+
+#### Scenario: Access token cannot be refreshed
+- **GIVEN** the cookie session has an access token that requires refresh and the refresh service returns no usable token
+- **WHEN** the browser requests userinfo
+- **THEN** the response is HTTP 401 and the profile service is not invoked
+
+#### Scenario: Cookie ticket does not identify a token session
+- **WHEN** userinfo is requested with an authenticated cookie ticket without the token handler session identifier
+- **THEN** the response is HTTP 401
+
+### Requirement: Userinfo reflects the current stored ID token
+Userinfo MUST return profile information derived from the latest ID token in the session's stored token response, including changes made by successful token refresh. The service MUST use raw ID token claim names and the configured OIDC role claim type, independently of the claims on the authenticated cookie ticket.
+
+#### Scenario: Stored ID token differs from the cookie principal
+- **GIVEN** the authenticated cookie ticket has older profile or role claims than the stored ID token
+- **WHEN** userinfo is requested with a usable token session
+- **THEN** it returns the profile and roles from the stored ID token
+
+#### Scenario: Request-time refresh replaces the ID token
+- **GIVEN** the session requires access token refresh and refresh succeeds with an updated ID token
+- **WHEN** the browser requests userinfo
+- **THEN** the same response uses the newly stored ID token claims
+
+#### Scenario: Profile JSON retains its contract
+- **WHEN** userinfo succeeds
+- **THEN** the JSON contains `sub`, `preferred_username`, `name`, `given_name`, `family_name`, `email`, `email_verified`, and `roles`, with null missing profile fields, distinct configured roles or an empty array, and `Cache-Control: no-store`
+
+#### Scenario: Stored ID token is unavailable or unreadable
+- **GIVEN** a usable token session has a missing or unreadable ID token
+- **WHEN** the browser requests userinfo
+- **THEN** the response is successful with null profile fields and an empty roles array
