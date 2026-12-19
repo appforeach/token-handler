@@ -37,7 +37,7 @@ public static class ExpiringTokensRefreshWorkerExtensions
             };
         });
 
-        services.AddOptions<OpenIdConnectOptions>("oidc")
+        services.AddOptions<OpenIdConnectOptions>(TokenHandlerDefaults.OidcScheme)
             .Configure<IOptions<TokenHandlerOptions>>((oidcOptions, tokenHandlerOptions) =>
                 tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(oidcOptions));
 

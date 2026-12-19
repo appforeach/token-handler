@@ -45,7 +45,7 @@ public class TokenHandlerEndpointsTests
         _httpContext.Request.QueryString = returnUrl is null ? QueryString.Empty : QueryString.Create("returnUrl", returnUrl);
         var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
 
-        Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
+        Assert.Empty(result.AuthenticationSchemes);
         Assert.False(result.Properties?.IsPersistent ?? false);
         Assert.Equal("/", result.Properties?.RedirectUri);
     }
@@ -59,7 +59,7 @@ public class TokenHandlerEndpointsTests
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
         var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
 
-        Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
+        Assert.Empty(result.AuthenticationSchemes);
         Assert.Equal(returnUrl, result.Properties?.RedirectUri);
     }
 

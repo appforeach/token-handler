@@ -11,7 +11,6 @@ public interface ILoginService
 
 public class LoginService : ILoginService
 {
-    private const string OidcScheme = "oidc";
     private const string Home = "/";
 
     /// <summary>Starts the OIDC code flow; <c>OnTokenValidated</c> creates the session when Keycloak redirects back.</summary>
@@ -24,7 +23,7 @@ public class LoginService : ILoginService
             RedirectUri = IsLocalUrl(returnUrl) ? returnUrl : Home
         };
 
-        return Task.FromResult<IResult>(TypedResults.Challenge(properties, [OidcScheme]));
+        return Task.FromResult<IResult>(TypedResults.Challenge(properties));
     }
 
     /// <summary>A path on this site (<c>/...</c>), not a protocol-relative (<c>//host</c>, <c>/\host</c>) or absolute URL.</summary>

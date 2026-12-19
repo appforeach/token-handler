@@ -1,6 +1,7 @@
 using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Options;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,9 +21,6 @@ public class LogoutService(
     ILogger<LogoutService> logger,
     IOptions<TokenHandlerOptions> tokenHandlerOptions) : ILogoutService
 {
-    private const string CookieScheme = "Cookies";
-    private const string OidcScheme = "oidc";
-
     /// <summary>
     /// Key of the <see cref="AuthenticationProperties.Parameters"/> entry through which logout hands the session's stored ID token
     /// to the OIDC sign-out, which sends it as <c>id_token_hint</c>.
@@ -53,7 +51,7 @@ public class LogoutService(
         var postLogoutRedirectUri = options.PostLogoutRedirectUri;
         var cookieName = options.CookieOptions.Name;
         var hasSessionCookie = !string.IsNullOrWhiteSpace(httpContext.Request.Cookies[cookieName]);
-        var cookieAuthentication = await httpContext.AuthenticateAsync(CookieScheme);
+        var cookieAuthentication = await httpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var sessionId = cookieAuthentication.GetSessionId();
         var tokens = sessionId is null ? null : await tokenStorage.GetAsync(sessionId, httpContext.RequestAborted);
 
@@ -71,7 +69,7 @@ public class LogoutService(
             httpContext.Response.Cookies.Delete(cookieName);
         }
 
-        await httpContext.SignOutAsync(CookieScheme);
+        await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
         if (tokens is null)
         {
@@ -89,7 +87,7 @@ public class LogoutService(
         {
             // Redirects to the end-session endpoint, which ends the SSO session and returns through
             // /signout-callback-oidc to RedirectUri.
-            await httpContext.SignOutAsync(OidcScheme, properties);
+            await httpContext.SignOutAsync(TokenHandlerDefaults.OidcScheme, properties);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

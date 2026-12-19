@@ -21,7 +21,7 @@ internal sealed class TokenHandlerOptionsValidator(
 
         var oidcOptions = new OpenIdConnectOptions();
         options.ConfigureOidcOptions?.Invoke(oidcOptions);
-        var oidcResult = oidcOptionsValidator.Validate("oidc", oidcOptions);
+        var oidcResult = oidcOptionsValidator.Validate(TokenHandlerDefaults.OidcScheme, oidcOptions);
         if (oidcResult.Failed)
             failures.AddRange(oidcResult.Failures);
 
