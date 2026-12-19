@@ -23,4 +23,11 @@ public class TokenHandlerOptions
     /// URL here is not an open redirect.
     /// </summary>
     public string PostLogoutRedirectUri { get; set; } = "/";
+
+    /// <summary>
+    /// Where the browser is redirected after an OIDC correlation failure. Use a local path or an absolute
+    /// HTTP(S) URL to an anonymously accessible page that lets the user retry login. If null, the callback
+    /// returns HTTP 400 with a message explaining how to retry.
+    /// </summary>
+    public string? LoginFailureRedirectUri { get; set; }
 }

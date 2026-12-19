@@ -443,6 +443,96 @@ public class TokenHandlerPipelineTests
         Assert.Empty(host.Idp.Requests);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("/login-error", false)]
+    [InlineData("https://frontend.example/login-error?reason=login_failed", true)]
+    public async Task Login_WithMissingCorrelationCookie_RecoversAndAllowsAFreshLogin(string? redirectUri, bool hasExistingSession)
+    {
+        await using var host = await StartHostAsync(configure: options => options.LoginFailureRedirectUri = redirectUri);
+        var existingSessionCookie = hasExistingSession ? await host.CreateSessionCookieAsync("session-1") : null;
+        var originalSessionIds = host.Storage.Sessions.Keys.Order().ToArray();
+        var challenge = await host.Client.GetAsync("/TokenHandler/login?returnUrl=/home");
+        Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+        var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
+        Assert.False(string.IsNullOrEmpty(authorizeQuery["state"]));
+
+        // Simulate a callback after the browser dropped the correlation cookie.
+        using var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc?returnUrl=https%3A%2F%2Fevil.test")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["code"] = "expired-attempt",
+                ["state"] = authorizeQuery["state"]!
+            })
+        };
+        if (existingSessionCookie is not null)
+            callback.Headers.TryAddWithoutValidation("Cookie", existingSessionCookie);
+
+        var response = await host.Client.SendAsync(callback);
+
+        Assert.Equal(redirectUri is null ? HttpStatusCode.BadRequest : HttpStatusCode.Redirect, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(redirectUri, response.Headers.Location?.OriginalString);
+        if (redirectUri is null)
+            Assert.Contains("sign in again", await response.Content.ReadAsStringAsync());
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Equal(originalSessionIds, host.Storage.Sessions.Keys.Order().ToArray());
+        Assert.Empty(host.Idp.Requests);
+
+        if (existingSessionCookie is not null)
+        {
+            var userInfo = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", existingSessionCookie)));
+            Assert.Equal(HttpStatusCode.OK, userInfo.StatusCode);
+        }
+
+        // The user explicitly starts a new login and returns with the fresh cookies and state.
+        var retry = await host.Client.GetAsync("/TokenHandler/login");
+        Assert.Equal(HttpStatusCode.Redirect, retry.StatusCode);
+        var retryQuery = System.Web.HttpUtility.ParseQueryString(retry.Headers.Location!.Query);
+        Assert.NotEqual(authorizeQuery["state"], retryQuery["state"]);
+        Assert.NotEqual(CookieHeader(challenge), CookieHeader(retry));
+        host.Idp.Nonce = retryQuery["nonce"];
+        using var retryCallback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["code"] = "auth-code",
+                ["state"] = retryQuery["state"]!
+            })
+        };
+        retryCallback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(retry));
+        var retryResponse = await host.Client.SendAsync(retryCallback);
+
+        Assert.Equal(HttpStatusCode.Redirect, retryResponse.StatusCode);
+        Assert.Equal("/", retryResponse.Headers.Location?.OriginalString);
+        var newSession = Assert.Single(host.Storage.Sessions, session => session.Value.AccessToken == StubIdentityProvider.AccessToken);
+        Assert.NotNull(CookieValue(retryResponse.Headers.GetValues("Set-Cookie"), "session-id"));
+        Assert.NotNull(await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(newSession.Key));
+    }
+
+    [Fact]
+    public async Task Login_WithIdentityProviderError_RetainsExistingFailureHandling()
+    {
+        await using var host = await StartHostAsync(configure: options => options.LoginFailureRedirectUri = "/login-error");
+        var challenge = await host.Client.GetAsync("/TokenHandler/login");
+        var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
+        using var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["error"] = "server_error",
+                ["state"] = authorizeQuery["state"]!
+            })
+        };
+        callback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(challenge));
+
+        var exception = await Assert.ThrowsAsync<AuthenticationFailureException>(() => host.Client.SendAsync(callback));
+
+        Assert.IsType<OpenIdConnectProtocolException>(exception.InnerException);
+        Assert.Empty(host.Idp.Requests);
+    }
+
     [Fact]
     public async Task Login_PutsNoTokenInAnyCookie_AndStoresTheTokensForTheSession()
     {

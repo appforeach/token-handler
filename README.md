@@ -32,6 +32,7 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
             options.CacheOptions.RedisConnectionString = builder.Configuration["Redis:ConnectionString"] ?? string.Empty;
             // Optional: options.EndpointOptions.RoutePrefix / LoginPath / LogoutPath / UserInfoPath
             // Optional: options.PostLogoutRedirectUri = "https://localhost:3000/";  // after logout; default "/"
+            // Optional: options.LoginFailureRedirectUri = "https://frontend.example/login-error";
         });
 
   var app = builder.Build();
@@ -45,6 +46,10 @@ In Program.CS of your YAPP project, you can add the token handler as follows:
 `UseTokenHandler` maps the login, logout and user info endpoints using minimal APIs. Configure their prefix and paths through `TokenHandlerOptions.EndpointOptions` in `AddTokenHandler`. Login and logout allow anonymous users. `/userinfo` requires a token handler session from the configured session cookie (default `session-id`) and answers 401 without one. Userinfo explicitly requires the ASP.NET Core Cookies scheme and a usable access token from SessionTokenMiddleware. Cookie redirects are disabled on this endpoint. The authenticated principal carries the login-time ticket claims.
 
 Logout accepts only POST (submit a form from the frontend; a link, GET or `fetch` won't do). It revokes the session's refresh token at Keycloak (best effort: a failure is logged and logout continues), removes the session and its cookie, and redirects to Keycloak's end-session endpoint with the session's stored ID token as `id_token_hint`, so the Keycloak session ends too. The client therefore needs the configured signed-out callback among its *Valid post logout redirect URIs* (`/signout-callback-oidc` by default; Poc.Yarp uses `/gateway/signout-callback-oidc`). Where the browser ends up afterwards is `options.PostLogoutRedirectUri` (a local path or an absolute http(s) URL such as the SPA's origin, default `/`); it never comes from the request. The access token is not revoked: APIs validate it locally and accept it until it expires. Tokens are never stored in the browser: the OIDC scheme runs with `SaveTokens = false`, so `HttpContext.GetTokenAsync(...)` returns `null`; read them from `ITokenStorageService` by session ID.
+
+### Expired login attempts
+
+If the temporary OIDC correlation cookie expires or is missing when the identity provider returns the browser to the BFF, the login callback is rejected. By default, the token handler responds with HTTP 400 and a message explaining how to sign in again. Set `options.LoginFailureRedirectUri` to redirect the browser to your application's recovery page instead. The option accepts a local path or an absolute HTTP(S) URL. Make the destination accessible to anonymous users and provide a Login action that starts a fresh request to the configured login endpoint. The recovery handler applies specifically to OIDC correlation failures. Other authentication failures continue through the host's normal error handling.
 
 ### User info and endpoint customization
 

@@ -357,3 +357,44 @@ Userinfo MUST return profile information derived from the latest ID token in the
 - **GIVEN** a usable token session has a missing or unreadable ID token
 - **WHEN** the browser requests userinfo
 - **THEN** the response is successful with null profile fields and an empty roles array
+
+### Requirement: OIDC correlation failures end the login attempt gracefully
+The BFF MUST reject OIDC callbacks that fail correlation validation and handle the failure without an unhandled exception. Recovery MUST return the browser to the configured login failure destination or, if absent, respond with HTTP 400 and a message explaining how to retry. Recovery MUST require an explicit new login request to restart authentication.
+
+#### Scenario: Correlation cookie expires before login completes
+- **GIVEN** a browser started OIDC login and its correlation cookie is no longer available
+- **WHEN** the identity provider returns the original state to the BFF callback
+- **THEN** the callback is rejected and the recovery response is returned without creating a token session or issuing a session cookie
+
+#### Scenario: Recovery destination is configured
+- **GIVEN** `LoginFailureRedirectUri` is configured
+- **WHEN** OIDC correlation validation fails
+- **THEN** the BFF returns HTTP 302 with that exact configured destination and `Cache-Control: no-store`
+- **AND** unauthenticated callback values, the original return URL, and exception details do not influence the destination
+
+#### Scenario: Recovery destination is omitted
+- **WHEN** OIDC correlation validation fails with no configured recovery destination
+- **THEN** the BFF returns HTTP 400 with a readable message directing the user to return to the application and start login again, with `Cache-Control: no-store`
+
+#### Scenario: Browser starts a new login after recovery
+- **WHEN** the user explicitly requests the login endpoint again after a failed correlation check
+- **THEN** the BFF issues a fresh OIDC challenge with new correlation state and the normal successful login flow is available
+
+#### Scenario: An unrelated OIDC failure occurs
+- **WHEN** OIDC authentication fails for a reason other than correlation validation, such as a token exchange or storage failure
+- **THEN** the existing remote authentication failure behavior applies
+
+#### Scenario: An existing session is present during a failed login
+- **WHEN** a callback fails correlation while the browser also has a valid token handler session
+- **THEN** recovery preserves that existing session
+
+### Requirement: Login failure destination is configurable and validated
+The BFF MUST expose an optional `LoginFailureRedirectUri` through `TokenHandlerOptions`, defaulting to null. A supplied destination MUST be a local path or an absolute HTTP or HTTPS URL. Invalid values MUST fail options resolution with an error identifying the setting.
+
+#### Scenario: Host configures its recovery page
+- **WHEN** the host sets `LoginFailureRedirectUri` to `/login-error` or `https://frontend.example/login-error?reason=login_failed`
+- **THEN** options resolution succeeds and recovery uses the configured value
+
+#### Scenario: Host configures an invalid recovery destination
+- **WHEN** the host supplies an empty or whitespace value, an invalid relative path, a protocol-relative URL, a slash-backslash path, a URL with control characters, or an unsupported URL scheme
+- **THEN** options resolution fails and identifies `TokenHandlerOptions.LoginFailureRedirectUri`

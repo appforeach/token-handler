@@ -27,11 +27,9 @@ internal static class Extensions
     // The methods answered with 405 on the token handler paths when not mapped there, instead of falling through to
     // the host's other routes (e.g. a YARP catch-all that would forward them with the user's access token).
     // OPTIONS is left out so CORS preflight keeps working.
-    private static readonly string[] CommonMethods =
-        [HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Patch, HttpMethods.Delete, HttpMethods.Head];
+    private static readonly string[] CommonMethods = [HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Patch, HttpMethods.Delete, HttpMethods.Head];
 
-    private static readonly AuthorizationPolicy SessionPolicy =
-        new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build();
+    private static readonly AuthorizationPolicy SessionPolicy = new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build();
 
     /// <summary>
     /// Maps the token handler endpoints (login, logout, user info) under <see cref="EndpointOptions.RoutePrefix"/>.

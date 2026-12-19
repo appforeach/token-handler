@@ -1,28 +1,49 @@
+using AppForeach.TokenHandler.Options;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using static AppForeach.TokenHandler.Extensions.SessionExtensions;
 
 namespace AppForeach.TokenHandler.Services;
 
 /// <summary>Creates the token handler session before the cookie handler stores the authentication ticket.</summary>
-public sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
+internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptions> options, ITokenStorageService storage, ILogger<TokenHandlerOpenIdConnectEvents> logger) : OpenIdConnectEvents
 {
-    public TokenHandlerOpenIdConnectEvents()
+    public override Task RedirectToIdentityProviderForSignOut(RedirectContext context)
     {
-        OnTokenValidated = HandleTokenValidatedAsync;
-        OnRedirectToIdentityProviderForSignOut = context =>
+        if (context.Properties?.GetParameter<string>(LogoutService.IdTokenHintParameter) is { Length: > 0 } idToken)
         {
-            if (context.Properties?.GetParameter<string>(LogoutService.IdTokenHintParameter) is { Length: > 0 } idToken)
-            {
-                context.ProtocolMessage.IdTokenHint = idToken;
-            }
+            context.ProtocolMessage.IdTokenHint = idToken;
+        }
 
-            return Task.CompletedTask;
-        };
+        return Task.CompletedTask;
     }
 
-    private static async Task HandleTokenValidatedAsync(TokenValidatedContext context)
+    public override async Task RemoteFailure(RemoteFailureContext context)
+    {
+        if (context.Failure is not AuthenticationFailureException { Message: "Correlation failed." })
+            return;
+
+        logger.LogWarning("OIDC login failed correlation validation. The user must start a new login attempt.");
+
+        context.HandleResponse();
+        context.Response.Headers.CacheControl = "no-store";
+
+        if (options.Value.LoginFailureRedirectUri is { } loginFailureRedirectUri)
+        {
+            context.Response.Redirect(loginFailureRedirectUri);
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("Your login attempt could not be completed. Return to the application and sign in again.", context.HttpContext.RequestAborted);
+    }
+
+    public override async Task TokenValidated(TokenValidatedContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -33,7 +54,6 @@ public sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
 
         var identity = context.Principal?.Identity as ClaimsIdentity
             ?? throw new InvalidOperationException("OIDC token validation did not provide a mutable claims identity.");
-        var storage = context.HttpContext.RequestServices.GetRequiredService<ITokenStorageService>();
         var sessionId = await storage.StoreAsync(context.TokenEndpointResponse, context.HttpContext.RequestAborted);
         identity.AddClaim(new Claim(SessionIdClaimType, sessionId));
     }

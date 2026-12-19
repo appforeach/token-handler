@@ -2,17 +2,17 @@ using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Options.Validators;
 
-internal sealed class PostLogoutRedirectUriValidator
+internal sealed class RedirectUriValidator
 {
-    public ValidateOptionsResult Validate(string? uri)
+    public ValidateOptionsResult Validate(string? uri, string optionName)
     {
-        return IsValidPostLogoutRedirectUri(uri)
+        return IsValidRedirectUri(uri)
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(
-                $"TokenHandlerOptions.{nameof(TokenHandlerOptions.PostLogoutRedirectUri)} must be a local path ('/...') or an absolute http or https URL; got '{uri}'.");
+                $"TokenHandlerOptions.{optionName} must be a local path ('/...') or an absolute http or https URL; got '{uri}'.");
     }
 
-    private static bool IsValidPostLogoutRedirectUri(string? uri)
+    private static bool IsValidRedirectUri(string? uri)
     {
         if (string.IsNullOrWhiteSpace(uri) || uri.Any(char.IsControl))
             return false;
