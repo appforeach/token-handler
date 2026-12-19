@@ -74,7 +74,7 @@ public class TokenHandlerEndpointMappingTests
         var login = new Mock<ILoginService>();
         var logout = new Mock<ILogoutService>();
         var userInfo = new Mock<IUserInfoService>();
-        login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"))
+        login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(TypedResults.NoContent());
         logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(TypedResults.NoContent());
@@ -98,7 +98,7 @@ public class TokenHandlerEndpointMappingTests
             await FindEndpoint(endpoints, endpointName).RequestDelegate!(context);
         }
 
-        login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"), Times.Once);
+        login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>()), Times.Once);
         logout.Verify(service => service.LogoutAsync(It.IsAny<HttpContext>()), Times.Once);
         userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Once);
     }

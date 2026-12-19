@@ -252,7 +252,7 @@ public class TokenHandlerPipelineTests
     public async Task Endpoints_UseTheHostsRegisteredServices()
     {
         var login = new Mock<ILoginService>();
-        login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"))
+        login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(Results.Text("custom login"));
         var logout = new Mock<ILogoutService>();
         logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))
@@ -280,7 +280,7 @@ public class TokenHandlerPipelineTests
         Assert.Equal("custom logout", await logoutResponse.Content.ReadAsStringAsync());
         Assert.Equal("custom profile", await userInfoResponse.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
-        login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>(), "/home"), Times.Once);
+        login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>()), Times.Once);
         logout.Verify(service => service.LogoutAsync(It.IsAny<HttpContext>()), Times.Once);
         userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Once);
     }
