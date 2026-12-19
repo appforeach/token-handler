@@ -528,3 +528,30 @@ The host MUST be able to configure authentication hints and provider-specific ex
 - **WHEN** the identity provider successfully authenticates the user and the OIDC callback validates
 - **THEN** the BFF creates the server-side token session and opaque cookie and returns the user to the selected destination
 - **AND** forwarding does not itself authenticate a user or make an unsuccessful OIDC callback succeed
+
+### Requirement: OIDC name and role claim mapping is configurable
+The BFF MUST default to `preferred_username` for the identity name and `roles` for the role claim type, retaining ASP.NET Core's default inbound claim mapping. Hosts MUST be able to override the name claim type, role claim type, and inbound claim mapping via `ConfigureOidcOptions`.
+
+#### Scenario: Host leaves claim settings at their defaults
+- **WHEN** BFF registration resolves the named OIDC options without host claim mapping overrides
+- **THEN** the name claim type is `preferred_username`, the role claim type is `roles`, and inbound claim mapping uses ASP.NET Core's default
+
+#### Scenario: Host configures provider-specific claim types
+- **WHEN** the host sets the name claim type to `email`, the role claim type to `custom_roles`, and disables inbound claim mapping through `ConfigureOidcOptions`
+- **THEN** the resolved OIDC options contain all three host values
+- **AND** a successful login with those ID token claims produces a cookie principal whose name and role checks use those claims
+- **AND** userinfo returns roles from `custom_roles` in the latest stored ID token
+
+### Requirement: The sample BFF uses raw Keycloak name and role claims
+Poc.Yarp MUST configure OIDC to preserve raw claim names and use `preferred_username` and `roles` for the principal name and role type. The sample Keycloak realm MUST issue permitted assigned realm roles for the BFF in a top-level multivalued `roles` claim in its ID token.
+
+#### Scenario: A sample user logs in with an assigned role
+- **GIVEN** the imported sample realm issues an ID token for the `bff` client for user `test` with the `user` realm role
+- **WHEN** Poc.Yarp completes OIDC login and authenticates a subsequent request using the session cookie
+- **THEN** the principal's name is `test` and its `IsInRole("user")` check returns true
+- **AND** userinfo returns `user` in the roles array
+
+#### Scenario: A sample user lacks a role
+- **GIVEN** user `test` has no `admin` realm role
+- **WHEN** Poc.Yarp authenticates the user's session
+- **THEN** the principal's `IsInRole("admin")` check returns false and userinfo does not list `admin`

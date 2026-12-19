@@ -34,6 +34,9 @@ internal class Program
                 oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
                 oidcOptions.CallbackPath = "/gateway/signin-oidc";
                 oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
+                oidcOptions.MapInboundClaims = false;
+                oidcOptions.TokenValidationParameters.NameClaimType = "preferred_username";
+                oidcOptions.TokenValidationParameters.RoleClaimType = "roles";
                 foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
                 {
                     oidcOptions.Scope.Add(scope);

@@ -80,6 +80,8 @@ Exchange can be switched off with `TokenExchange:Enabled = false` (`TokenExchang
 
 ### Request flow in the samples
 
+Poc.Yarp sets `MapInboundClaims = false`, `NameClaimType = "preferred_username"` and `RoleClaimType = "roles"` via `ConfigureOidcOptions`. The realm JSON gives the `bff` client a dedicated `realm-roles-mapper` (User Realm Role, multivalued String, claim `roles`, ID token inclusion enabled). Existing local realms can receive the mapper through the Keycloak admin console under Clients > bff > Client scopes > bff-dedicated > Mappers, followed by a fresh login. The library retains its name and role defaults and framework inbound mapping behavior, with host overrides through the OIDC callback. Userinfo reads raw roles from the latest stored ID token while cookie authorization uses the login-time principal.
+
 Browser → Poc.Yarp (cookie → middleware injects access token → `TokenExchangeTransform` exchanges it for the destination audience) → Poc.Api (JWT bearer validation, audience `api`) → optionally Poc.InternalApi via `TokenExchangeDelegatingHandler` (audience `internalapi`). The README has the full sequence diagram.
 
 ## Configuration gotchas
