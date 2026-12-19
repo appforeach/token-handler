@@ -42,7 +42,8 @@ public class TokenHandlerEndpointsTests
     [InlineData("")]
     public async Task Authorize_WithoutReturnUrl_ChallengesOidcAndReturnsToRoot(string? returnUrl)
     {
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext, returnUrl));
+        _httpContext.Request.QueryString = returnUrl is null ? QueryString.Empty : QueryString.Create("returnUrl", returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
 
         Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
         Assert.False(result.Properties?.IsPersistent ?? false);
@@ -55,7 +56,8 @@ public class TokenHandlerEndpointsTests
     [InlineData("/custom/path?x=1#y")]
     public async Task Authorize_WithLocalReturnUrl_ChallengesOidcAndReturnsToIt(string returnUrl)
     {
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext, returnUrl));
+        _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
 
         Assert.Equal("oidc", Assert.Single(result.AuthenticationSchemes));
         Assert.Equal(returnUrl, result.Properties?.RedirectUri);
@@ -70,7 +72,8 @@ public class TokenHandlerEndpointsTests
     [InlineData("/path\r\nLocation: https://evil.example/")]
     public async Task Authorize_WithNonLocalReturnUrl_ReturnsToRoot(string returnUrl)
     {
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext, returnUrl));
+        _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
+        var result = Assert.IsType<ChallengeHttpResult>(await new LoginService().LoginAsync(_httpContext));
 
         Assert.Equal("/", result.Properties?.RedirectUri);
     }

@@ -6,7 +6,7 @@ namespace AppForeach.TokenHandler.Services;
 /// <summary>Starts the login flow for the current request.</summary>
 public interface ILoginService
 {
-    Task<IResult> LoginAsync(HttpContext httpContext, string? returnUrl);
+    Task<IResult> LoginAsync(HttpContext httpContext);
 }
 
 public class LoginService : ILoginService
@@ -15,8 +15,9 @@ public class LoginService : ILoginService
     private const string Home = "/";
 
     /// <summary>Starts the OIDC code flow; <c>OnTokenValidated</c> creates the session when Keycloak redirects back.</summary>
-    public Task<IResult> LoginAsync(HttpContext httpContext, string? returnUrl)
+    public Task<IResult> LoginAsync(HttpContext httpContext)
     {
+        var returnUrl = httpContext.Request.Query["returnUrl"].FirstOrDefault();
         var properties = new AuthenticationProperties
         {
             // Only paths on this site, so the login can't be used to send the user somewhere else.

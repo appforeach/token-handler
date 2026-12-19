@@ -1,6 +1,6 @@
+using AppForeach.TokenHandler.Extensions;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
-using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -47,27 +47,17 @@ internal static class Extensions
         var logoutRoute = $"{routePrefix}/{options.LogoutPath.TrimStart('/')}";
         var userInfoRoute = $"{routePrefix}/{options.UserInfoPath.TrimStart('/')}";
 
-        app.MapGet(loginRoute, (HttpContext context, ILoginService loginService) =>
-            {
-                var returnUrl = context.Request.Query["returnUrl"].FirstOrDefault();
-                return loginService.LoginAsync(context, returnUrl);
-            })
+        app.MapGet(loginRoute, (HttpContext context, ILoginService loginService) => loginService.LoginAsync(context))
             .WithName(routeNamePrefix + options.LoginPath.Trim('/'))
             .AllowAnonymous();
         app.MapOtherMethodsNotAllowed(loginRoute, HttpMethods.Get);
 
-        app.MapPost(logoutRoute, (HttpContext context, ILogoutService logoutService) =>
-            {
-                return logoutService.LogoutAsync(context);
-            })
+        app.MapPost(logoutRoute, (HttpContext context, ILogoutService logoutService) => logoutService.LogoutAsync(context))
             .WithName(routeNamePrefix + options.LogoutPath.Trim('/'))
             .AllowAnonymous();
         app.MapOtherMethodsNotAllowed(logoutRoute, HttpMethods.Post);
 
-        app.MapGet(userInfoRoute, (HttpContext context, IUserInfoService userInfoService) =>
-            {
-                return userInfoService.GetUserInfoAsync(context);
-            })
+        app.MapGet(userInfoRoute, (HttpContext context, IUserInfoService userInfoService) => userInfoService.GetUserInfoAsync(context))
             .WithName(routeNamePrefix + options.UserInfoPath.Trim('/'))
             .RequireAuthorization(SessionPolicy)
             .DisableCookieRedirect();
