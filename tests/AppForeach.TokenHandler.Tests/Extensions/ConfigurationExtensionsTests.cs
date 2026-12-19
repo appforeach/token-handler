@@ -8,11 +8,14 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using System.Security.Claims;
+using ConfigurationExtensions = AppForeach.TokenHandler.Extensions.ConfigurationExtensions;
 
 using static AppForeach.TokenHandler.Extensions.SessionExtensions;
 
@@ -558,6 +561,105 @@ public class ConfigurationExtensionsTests
         var configuredOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
 
         Assert.Equal(TimeSpan.FromMinutes(2), configuredOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IHostedService));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddTokenHandler_RegistersRefreshSchedulerOnlyWhenEnabled(bool? enabled)
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, options =>
+        {
+            if (enabled.HasValue)
+            {
+                options.BackgroundRefreshOptions.Enabled = enabled.Value;
+            }
+        });
+
+        var schedulers = services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService));
+        Assert.Equal(enabled == true ? 1 : 0, schedulers.Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddTokenHandler_BindsSampleRefreshSettingsAndEnvironmentOverride(bool overrideSettings)
+    {
+        const string prefix = "TokenHandlerRefreshTest_";
+        string enabledKey = prefix + "TokenHandler__BackgroundRefreshOptions__Enabled";
+        string intervalKey = prefix + "TokenHandler__BackgroundRefreshOptions__PollingIntervalInMinutes";
+        string windowKey = prefix + "TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes";
+        try
+        {
+            if (overrideSettings)
+            {
+                Environment.SetEnvironmentVariable(enabledKey, "false");
+                Environment.SetEnvironmentVariable(intervalKey, "00:00:30");
+                Environment.SetEnvironmentVariable(windowKey, "00:08:00");
+            }
+
+            var configuration = new ConfigurationBuilder().AddEnvironmentVariables(prefix).Build();
+            var services = new ServiceCollection();
+            RegisterTokenHandler(services, options =>
+            {
+                options.BackgroundRefreshOptions.Enabled = true;
+                configuration.GetSection("TokenHandler:BackgroundRefreshOptions").Bind(options.BackgroundRefreshOptions);
+                configuration.GetSection("TokenHandler:AccessTokenOptions").Bind(options.AccessTokenOptions);
+            });
+            using var provider = services.BuildServiceProvider();
+            var configured = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
+
+            Assert.Equal(!overrideSettings, configured.BackgroundRefreshOptions.Enabled);
+            Assert.Equal(overrideSettings ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(1), configured.BackgroundRefreshOptions.PollingIntervalInMinutes);
+            Assert.Equal(TimeSpan.FromMinutes(overrideSettings ? 8 : 5), configured.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
+            Assert.Equal(overrideSettings ? 0 : 1, services.Count(descriptor => descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(enabledKey, null);
+            Environment.SetEnvironmentVariable(intervalKey, null);
+            Environment.SetEnvironmentVariable(windowKey, null);
+        }
+    }
+
+    [Fact]
+    public async Task HostedRefresh_UsesRegisteredSessionStorageAndTokenService()
+    {
+        var storedToken = new OpenIdConnectMessage { AccessToken = "old-token" };
+        var refreshedToken = new OpenIdConnectMessage { AccessToken = "new-token" };
+        var stored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storage = new Mock<ITokenStorageService>();
+        storage.Setup(service => service.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "session" });
+        storage.Setup(service => service.GetAsync("session", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
+        storage.Setup(service => service.StoreAsync("session", refreshedToken, It.IsAny<CancellationToken>()))
+            .Callback(() => stored.TrySetResult()).Returns(Task.CompletedTask);
+        var tokens = new Mock<ITokenService>();
+        tokens.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
+        tokens.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton(storage.Object);
+        builder.Services.AddSingleton(tokens.Object);
+        RegisterTokenHandler(builder.Services, options => options.BackgroundRefreshOptions.Enabled = true);
+        using var host = builder.Build();
+
+        Assert.Same(tokens.Object, host.Services.GetRequiredService<ITokenService>());
+        Assert.Same(storage.Object, host.Services.GetRequiredService<ITokenStorageService>());
+        Assert.IsType<BackgroundTokenRefreshService>(host.Services.GetRequiredService<IBackgroundTokenRefreshService>());
+
+        await host.StartAsync();
+        try
+        {
+            await stored.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+        storage.Verify(service => service.StoreAsync("session", refreshedToken, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static IServiceCollection RegisterTokenHandler(

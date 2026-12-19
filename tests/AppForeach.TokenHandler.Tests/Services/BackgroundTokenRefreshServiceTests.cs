@@ -45,4 +45,36 @@ public class BackgroundTokenRefreshServiceTests
 
         tokens.Verify(storage => storage.StoreAsync("session-1", refreshedToken, It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_WhenRefreshFails_ContinuesToNextSession(bool throws)
+    {
+        var first = new OpenIdConnectMessage { AccessToken = "first" };
+        var second = new OpenIdConnectMessage { AccessToken = "second" };
+        var refreshed = new OpenIdConnectMessage { AccessToken = "refreshed" };
+        var tokens = new Mock<ITokenStorageService>();
+        tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "first", "second" });
+        tokens.Setup(storage => storage.GetAsync("first", It.IsAny<CancellationToken>())).ReturnsAsync(first);
+        tokens.Setup(storage => storage.GetAsync("second", It.IsAny<CancellationToken>())).ReturnsAsync(second);
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.ShouldRefresh(It.IsAny<OpenIdConnectMessage>())).Returns(true);
+        var failedRefresh = tokenService.Setup(service => service.RefreshAsync(first, It.IsAny<CancellationToken>()));
+        if (throws)
+        {
+            failedRefresh.ThrowsAsync(new HttpRequestException());
+        }
+        else
+        {
+            failedRefresh.ReturnsAsync((OpenIdConnectMessage?)null);
+        }
+        tokenService.Setup(service => service.RefreshAsync(second, It.IsAny<CancellationToken>())).ReturnsAsync(refreshed);
+        var service = new BackgroundTokenRefreshService(tokens.Object, Mock.Of<ISessionService>(), tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
+
+        await service.HandleAsync(CancellationToken.None);
+
+        tokens.Verify(storage => storage.StoreAsync("first", It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        tokens.Verify(storage => storage.StoreAsync("second", refreshed, It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

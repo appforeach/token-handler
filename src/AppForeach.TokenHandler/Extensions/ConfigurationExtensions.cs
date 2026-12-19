@@ -57,6 +57,11 @@ public static class ConfigurationExtensions
         configureOptions(tokenHandlerOptions);
 
         services.AddExpiringTokensRefreshInfrastructure(configureOptions);
+        if (tokenHandlerOptions.BackgroundRefreshOptions.Enabled)
+        {
+            services.AddHostedService<BackgroundTokenRefreshHostedService>();
+        }
+
         services.AddHttpContextAccessor();
         services.AddDataProtection().SetApplicationName("AppForeach.TokenHandler");
         services.AddOptions<KeyManagementOptions>()

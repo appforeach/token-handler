@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.BackgroundWorker.Tests;
@@ -22,6 +23,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
                 ["Keycloak:ClientId"] = "refresh-worker",
                 ["Keycloak:ClientSecret"] = "test-secret",
                 ["Redis:ConnectionString"] = "redis.example:6379",
+                ["ExpiringTokensRefreshWorker:Enabled"] = "true",
                 ["ExpiringTokensRefreshWorker:PollingIntervalInMinutes"] = "00:00:30",
                 ["ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes"] = "00:08:00"
             })
@@ -41,7 +43,9 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         Assert.Equal(TimeSpan.FromMinutes(8), infrastructureOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
 
         var workerOptions = provider.GetRequiredService<IOptions<ExpiringTokensRefreshWorkerOptions>>().Value;
+        Assert.True(workerOptions.Enabled);
         Assert.Equal(TimeSpan.FromSeconds(30), workerOptions.PollingIntervalInMinutes);
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(ExpiringTokensRefreshWorker));
         Assert.Null(provider.GetService<IAuthenticationSchemeProvider>());
     }
 
@@ -51,7 +55,8 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Redis:ConnectionString"] = "redis.example:6379"
+                ["Redis:ConnectionString"] = "redis.example:6379",
+                ["ExpiringTokensRefreshWorker:Enabled"] = "true"
             })
             .Build();
         var services = new ServiceCollection();
@@ -65,5 +70,44 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
         Assert.Contains("ConfigureOidcOptions.ClientId", exception.Message);
         Assert.Contains("ConfigureOidcOptions.ClientSecret", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("false")]
+    public void AddExpiringTokensRefreshWorker_DisabledRegistersNothing(string? enabled)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ExpiringTokensRefreshWorker:Enabled"] = enabled
+            })
+            .Build();
+        var services = new ServiceCollection();
+
+        services.AddExpiringTokensRefreshWorker(configuration);
+
+        Assert.Empty(services);
+    }
+
+    [Fact]
+    public void AddExpiringTokensRefreshWorker_EnabledUsesTimingDefaults()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ExpiringTokensRefreshWorker:Enabled"] = "true",
+                ["Redis:ConnectionString"] = "redis.example:6379",
+                ["Keycloak:Authority"] = "https://idp.example/realms/test",
+                ["Keycloak:ClientId"] = "worker",
+                ["Keycloak:ClientSecret"] = "test-secret"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddExpiringTokensRefreshWorker(configuration);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Equal(TimeSpan.FromMinutes(1), provider.GetRequiredService<IOptions<ExpiringTokensRefreshWorkerOptions>>().Value.PollingIntervalInMinutes);
+        Assert.Equal(TimeSpan.FromMinutes(5), provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
     }
 }

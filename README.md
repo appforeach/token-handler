@@ -181,11 +181,34 @@ npm install
 npm run dev
 ```
 
-### Expiring Tokens Refresh Background Worker
-```bash
-cd src\AppForeach.TokenHandler.BackgroundWorker
-dotnet run
+### Proactive token refresh
+
+Poc.Yarp runs the periodic refresh hosted service by default. The standalone worker is disabled by default and exits successfully if launched during local development. Both use the same session refresh service and scheduler.
+
+Configure the YARP scheduler in `samples/Poc.Yarp/appsettings.json`:
+
+```json
+"TokenHandler": {
+  "BackgroundRefreshOptions": {
+    "Enabled": true,
+    "PollingIntervalInMinutes": "00:01:00"
+  },
+  "AccessTokenOptions": {
+    "RefreshBeforeExpirationInMinutes": "00:05:00"
+  }
+}
 ```
+
+The refresh window also applies to request-time refresh. Other BFF hosts can opt in by setting `options.BackgroundRefreshOptions.Enabled = true` in `AddTokenHandler`.
+
+To use the standalone expiring-tokens refresh worker, set `ExpiringTokensRefreshWorker:Enabled` to `true` in its appsettings or launch it with:
+
+```powershell
+$env:ExpiringTokensRefreshWorker__Enabled = 'true'
+dotnet run --project src/AppForeach.TokenHandler.BackgroundWorker
+```
+
+Its polling and refresh window remain configurable through `ExpiringTokensRefreshWorker:PollingIntervalInMinutes` and `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes`. Existing standalone deployments must explicitly enable the worker after upgrading. Set `TokenHandler__BackgroundRefreshOptions__Enabled=false` in YARP when using the standalone worker with the same Redis session store. Enable flags are read at startup. Run a single proactive scheduler per shared session store because concurrent refreshes are not coordinated across processes or replicas.
 
 ## Token service and session storage
 

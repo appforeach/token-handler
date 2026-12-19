@@ -11,6 +11,7 @@ public class TokenHandlerOptions
     public Action<OpenIdConnectOptions>? ConfigureOidcOptions { get; set; }
     public CacheOptions CacheOptions { get; set; } = new();
     public AccessTokenOptions AccessTokenOptions { get; set; } = new();
+    public BackgroundRefreshOptions BackgroundRefreshOptions { get; set; } = new();
     public RefreshTokenOptions RefreshTokenOptions { get; set; } = new();
 
     /// <summary>Routes of the token handler endpoints that <c>UseTokenHandler</c> maps.</summary>
