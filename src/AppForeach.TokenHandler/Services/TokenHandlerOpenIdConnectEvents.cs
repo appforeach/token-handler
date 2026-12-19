@@ -1,16 +1,20 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using static AppForeach.TokenHandler.Extensions.SessionExtensions;
 
 namespace AppForeach.TokenHandler.Services;
 
 /// <summary>Creates the token handler session before the cookie handler stores the authentication ticket.</summary>
-public sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
+internal sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
 {
-    public TokenHandlerOpenIdConnectEvents()
+    internal TokenHandlerOpenIdConnectEvents(string? loginFailureRedirectUri)
     {
         OnTokenValidated = HandleTokenValidatedAsync;
+        OnRemoteFailure = context => HandleRemoteFailureAsync(context, loginFailureRedirectUri);
         OnRedirectToIdentityProviderForSignOut = context =>
         {
             if (context.Properties?.GetParameter<string>(LogoutService.IdTokenHintParameter) is { Length: > 0 } idToken)
@@ -20,6 +24,28 @@ public sealed class TokenHandlerOpenIdConnectEvents : OpenIdConnectEvents
 
             return Task.CompletedTask;
         };
+    }
+
+    private static async Task HandleRemoteFailureAsync(RemoteFailureContext context, string? loginFailureRedirectUri)
+    {
+        if (context.Failure is not AuthenticationFailureException { Message: "Correlation failed." })
+            return;
+
+        var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<TokenHandlerOpenIdConnectEvents>>();
+        logger.LogWarning("OIDC login failed correlation validation. The user must start a new login attempt.");
+
+        context.HandleResponse();
+        context.Response.Headers.CacheControl = "no-store";
+
+        if (loginFailureRedirectUri is not null)
+        {
+            context.Response.Redirect(loginFailureRedirectUri);
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("Your login attempt could not be completed. Return to the application and sign in again.", context.HttpContext.RequestAborted);
     }
 
     private static async Task HandleTokenValidatedAsync(TokenValidatedContext context)

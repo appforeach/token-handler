@@ -7,7 +7,7 @@ namespace AppForeach.TokenHandler.Options.Validators;
 internal sealed class TokenHandlerOptionsValidator(
     CacheOptionsValidator cacheOptionsValidator,
     OidcOptionsValidator oidcOptionsValidator,
-    PostLogoutRedirectUriValidator postLogoutRedirectUriValidator,
+    RedirectUriValidator redirectUriValidator,
     EndpointOptionsValidator endpointOptionsValidator)
     : IValidateOptions<TokenHandlerOptions>
 {
@@ -25,9 +25,16 @@ internal sealed class TokenHandlerOptionsValidator(
         if (oidcResult.Failed)
             failures.AddRange(oidcResult.Failures);
 
-        var redirectUriResult = postLogoutRedirectUriValidator.Validate(options.PostLogoutRedirectUri);
+        var redirectUriResult = redirectUriValidator.Validate(options.PostLogoutRedirectUri, nameof(TokenHandlerOptions.PostLogoutRedirectUri));
         if (redirectUriResult.Failed)
             failures.AddRange(redirectUriResult.Failures);
+
+        if (options.LoginFailureRedirectUri is not null)
+        {
+            var loginFailureRedirectResult = redirectUriValidator.Validate(options.LoginFailureRedirectUri, nameof(TokenHandlerOptions.LoginFailureRedirectUri));
+            if (loginFailureRedirectResult.Failed)
+                failures.AddRange(loginFailureRedirectResult.Failures);
+        }
 
         var endpointOptionsResult = endpointOptionsValidator.Validate(name, options.EndpointOptions);
         if (endpointOptionsResult.Failed)

@@ -99,6 +99,46 @@ public class ConfigurationExtensionsTests
         Assert.Null(context.Properties?.RedirectUri);
     }
 
+    [Theory]
+    [InlineData(null, 400)]
+    [InlineData("https://frontend.example/login-error", 302)]
+    public async Task OnRemoteFailure_HandlesCorrelationFailure(string? redirectUri, int expectedStatus)
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, options => options.LoginFailureRedirectUri = redirectUri);
+        using var provider = services.BuildServiceProvider();
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        var httpContext = new DefaultHttpContext { RequestServices = provider };
+        var context = new RemoteFailureContext(httpContext,
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            oidcOptions, new AuthenticationFailureException("Correlation failed."));
+
+        await oidcOptions.Events.OnRemoteFailure(context);
+
+        Assert.True(context.Result?.Handled);
+        Assert.Equal(expectedStatus, context.Response.StatusCode);
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+        Assert.Equal(redirectUri ?? string.Empty, context.Response.Headers.Location.ToString());
+    }
+
+    [Fact]
+    public async Task OnRemoteFailure_LeavesOtherFailuresUnhandled()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, options => options.LoginFailureRedirectUri = "/login-error");
+        using var provider = services.BuildServiceProvider();
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        var httpContext = new DefaultHttpContext { RequestServices = provider };
+        var context = new RemoteFailureContext(httpContext,
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            oidcOptions, new AuthenticationFailureException("Token validation failed."));
+
+        await oidcOptions.Events.OnRemoteFailure(context);
+
+        Assert.Null(context.Result);
+        Assert.False(context.Response.Headers.ContainsKey("Location"));
+    }
+
     [Fact]
     public void AddTokenHandler_RequestsAdditionalScopesAtLogin()
     {

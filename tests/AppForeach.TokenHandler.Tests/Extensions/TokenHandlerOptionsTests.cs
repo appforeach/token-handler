@@ -47,7 +47,7 @@ public class TokenHandlerOptionsTests
     [InlineData("http://localhost:3000")]
     public void PostLogoutRedirectUriValidator_AcceptsALocalPathOrAnAbsoluteHttpUrl(string uri)
     {
-        var result = new PostLogoutRedirectUriValidator().Validate(uri);
+        var result = new RedirectUriValidator().Validate(uri, nameof(TokenHandlerOptions.PostLogoutRedirectUri));
 
         Assert.True(result.Succeeded);
     }
@@ -62,9 +62,53 @@ public class TokenHandlerOptionsTests
     [InlineData("signed-out")]
     public void PostLogoutRedirectUriValidator_RejectsAnInvalidUri(string uri)
     {
-        var result = new PostLogoutRedirectUriValidator().Validate(uri);
+        var result = new RedirectUriValidator().Validate(uri, nameof(TokenHandlerOptions.PostLogoutRedirectUri));
         Assert.True(result.Failed);
         Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
+    }
+
+    [Fact]
+    public void LoginFailureRedirectUri_DefaultsToNull()
+    {
+        Assert.Null(new TokenHandlerOptions().LoginFailureRedirectUri);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("/")]
+    [InlineData("/login-error")]
+    [InlineData("https://frontend.example/login-error?reason=login_failed")]
+    [InlineData("http://localhost:3000")]
+    public void LoginFailureRedirectUri_AcceptsNullOrAValidRedirect(string? uri)
+    {
+        var options = CreateValidOptions();
+        options.LoginFailureRedirectUri = uri;
+        var validator = new TokenHandlerOptionsValidator(new(), new(), new(), new());
+
+        var result = validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("login-error")]
+    [InlineData("//evil.test")]
+    [InlineData("/\\evil.test")]
+    [InlineData("/login-error\r\n")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("ftp://files.test/")]
+    public void LoginFailureRedirectUri_RejectsAnInvalidRedirect(string uri)
+    {
+        var options = CreateValidOptions();
+        options.LoginFailureRedirectUri = uri;
+        var validator = new TokenHandlerOptionsValidator(new(), new(), new(), new());
+
+        var result = validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("TokenHandlerOptions.LoginFailureRedirectUri", result.FailureMessage);
     }
 
     private static TokenHandlerOptions CreateValidOptions() => new()

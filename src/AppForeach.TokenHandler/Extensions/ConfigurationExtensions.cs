@@ -3,7 +3,6 @@ using AppForeach.TokenHandler.Middleware;
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Utils;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
@@ -106,7 +105,7 @@ public static class ConfigurationExtensions
             .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
             {
                 tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(options);
-                options.Events = new TokenHandlerOpenIdConnectEvents();
+                options.Events = new TokenHandlerOpenIdConnectEvents(tokenHandlerOptions.Value.LoginFailureRedirectUri);
             });
 
         services.AddAuthorization();
