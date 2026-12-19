@@ -101,11 +101,12 @@ public static class ConfigurationExtensions
             .PostConfigure<SessionStore>((cookieAuthenticationOptions, sessionStore) =>
                 cookieAuthenticationOptions.SessionStore = sessionStore);
 
+        services.AddScoped<TokenHandlerOpenIdConnectEvents>();
         services.AddOptions<OpenIdConnectOptions>("oidc")
             .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
             {
                 tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(options);
-                options.Events = new TokenHandlerOpenIdConnectEvents(tokenHandlerOptions.Value.LoginFailureRedirectUri);
+                options.EventsType = typeof(TokenHandlerOpenIdConnectEvents);
             });
 
         services.AddAuthorization();

@@ -65,7 +65,9 @@ public class ConfigurationExtensionsTests
             });
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        var httpContext = new DefaultHttpContext { RequestServices = serviceProvider };
+        using var scope = serviceProvider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
+        var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         var context = new TokenValidatedContext(
             httpContext,
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
@@ -77,10 +79,9 @@ public class ConfigurationExtensionsTests
             ProtocolMessage = new OpenIdConnectMessage()
         };
 
-        Assert.IsType<TokenHandlerOpenIdConnectEvents>(oidcOptions.Events);
         if (storageFails)
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => oidcOptions.Events.OnTokenValidated(context));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => events.TokenValidated(context));
             Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider())
@@ -88,7 +89,7 @@ public class ConfigurationExtensionsTests
             return;
         }
 
-        await oidcOptions.Events.OnTokenValidated(context);
+        await events.TokenValidated(context);
 
         Assert.Equal(sessionId, context.Principal!.FindFirst(SessionIdClaimType)?.Value);
         storage.Verify(service => service.StoreAsync(context.TokenEndpointResponse, httpContext.RequestAborted), Times.Once);
@@ -108,12 +109,14 @@ public class ConfigurationExtensionsTests
         RegisterTokenHandler(services, options => options.LoginFailureRedirectUri = redirectUri);
         using var provider = services.BuildServiceProvider();
         var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        var httpContext = new DefaultHttpContext { RequestServices = provider };
+        using var scope = provider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
+        var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         var context = new RemoteFailureContext(httpContext,
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
             oidcOptions, new AuthenticationFailureException("Correlation failed."));
 
-        await oidcOptions.Events.OnRemoteFailure(context);
+        await events.RemoteFailure(context);
 
         Assert.True(context.Result?.Handled);
         Assert.Equal(expectedStatus, context.Response.StatusCode);
@@ -128,12 +131,14 @@ public class ConfigurationExtensionsTests
         RegisterTokenHandler(services, options => options.LoginFailureRedirectUri = "/login-error");
         using var provider = services.BuildServiceProvider();
         var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        var httpContext = new DefaultHttpContext { RequestServices = provider };
+        using var scope = provider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
+        var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         var context = new RemoteFailureContext(httpContext,
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
             oidcOptions, new AuthenticationFailureException("Token validation failed."));
 
-        await oidcOptions.Events.OnRemoteFailure(context);
+        await events.RemoteFailure(context);
 
         Assert.Null(context.Result);
         Assert.False(context.Response.Headers.ContainsKey("Location"));
@@ -230,9 +235,9 @@ public class ConfigurationExtensionsTests
         Assert.Equal("/gateway/signin-oidc", configuredOptions.CallbackPath);
         Assert.Equal("/gateway/signout-callback-oidc", configuredOptions.SignedOutCallbackPath);
         Assert.False(configuredOptions.RequireHttpsMetadata);
-        Assert.IsType<TokenHandlerOpenIdConnectEvents>(configuredOptions.Events);
-        Assert.NotNull(configuredOptions.Events.OnRemoteFailure);
-        Assert.NotNull(configuredOptions.Events.OnTokenValidated);
+        Assert.Equal(typeof(TokenHandlerOpenIdConnectEvents), configuredOptions.EventsType);
+        using var scope = serviceProvider.CreateScope();
+        Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(configuredOptions.EventsType!));
 
         var infrastructureOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
         Assert.Equal("redis.example:6379", infrastructureOptions.CacheOptions.RedisConnectionString);
@@ -386,10 +391,12 @@ public class ConfigurationExtensionsTests
             });
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        using var scope = serviceProvider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
         var properties = new AuthenticationProperties();
         properties.SetParameter(LogoutService.IdTokenHintParameter, "stored-id-token");
         var context = new RedirectContext(
-            new DefaultHttpContext { RequestServices = serviceProvider },
+            new DefaultHttpContext { RequestServices = scope.ServiceProvider },
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
             oidcOptions,
             properties)
@@ -397,7 +404,7 @@ public class ConfigurationExtensionsTests
             ProtocolMessage = new OpenIdConnectMessage()
         };
 
-        await oidcOptions.Events.OnRedirectToIdentityProviderForSignOut(context);
+        await events.RedirectToIdentityProviderForSignOut(context);
 
         Assert.Equal("stored-id-token", context.ProtocolMessage.IdTokenHint);
         Assert.False(configuredEventInvoked);
@@ -411,8 +418,10 @@ public class ConfigurationExtensionsTests
         RegisterTokenHandler(services);
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        using var scope = serviceProvider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
         var context = new RedirectContext(
-            new DefaultHttpContext { RequestServices = serviceProvider },
+            new DefaultHttpContext { RequestServices = scope.ServiceProvider },
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
             oidcOptions,
             new AuthenticationProperties())
@@ -420,7 +429,7 @@ public class ConfigurationExtensionsTests
             ProtocolMessage = new OpenIdConnectMessage()
         };
 
-        await oidcOptions.Events.OnRedirectToIdentityProviderForSignOut(context);
+        await events.RedirectToIdentityProviderForSignOut(context);
 
         Assert.Null(context.ProtocolMessage.IdTokenHint);
     }
