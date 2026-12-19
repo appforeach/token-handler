@@ -512,6 +512,52 @@ public class TokenHandlerPipelineTests
         Assert.NotNull(await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(newSession.Key));
     }
 
+    [Theory]
+    [InlineData("email", "custom_roles", "carol@example.test")]
+    [InlineData("preferred_username", "roles", "carol")]
+    public async Task Login_UsesConfiguredClaimsInCookieAndUserInfo(string nameClaim, string roleClaim, string expectedName)
+    {
+        await using var host = await StartHostAsync(configure: options =>
+        {
+            var configureOidc = options.ConfigureOidcOptions;
+            options.ConfigureOidcOptions = oidc =>
+            {
+                configureOidc!(oidc);
+                oidc.MapInboundClaims = false;
+                oidc.TokenValidationParameters.NameClaimType = nameClaim;
+                oidc.TokenValidationParameters.RoleClaimType = roleClaim;
+            };
+        });
+        host.Idp.AdditionalIdTokenClaims["email"] = "carol@example.test";
+        host.Idp.AdditionalIdTokenClaims[roleClaim] = new[] { "user", "reader" };
+        var challenge = await host.Client.GetAsync("/TokenHandler/login");
+        var query = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
+        host.Idp.Nonce = query["nonce"];
+        using var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["code"] = "auth-code",
+                ["state"] = query["state"]!
+            })
+        };
+        callback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(challenge));
+        using var response = await host.Client.SendAsync(callback);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var session = CookieValue(response.Headers.GetValues("Set-Cookie"), "session-id");
+        Assert.NotNull(session);
+        var cookie = ("Cookie", $"session-id={session}");
+        using var identity = await host.Client.SendAsync(Get(WhoAmIPath, cookie));
+        Assert.Equal(HttpStatusCode.OK, identity.StatusCode);
+        Assert.Equal($"{expectedName}|False", await identity.Content.ReadAsStringAsync());
+        using var role = await host.Client.SendAsync(Get("/_tests/user-role", cookie));
+        Assert.Equal(HttpStatusCode.OK, role.StatusCode);
+        using var userInfo = await host.Client.SendAsync(Get("/TokenHandler/userinfo", cookie));
+        Assert.Equal(HttpStatusCode.OK, userInfo.StatusCode);
+        using var profile = JsonDocument.Parse(await userInfo.Content.ReadAsStringAsync());
+        Assert.Equal(new[] { "user", "reader" }, profile.RootElement.GetProperty("roles").EnumerateArray().Select(value => value.GetString()).ToArray());
+    }
+
     [Fact]
     public async Task Login_WithIdentityProviderError_RetainsExistingFailureHandling()
     {
@@ -940,6 +986,8 @@ public class TokenHandlerPipelineTests
         app.MapGet(WhoAmIPath, (ClaimsPrincipal principal) =>
                 $"{principal.Identity?.Name}|{principal.IsInRole("admin")}")
             .RequireAuthorization(new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build());
+        app.MapGet("/_tests/user-role", () => Results.Ok())
+            .RequireAuthorization(new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireRole("user").Build());
 
         // Stands in for YARP's "/{**catch-all}" route.
         app.Map("/{**catch-all}", () => Proxied);
@@ -978,6 +1026,7 @@ public class TokenHandlerPipelineTests
         public HttpStatusCode RevocationStatus { get; set; } = HttpStatusCode.OK;
         public Func<Task>? OnRevocation { get; set; }
         public string? Nonce { get; set; }
+        public Dictionary<string, object> AdditionalIdTokenClaims { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -1021,7 +1070,7 @@ public class TokenHandlerPipelineTests
                 Issuer = Issuer,
                 Audience = "bff",
                 Expires = DateTime.UtcNow.AddMinutes(5),
-                Claims = new Dictionary<string, object>
+                Claims = new Dictionary<string, object>(AdditionalIdTokenClaims)
                 {
                     ["sub"] = "carol-id",
                     ["preferred_username"] = "carol",

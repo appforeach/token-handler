@@ -24,6 +24,28 @@ namespace AppForeach.TokenHandler.Tests.Extensions;
 
 public class ConfigurationExtensionsTests
 {
+    [Theory]
+    [InlineData(false, "preferred_username", "roles", true)]
+    [InlineData(true, "email", "custom_roles", false)]
+    public void AddTokenHandler_ConfiguresClaimMapping(bool overrideDefaults, string name, string role, bool mapInboundClaims)
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, configureOidcOptions: options =>
+        {
+            if (overrideDefaults)
+            {
+                options.TokenValidationParameters.NameClaimType = name;
+                options.TokenValidationParameters.RoleClaimType = role;
+                options.MapInboundClaims = mapInboundClaims;
+            }
+        });
+        using var provider = services.BuildServiceProvider();
+        var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        Assert.Equal(name, oidc.TokenValidationParameters.NameClaimType);
+        Assert.Equal(role, oidc.TokenValidationParameters.RoleClaimType);
+        Assert.Equal(mapInboundClaims, oidc.MapInboundClaims);
+    }
+
     [Fact]
     public async Task AddTokenHandler_RegistersOnlyCookieAndOidcSchemes()
     {

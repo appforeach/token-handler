@@ -69,6 +69,18 @@ Call `app.UseAuthorization()` right after `app.UseRouting()` when your host call
 
 Authority and client credentials are required. Configure OIDC settings through `TokenHandlerOptions.ConfigureOidcOptions`; the action is applied to named `"oidc"` options after library defaults, so host scalar values take precedence. The token handler installs its own `OpenIdConnectEvents` implementation after this callback; event callbacks assigned by the host are replaced. Missing OIDC values are reported when the named options are resolved. Redis is required too: set `Redis:ConnectionString` explicitly in configuration; resolving `TokenHandlerOptions` fails if it is absent or whitespace. The refresh window and Redis connection remain on `TokenHandlerOptions`. The cookie name (default `session-id`), attributes, and lifetime are configured together through `TokenHandlerOptions.CookieOptions`.
 
+OIDC defaults to `preferred_username` for the principal name and `roles` for role checks, with ASP.NET Core's default inbound claim mapping enabled. For providers issuing raw claim names, configure the following inside the existing `ConfigureOidcOptions` callback alongside the authority and credentials:
+
+```csharp
+oidcOptions.MapInboundClaims = false;
+oidcOptions.TokenValidationParameters.NameClaimType = "preferred_username";
+oidcOptions.TokenValidationParameters.RoleClaimType = "roles";
+```
+
+This preserves raw claim types, including `roles`, which inbound mapping normally translates to `ClaimTypes.Role`. Choose claim types matching the provider's ID token. Cookie authorization uses the principal established at login. Userinfo reads the latest stored ID token using raw claim names and the configured role claim type, allowing refreshed profile roles to appear independently of the cookie ticket.
+
+Poc.Yarp uses these settings with the sample Keycloak realm. Its `bff` client has a `realm-roles-mapper` that emits permitted realm roles as a multivalued string `roles` claim in the ID token. For an existing local realm, open the Keycloak admin console, select the `poc` realm, then Clients > bff > Client scopes > bff-dedicated > Mappers. Add a User Realm Role mapper named `realm-roles-mapper`, set the token claim name to `roles`, claim JSON type to String, enable Multivalued and Add to ID token, and disable inclusion in the access token, userinfo and introspection. Sign in again to obtain an updated ID token and cookie ticket.
+
 The Data Protection key ring is stored in Redis using `CacheOptions.RedisConnectionString` and `CacheOptions.DataProtectionKeysRedisKey` (default `TokenHandler:DataProtectionKeys`). BFF instances sharing cookies must use the same Redis key and Data Protection application name. Redis persistence should be enabled so a restart does not discard the key ring; Redis storage does not encrypt key material at rest.
 
 ### Server-side ticket protection

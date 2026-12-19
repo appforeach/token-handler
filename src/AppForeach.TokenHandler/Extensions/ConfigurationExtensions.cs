@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using Microsoft.IdentityModel.Tokens;
 using StackExchange.Redis;
 
 namespace AppForeach.TokenHandler.Extensions;
@@ -90,8 +89,6 @@ public static class ConfigurationExtensions
                 options.Scope.Add("profile");
             }
 
-            //TODO: decide what to do with this
-            options.TokenValidationParameters ??= new TokenValidationParameters();
             options.TokenValidationParameters.NameClaimType = "preferred_username";
             options.TokenValidationParameters.RoleClaimType = "roles";
 
