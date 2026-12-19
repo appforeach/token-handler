@@ -20,6 +20,9 @@ internal class Program
 
         builder.Services.AddTokenHandler(options =>
         {
+            options.BackgroundRefreshOptions.Enabled = true;
+            builder.Configuration.GetSection("TokenHandler:BackgroundRefreshOptions").Bind(options.BackgroundRefreshOptions);
+            builder.Configuration.GetSection("TokenHandler:AccessTokenOptions").Bind(options.AccessTokenOptions);
             options.ConfigureOidcOptions = oidcOptions =>
             {
                 oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");

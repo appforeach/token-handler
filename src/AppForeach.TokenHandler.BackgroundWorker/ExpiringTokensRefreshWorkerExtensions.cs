@@ -8,10 +8,18 @@ namespace AppForeach.TokenHandler.BackgroundWorker;
 
 public static class ExpiringTokensRefreshWorkerExtensions
 {
+    internal static bool IsEnabled(IConfiguration configuration) =>
+        configuration.GetValue<bool>($"{ExpiringTokensRefreshWorkerOptions.SectionName}:{nameof(ExpiringTokensRefreshWorkerOptions.Enabled)}");
+
     public static IServiceCollection AddExpiringTokensRefreshWorker(
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        if (!IsEnabled(configuration))
+        {
+            return services;
+        }
+
         var refreshWorkerSection = configuration.GetSection(ExpiringTokensRefreshWorkerOptions.SectionName);
         var refreshWorkerOptions = refreshWorkerSection.Get<ExpiringTokensRefreshWorkerOptions>();
 

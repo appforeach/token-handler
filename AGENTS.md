@@ -38,6 +38,8 @@ docker-compose up -d keycloak redis postgres   # infra only; or `docker-compose 
 dotnet run --project samples/Poc.Api           # http://localhost:5149 (https 7126)
 dotnet run --project samples/Poc.InternalApi   # https://localhost:7200 (http 5200)
 dotnet run --project samples/Poc.Yarp          # http://localhost:5198 (https 7064)
+# Optional standalone refresh worker (disabled by default; disable YARP hosted refresh first)
+$env:ExpiringTokensRefreshWorker__Enabled = 'true'
 dotnet run --project src/AppForeach.TokenHandler.BackgroundWorker
 cd samples/poc-frontend; npm install; npm start   # port 3000 (the script is `start`, not `dev`)
 ```
@@ -61,6 +63,12 @@ Three DI entry points, each a different deployment role. #1 and #2 are in `AppFo
 There is **no in-memory fallback**: `AddStackExchangeRedisCache` is always registered with `RedisConnectionString` (default `localhost:6379`; hosts read it from `Redis:ConnectionString`), and `TokenStorageService` injects `IDistributedCache` directly. To run without Redis you must swap the registration (e.g. `AddDistributedMemoryCache`), which also loses cross-process sharing between the BFF and the worker.
 
 ### Refresh
+
+Token storage assigns an explicit HybridCache expiration based on the access token's remaining JWT lifetime plus a five-minute refresh retry window. If JWT expiration is unavailable, the response's positive `expires_in` value is used, otherwise the response is retained for five minutes. Each successful refresh stores the new response with a new lifetime. This avoids HybridCache's five-minute default deleting ten-minute Keycloak tokens just as they enter the default refresh window. `BackgroundTokenRefreshService` logs the session count for every sweep at Information level and reports stale-session cleanup.
+
+Poc.Yarp enables proactive refresh by default through `TokenHandler:BackgroundRefreshOptions:Enabled`. The same options group sets its polling interval (default one minute), and `TokenHandler:AccessTokenOptions:RefreshBeforeExpirationInMinutes` sets the refresh window shared with request-time refresh. Other BFF hosts opt in through `AddTokenHandler` by setting `BackgroundRefreshOptions.Enabled`. Both the standalone worker and BFF hosted service derive from `PeriodicTokenRefreshService` and call `IBackgroundTokenRefreshService.HandleAsync`.
+
+The standalone worker defaults to disabled and exits without initializing Redis or OIDC when launched. Existing standalone deployments must explicitly set `ExpiringTokensRefreshWorker:Enabled=true` to run. Use `TokenHandler__BackgroundRefreshOptions__Enabled=false` on YARP when deploying the standalone scheduler against the same session store. Enable flags apply at startup. Run one proactive scheduler per Redis session store until distributed refresh coordination is available.
 
 `TokenService.ShouldRefresh` reads the JWT `exp` and refreshes when it is within `RefreshBeforeExpirationInMinutes` (default **5 min**; the worker overrides it from `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes` via `ExpiringTokensRefreshWorkerOptions`; its appsettings.json sets 8 min). `RefreshAsync` posts `grant_type=refresh_token` to `{Authority}/protocol/openid-connect/token` with the client id/secret and keeps the old refresh/id token if Keycloak omits them. It returns `null` when no refresh token is available, the endpoint responds unsuccessfully, or the response lacks an access token; HTTP exceptions propagate. Callers handle failure according to their request or worker flow.
 
