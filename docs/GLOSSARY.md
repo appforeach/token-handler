@@ -24,9 +24,11 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Token service** — The service registered as `ITokenService`. The middleware calls `GetAccessToken` with the session ID. The default implementation loads the token response and refreshes it when needed.
 
-**Session index** — A JSON set of all active session IDs stored in `IDistributedCache` under `token-handler:sessions`. It exists because `HybridCache` cannot enumerate keys; the background refresher iterates it. See `TokenStorageService`.
+**Session index** — A JSON set of active session IDs stored through `ICacheService` under `token-handler:sessions`; the background refresher iterates it. Mutations use a Redis distributed lock shared by BFF and worker instances.
 
-**Hybrid cache** — `Microsoft.Extensions.Caching.Hybrid.HybridCache`: an in-process L1 cache backed by a distributed L2 (Redis here). Tokens are stored through it, keyed by session ID.
+**Cache service** — `ICacheService` and its default `CacheService` implementation. Typed JSON values, raw bytes and scoped distributed locking all use the configured Redis-backed `IDistributedCache` and Redis lock provider.
+
+**Token cache key** — `token-handler:token:<session-id>`, the key for a serialized token response and its explicit retention period (access-token remaining lifetime plus five minutes, with response-lifetime fallbacks).
 
 **Data Protection key ring** — The ASP.NET Core keys used to protect authentication cookies and server-side authentication tickets. The BFF stores them in Redis at `CacheOptions.DataProtectionKeysRedisKey` using the configured cache connection. Instances serving the same sessions share the key ring and application name.
 
@@ -86,7 +88,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Keycloak** — The open-source identity provider used throughout the samples.
 
-**Redis** — The distributed cache backing `HybridCache` and the session index. Required; there is no in-memory fallback.
+**Redis** — The required shared backend for token responses, protected tickets, the session index, its distributed lock and the Data Protection key ring. There is no in-memory fallback in the default registration. Existing development sessions may require reauthentication after the token payload format change.
 
 **Poc.Yarp / Poc.Api / Poc.InternalApi / Poc.BackgroundWorker** — The sample applications: the BFF, the first-hop API, the downstream API reached via token exchange, and a client-credentials worker.
 

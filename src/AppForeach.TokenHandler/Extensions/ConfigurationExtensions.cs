@@ -10,9 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
-using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -31,18 +29,6 @@ public static class ConfigurationExtensions
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
         services.AddOptions(configureOptions);
-        services.AddMemoryCache();
-
-        //services.AddDistributedMemoryCache(); // For development/testing, replace with Redis in production
-
-        // Configure Redis as distributed cache. The connection is resolved from the shared options object.
-        services.AddStackExchangeRedisCache(options => options.InstanceName = "TokenHandler_");
-        services.AddOptions<RedisCacheOptions>()
-            .Configure<IOptions<TokenHandlerOptions>>((redisOptions, tokenHandlerOptions) =>
-                redisOptions.Configuration = tokenHandlerOptions.Value.CacheOptions.RedisConnectionString);
-        services.TryAddSingleton<IConnectionMultiplexer>(serviceProvider => ConnectionMultiplexer.Connect(serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CacheOptions.RedisConnectionString));
-
-        services.AddHybridCache();
         services.AddServices();
         services.AddUtils();
         services.AddEndpointsServices();

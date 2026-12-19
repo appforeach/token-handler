@@ -218,7 +218,17 @@ Its polling and refresh window remain configurable through `ExpiringTokensRefres
 
 To create a token session, call `ITokenStorageService.StoreAsync(tokenResponse, cancellationToken)`. It returns the generated session ID after saving the token response. Use the overload that takes a session ID when updating existing tokens. Custom token storage implementations must support both overloads. Ticket bytes are stored separately through `ITicketStorageService`, keyed by that same session ID. Code that previously called `StoreTicketAsync` or `GetTicketAsync` on `ITokenStorageService` must migrate to `ITicketStorageService.StoreAsync` or `ITicketStorageService.GetAsync`; ticket removal and session removal are coordinated by the library.
 
-Existing cookies and Redis records are compatible with this change when the BFF keeps the same Data Protection and Redis configuration.
+The Redis session payload format is a pre-production replacement. After upgrading, users may need to sign in again; deploy compatible BFF and worker instances together. Keep the same Data Protection key ring and application name so existing cookies and protected tickets remain readable.
+
+`ICacheService` is the common typed, byte-oriented and distributed-lock contract. Its default implementation uses the configured Redis-backed `IDistributedCache`; token responses are JSON values under `token-handler:token:<session-id>`, protected ticket bytes remain under `token-handler:ticket:<session-id>`, and the session index remains under `token-handler:sessions`. A Redis distributed lock serializes each index read-modify-write with a five-second acquisition timeout. Per-session refresh and logout operations are not coordinated; run one proactive refresh scheduler for each shared Redis session store.
+
+The cross-provider storage tests use a shared in-process distributed-cache and lock test backend, so the suite does not require Redis or another external service:
+
+```shell
+dotnet test tests/AppForeach.TokenHandler.Tests --filter "FullyQualifiedName~SharedSessionStorageTests"
+```
+
+CI runs this coverage as part of the full suite without provisioning Redis.
 
 ## Architecture
 
@@ -237,7 +247,7 @@ sequenceDiagram
     participant Browser as Frontend #40;React#41;
     participant YARP as BFF/YARP Proxy
     participant TokenHandler as Token Handler Middleware
-    participant Cache as Hybrid Cache
+    participant Cache as Redis distributed cache
     participant Keycloak as Keycloak #40;IdP#41;
     participant API as Backend API
 

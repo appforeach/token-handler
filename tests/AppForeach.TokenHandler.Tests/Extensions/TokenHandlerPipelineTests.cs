@@ -21,6 +21,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
+using Medallion.Threading;
 using StackExchange.Redis;
 using SetCookieHeaderValue = Microsoft.Net.Http.Headers.SetCookieHeaderValue;
 
@@ -586,6 +587,19 @@ public class TokenHandlerPipelineTests
         else
         {
             builder.Services.AddSingleton<ITokenService, StorageBackedTokenService>();
+        }
+
+        if (useRealTokenStorage)
+        {
+            var handle = new Mock<IDistributedSynchronizationHandle>();
+            handle.SetupGet(item => item.HandleLostToken).Returns(CancellationToken.None);
+            handle.Setup(item => item.DisposeAsync()).Returns(ValueTask.CompletedTask);
+            var distributedLock = new Mock<IDistributedLock>();
+            distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+                .Returns(new ValueTask<IDistributedSynchronizationHandle>(handle.Object));
+            var lockProvider = new Mock<IDistributedLockProvider>();
+            lockProvider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
+            builder.Services.AddSingleton(lockProvider.Object);
         }
 
         configureServices?.Invoke(builder.Services);

@@ -4,13 +4,12 @@
 
 **From:** [TokenHandlerOptions.cs:5](../src/AppForeach.TokenHandler/Extensions/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options, OIDC Options acr_values) and [ITokenStorageService.cs:9](../src/AppForeach.TokenHandler/Services/Token%20Storage/ITokenStorageService.cs) (Storage Options).
 
-**Now:** `TokenHandlerOptions.ConfigureOidcOptions` configures the named OIDC settings used by both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated when those named options are resolved. `TokenHandlerOptions` also holds the refresh window and required Redis connection. Storage still uses a hard-coded Redis `InstanceName`, and tokens are stored with `HybridCache.SetAsync` without explicit entry options, so their lifetime follows HybridCache's default.
+**Now:** `TokenHandlerOptions.ConfigureOidcOptions` configures the named OIDC settings used by both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated when those named options are resolved. `TokenHandlerOptions` also holds the refresh window and required Redis connection. `ICacheService` is the common typed, byte and distributed-lock contract over the Redis-backed `IDistributedCache`; token responses use explicit TTLs and the Redis session index uses a distributed lock. The Redis `InstanceName` remains hard-coded.
 
 **Do:**
 - Consider grouping the remaining custom values into `Refresh` and `Storage` options as those areas grow.
-- Make Redis `InstanceName` and token entry lifetime configurable if hosts need to override them.
+- Consider making the Redis `InstanceName` configurable if hosts need to override it.
 - Send `acr_values` and similar parameters from the OIDC options (e.g. in `OnRedirectToIdentityProvider`).
-- Set the token entry lifetime explicitly, tied to the session or refresh-token lifetime.
 - `RefreshBeforeExpirationInMinutes` is a `TimeSpan`; consider renaming it, together with the worker's `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes` key.
 - Keep README, AGENTS.md and GLOSSARY.md aligned when configuration surfaces change.
 
