@@ -1,4 +1,7 @@
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Services;
@@ -17,6 +20,7 @@ public class TokenStorageService : ITokenStorageService
     internal const string SessionIndexCacheKey = "token-handler:sessions";
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly TimeSpan RefreshRetryWindow = TimeSpan.FromMinutes(5);
 
     private readonly ICacheService _cache;
     private readonly SemaphoreSlim _sessionIndexLock = new(1, 1);
@@ -38,7 +42,7 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(tokenResponse);
 
-        await _cache.SetAsync(sessionId, tokenResponse, cancellationToken);
+        await _cache.SetWithExpirationAsync(sessionId, tokenResponse, GetTokenRetention(tokenResponse), cancellationToken);
         await UpdateSessionIndexAsync(sessionId, action: ActionWithSession.Add, cancellationToken);
     }
 
@@ -46,6 +50,36 @@ public class TokenStorageService : ITokenStorageService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         return _cache.GetOrDefaultAsync<OpenIdConnectMessage>(sessionId, default, cancellationToken);
+    }
+
+    private static TimeSpan GetTokenRetention(OpenIdConnectMessage tokenResponse)
+    {
+        // Keep the refresh token available past access-token expiry so polling can refresh it.
+        // HybridCache's default five-minute TTL can otherwise expire the response before the refresh window.
+        var jwtHandler = new JwtSecurityTokenHandler();
+        try
+        {
+            if (jwtHandler.CanReadToken(tokenResponse.AccessToken))
+            {
+                var expiresAt = jwtHandler.ReadJwtToken(tokenResponse.AccessToken).ValidTo;
+                if (expiresAt != DateTime.MinValue)
+                {
+                    var remaining = expiresAt - DateTime.UtcNow;
+                    return (remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero) + RefreshRetryWindow;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or SecurityTokenException)
+        {
+            // Fall back to the token response lifetime when the access token cannot be parsed.
+        }
+
+        if (int.TryParse(tokenResponse.ExpiresIn, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
+        {
+            return TimeSpan.FromSeconds(seconds) + RefreshRetryWindow;
+        }
+
+        return RefreshRetryWindow;
     }
 
     public async Task<IReadOnlyCollection<string>> GetSessionIdsAsync(CancellationToken cancellationToken = default)

@@ -201,6 +201,8 @@ Configure the YARP scheduler in `samples/Poc.Yarp/appsettings.json`:
 
 The refresh window also applies to request-time refresh. Other BFF hosts can opt in by setting `options.BackgroundRefreshOptions.Enabled = true` in `AddTokenHandler`.
 
+Cached token responses are retained through access-token expiration plus five minutes for refresh retries. Each successful refresh resets that lifetime. The refresh service logs the session count for each sweep at Information level, including empty sweeps.
+
 To use the standalone expiring-tokens refresh worker, set `ExpiringTokensRefreshWorker:Enabled` to `true` in its appsettings or launch it with:
 
 ```powershell

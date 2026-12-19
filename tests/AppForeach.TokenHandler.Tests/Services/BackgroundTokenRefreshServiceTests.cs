@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
@@ -7,6 +8,23 @@ namespace AppForeach.TokenHandler.Tests.Services;
 
 public class BackgroundTokenRefreshServiceTests
 {
+    [Fact]
+    public async Task HandleAsync_LogsEmptyCycleAtInformationLevel()
+    {
+        var storage = new Mock<ITokenStorageService>();
+        storage.Setup(service => service.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<string>());
+        var logger = new Mock<ILogger>();
+        var loggerFactory = new Mock<ILoggerFactory>();
+        loggerFactory.Setup(factory => factory.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+        var service = new BackgroundTokenRefreshService(storage.Object, Mock.Of<ISessionService>(), Mock.Of<ITokenService>(), new Logger<BackgroundTokenRefreshService>(loggerFactory.Object));
+
+        await service.HandleAsync(CancellationToken.None);
+
+        logger.Verify(log => log.Log(LogLevel.Information, It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((state, _) => state.ToString() == "Checking 0 sessions for proactive token refresh."),
+            null, It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+    }
+
     [Fact]
     public async Task HandleAsync_WhenIndexedTokenIsMissing_RemovesTicketTokenAndIndex()
     {

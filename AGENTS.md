@@ -64,6 +64,8 @@ There is **no in-memory fallback**: `AddStackExchangeRedisCache` is always regis
 
 ### Refresh
 
+Token storage assigns an explicit HybridCache expiration based on the access token's remaining JWT lifetime plus a five-minute refresh retry window. If JWT expiration is unavailable, the response's positive `expires_in` value is used, otherwise the response is retained for five minutes. Each successful refresh stores the new response with a new lifetime. This avoids HybridCache's five-minute default deleting ten-minute Keycloak tokens just as they enter the default refresh window. `BackgroundTokenRefreshService` logs the session count for every sweep at Information level and reports stale-session cleanup.
+
 Poc.Yarp enables proactive refresh by default through `TokenHandler:BackgroundRefreshOptions:Enabled`. The same options group sets its polling interval (default one minute), and `TokenHandler:AccessTokenOptions:RefreshBeforeExpirationInMinutes` sets the refresh window shared with request-time refresh. Other BFF hosts opt in through `AddTokenHandler` by setting `BackgroundRefreshOptions.Enabled`. Both the standalone worker and BFF hosted service derive from `PeriodicTokenRefreshService` and call `IBackgroundTokenRefreshService.HandleAsync`.
 
 The standalone worker defaults to disabled and exits without initializing Redis or OIDC when launched. Existing standalone deployments must explicitly set `ExpiringTokensRefreshWorker:Enabled=true` to run. Use `TokenHandler__BackgroundRefreshOptions__Enabled=false` on YARP when deploying the standalone scheduler against the same session store. Enable flags apply at startup. Run one proactive scheduler per Redis session store until distributed refresh coordination is available.

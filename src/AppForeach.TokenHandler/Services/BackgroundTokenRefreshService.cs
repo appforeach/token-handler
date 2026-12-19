@@ -16,7 +16,7 @@ internal class BackgroundTokenRefreshService(
     public async Task HandleAsync(CancellationToken cancellationToken)
     {
         var sessionIds = await tokenStorageService.GetSessionIdsAsync(cancellationToken);
-        logger.LogDebug("Found {SessionCount} sessions to check for token refresh.", sessionIds.Count);
+        logger.LogInformation("Checking {SessionCount} sessions for proactive token refresh.", sessionIds.Count);
         logger.LogDebug("Session IDs to check for token refresh: {SessionIds}.", string.Join(",", sessionIds));
 
         foreach (var sessionId in sessionIds)
@@ -28,6 +28,7 @@ internal class BackgroundTokenRefreshService(
                 {
                     // Remove stale sessions from the ticket store and session index.
                     await sessionService.RemoveAsync(sessionId, cancellationToken);
+                    logger.LogInformation("Removed a stale session whose cached token response was missing.");
                     continue;
                 }
 

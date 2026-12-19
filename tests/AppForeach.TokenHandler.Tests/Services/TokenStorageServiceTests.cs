@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Moq;
 
@@ -45,6 +47,67 @@ public class TokenStorageServiceTests
         Assert.NotNull(storedToken);
         Assert.Equal("access-token", storedToken.AccessToken);
         Assert.Contains("session-1", sessionIds);
+    }
+
+    [Fact]
+    public async Task StoreAsync_KeepsTokensUntilAfterAccessTokenExpiryAndResetsLifetimeOnRefresh()
+    {
+        var cache = new TestHybridCache();
+        var store = new TokenStorageService(new CacheService(cache, new TestDistributedCache()));
+        var jwtHandler = new JwtSecurityTokenHandler();
+        var initial = new OpenIdConnectMessage
+        {
+            AccessToken = jwtHandler.WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddMinutes(10))),
+            RefreshToken = "refresh-token"
+        };
+
+        await store.StoreAsync("session-1", initial);
+
+        Assert.InRange(cache.LastOptions!.Expiration!.Value, TimeSpan.FromMinutes(14.9), TimeSpan.FromMinutes(15));
+
+        var refreshed = new OpenIdConnectMessage
+        {
+            AccessToken = jwtHandler.WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddMinutes(20))),
+            RefreshToken = "new-refresh-token"
+        };
+        await store.StoreAsync("session-1", refreshed);
+
+        Assert.InRange(cache.LastOptions!.Expiration!.Value, TimeSpan.FromMinutes(24.9), TimeSpan.FromMinutes(25));
+        Assert.Equal(refreshed.AccessToken, (await store.GetAsync("session-1"))?.AccessToken);
+    }
+
+    [Theory]
+    [InlineData("600", 15)]
+    [InlineData("0", 5)]
+    [InlineData("invalid", 5)]
+    [InlineData(null, 5)]
+    public async Task StoreAsync_UsesTokenResponseLifetimeWhenJwtExpiryIsUnavailable(string? expiresIn, int expectedMinutes)
+    {
+        var cache = new TestHybridCache();
+        var store = new TokenStorageService(new CacheService(cache, new TestDistributedCache()));
+        var token = new OpenIdConnectMessage { AccessToken = "opaque-token", ExpiresIn = expiresIn };
+
+        await store.StoreAsync("session-1", token);
+
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), cache.LastOptions?.Expiration);
+    }
+
+    [Fact]
+    public async Task StoreAsync_RealHybridCacheWritesTheTokenLifetimeToDistributedCache()
+    {
+        var distributed = new Mock<IDistributedCache>();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(distributed.Object);
+        services.AddHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var store = new TokenStorageService(new CacheService(provider.GetRequiredService<HybridCache>(), distributed.Object));
+
+        await store.StoreAsync("session-1", new OpenIdConnectMessage { AccessToken = "opaque-token", ExpiresIn = "600" });
+
+        distributed.Verify(cache => cache.SetAsync("session-1", It.IsAny<byte[]>(),
+            It.Is<DistributedCacheEntryOptions>(options => options.AbsoluteExpirationRelativeToNow == TimeSpan.FromMinutes(15)),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -181,6 +244,7 @@ public class TokenStorageServiceTests
     private sealed class TestHybridCache : HybridCache
     {
         private readonly Dictionary<string, object> _values = new(StringComparer.Ordinal);
+        public HybridCacheEntryOptions? LastOptions { get; private set; }
 
         public override ValueTask<T> GetOrCreateAsync<TState, T>(
             string key,
@@ -209,6 +273,7 @@ public class TokenStorageServiceTests
 
         public override ValueTask SetAsync<T>(string key, T value, HybridCacheEntryOptions? options = null, IEnumerable<string>? tags = null, CancellationToken cancellationToken = default)
         {
+            LastOptions = options;
             _values[key] = value!;
             return ValueTask.CompletedTask;
         }
