@@ -96,8 +96,7 @@ public static class ConfigurationExtensions
             options.TokenValidationParameters.NameClaimType = "preferred_username";
             options.TokenValidationParameters.RoleClaimType = "roles";
 
-        })
-        .AddScheme<AuthenticationSchemeOptions, TokenHandlerSessionAuthenticationHandler>(TokenHandlerSessionDefaults.AuthenticationScheme, configureOptions: null);
+        });
 
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
             .PostConfigure<SessionStore>((cookieAuthenticationOptions, sessionStore) =>

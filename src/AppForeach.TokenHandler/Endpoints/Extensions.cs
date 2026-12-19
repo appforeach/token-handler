@@ -1,6 +1,7 @@
 using AppForeach.TokenHandler.Options;
 using AppForeach.TokenHandler.Services;
 using AppForeach.TokenHandler.Extensions;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,7 +31,7 @@ internal static class Extensions
         [HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Patch, HttpMethods.Delete, HttpMethods.Head];
 
     private static readonly AuthorizationPolicy SessionPolicy =
-        new AuthorizationPolicyBuilder(TokenHandlerSessionDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build();
+        new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build();
 
     /// <summary>
     /// Maps the token handler endpoints (login, logout, user info) under <see cref="EndpointOptions.RoutePrefix"/>.
@@ -70,7 +71,8 @@ internal static class Extensions
                 return userInfoService.GetUserInfoAsync(context);
             })
             .WithName(routeNamePrefix + options.UserInfoPath.Trim('/'))
-            .RequireAuthorization(SessionPolicy);
+            .RequireAuthorization(SessionPolicy)
+            .DisableCookieRedirect();
         app.MapOtherMethodsNotAllowed(userInfoRoute, HttpMethods.Get);
 
         return app;
