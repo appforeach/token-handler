@@ -1,6 +1,3 @@
-using AppForeach.TokenExchange.Options;
-using AppForeach.TokenExchange.Extensions;
-using AppForeach.TokenExchange.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -29,21 +26,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // Add authorization services
 //builder.Services.AddAuthorization();
 
-// Exchanges the incoming token for one meant for InternalApi, as the Keycloak client "api".
-builder.Services.AddTokenExchange(options =>
-{
-    builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options);
-    options.Authority = builder.Configuration["Keycloak:Authority"] ?? string.Empty;
-    options.ClientId = builder.Configuration["Keycloak:ClientId"] ?? string.Empty;
-    options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"] ?? string.Empty;
-});
-
 // Configure HttpClient for InternalApi
 builder.Services.AddHttpClient("InternalApi", client =>
 {
     var baseUrl = builder.Configuration["InternalApi:BaseUrl"] ?? "https://localhost:7200";
     client.BaseAddress = new Uri(baseUrl);
-}).AddHttpMessageHandler<TokenExchangeDelegatingHandler>(); ;
+});
 
 // Add controllers middleware
 builder.Services.AddControllers();

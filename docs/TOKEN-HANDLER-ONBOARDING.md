@@ -1,6 +1,6 @@
 # TokenHandler onboarding
 
-A one-page start for working on `AppForeach.TokenHandler`. Terms are defined in [GLOSSARY.md](GLOSSARY.md). Token exchange is a separate library and is only mentioned where it touches the token handler.
+A one-page start for working on `AppForeach.TokenHandler`. Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## 1. The idea
 
@@ -99,7 +99,7 @@ app.MapReverseProxy();
 
 - No `UseAuthentication()` needed: `WebApplication` adds it because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`). It adds `UseAuthorization` too, but a host that calls `UseRouting()` itself, like this one, gets it in front of routing, where no endpoint is known yet. So call `app.UseAuthorization()` after `app.UseRouting()`: without it userinfo's session policy fails every request ("contains authorization metadata, but a middleware was not found"), and a fallback policy blocks `/TokenHandler/login`.
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
-- Token exchange is optional and separate (`AddTokenExchange` + `.AddTokenExchangeTransform()`, see the [README](../README.md#token-exchange)). Without it, list the APIs' audience scopes in `Keycloak:AdditionalScopes` (e.g. `["api-audience"]`), or the API rejects the token with `The audience '(null)' is invalid`.
+- List both API audience scopes in Keycloak:AdditionalScopes (api-audience and internalapi-audience) so downstream APIs accept the forwarded access token.
 
 **Keycloak client for the BFF** (copy `bff` from `.keycloak/realms/poc-realm.json`):
 
@@ -191,7 +191,7 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 | Symptom | Cause / check |
 |---|---|
 | API 401 with `Bearer error="invalid_token"` and no description, or a bare `Bearer` challenge | The BFF did not inject a stored access token (missing or stale session cookie, or missing token entry). Check the cookie and the key's `ttl`. |
-| API 401 `The audience '(null)' is invalid` | The token lacks the API's audience: exchange is off and `AdditionalScopes` doesn't list it, or the exchange failed (see AGENTS.md → *Token exchange*). |
+| API 401 `The audience '(null)' is invalid` | The token lacks the API's audience: AdditionalScopes does not list the required audience scope. |
 | `The issuer '…' is invalid` | Keycloak reached under two host names. Compose pins `KC_HOSTNAME`; keep it. |
 | Logged in, then 401 after about 5 min | The worker isn't running (§5). |
 | Worker logs `Token refresh failed` | Refresh token expired, or wrong client secret. |
@@ -225,4 +225,4 @@ xUnit + Moq, unit tests only: no Redis or Keycloak needed. The test folders mirr
 
 - [AGENTS.md](../AGENTS.md): full architecture notes and configuration gotchas.
 - [GLOSSARY.md](GLOSSARY.md): domain terms.
-- [README.md](../README.md): the sequence diagram and token exchange setup.
+- [README.md](../README.md): the sequence diagram and token handler setup.

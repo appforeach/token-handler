@@ -34,9 +34,6 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:latest
-    # Standard token exchange (V2) is on by default; each requesting client enables it with the
-    # "standard.token.exchange.enabled" attribute (see the realm file). Don't add --features=token-exchange:
-    # that is the legacy V1 flow, which needs fine-grained admin permissions this realm doesn't define.
     command:
      - start-dev
      - --import-realm
@@ -83,7 +80,6 @@ services:
       - Keycloak__Audience=api
       - Redis__ConnectionString=redis:6379
       - InternalApi__BaseUrl=http://internalapi:8080
-      - TokenExchange__Audiences__internalapi__0=http://internalapi:8080
     depends_on:
       keycloak:
         condition: service_healthy
@@ -130,7 +126,6 @@ services:
       - FrontEnd__RedirectAfterLogin=https://localhost:3000
       - FrontEnd__RedirectAfterLogout=https://localhost:3000
       - ReverseProxy__Clusters__apiCluster__Destinations__destination1__Address=http://api:8080
-      - TokenExchange__Audiences__api__0=http://api:8080
       - Redis__ConnectionString=redis:6379
     depends_on:
       keycloak:

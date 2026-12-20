@@ -3,7 +3,7 @@ using Poc.BackgroundWorker.Services;
 namespace Poc.BackgroundWorker.Workers;
 
 /// <summary>
-/// Background service that periodically calls the Weather API via YARP using client credentials authentication.
+/// Background service that periodically calls the Weather API directly using client credentials authentication.
 /// Demonstrates machine-to-machine authentication for background workers.
 /// </summary>
 public class WeatherBackgroundService : BackgroundService
@@ -31,7 +31,7 @@ public class WeatherBackgroundService : BackgroundService
 
         var pollingInterval = _configuration.GetValue<int>("BackgroundWorker:PollingIntervalSeconds", 60);
         var apiAudience = _configuration.GetValue<string>("BackgroundWorker:ApiAudience");
-        var baseUrl = _configuration.GetValue<string>("YarpApi:BaseUrl");
+        var baseUrl = _configuration.GetValue<string>("WeatherApi:BaseUrl");
 
         _logger.LogInformation(
             "Configuration: Polling every {PollingInterval}s, API: {BaseUrl}, Audience: {Audience}",
@@ -70,7 +70,7 @@ public class WeatherBackgroundService : BackgroundService
         _logger.LogInformation("Step 1: Requesting access token for audience '{Audience}'...", apiAudience);
         
         var tokenResult = await _tokenService.GetAccessTokenAsync(
-            audience: apiAudience,
+            scopes: string.IsNullOrEmpty(apiAudience) ? null : [$"{apiAudience}-audience"],
             cancellationToken: cancellationToken);
 
         if (!tokenResult.IsSuccess)
@@ -87,7 +87,7 @@ public class WeatherBackgroundService : BackgroundService
             tokenResult.TokenType,
             tokenResult.ExpiresIn);
 
-        // Step 2: Call the Weather API via YARP with the Bearer token
+        // Step 2: Call the Weather API directly with the Bearer token
         _logger.LogInformation("Step 2: Calling Weather API at {BaseUrl}/weatherforecast...", baseUrl);
 
         var httpClient = _httpClientFactory.CreateClient();
@@ -110,11 +110,11 @@ public class WeatherBackgroundService : BackgroundService
             // Try to parse and display weather data
             try
             {
-                var weatherData = System.Text.Json.JsonSerializer.Deserialize<WeatherForecast[]>(content);
+                var weatherData = System.Text.Json.JsonSerializer.Deserialize<WeatherForecast[]>(content, System.Text.Json.JsonSerializerOptions.Web);
                 if (weatherData != null && weatherData.Length > 0)
                 {
                     _logger.LogInformation(
-                        "Weather forecast received: {Count} entries, first entry: {Date} - {Temp}°F ({Summary})",
+                        "Weather forecast received: {Count} entries, first entry: {Date} - {Temp}Â°F ({Summary})",
                         weatherData.Length,
                         weatherData[0].Date,
                         weatherData[0].TemperatureF,

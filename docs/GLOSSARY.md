@@ -50,9 +50,9 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Client** — An application registered in Keycloak. Realm clients: `bff` (used by Poc.Yarp), `api`, `internalapi`, `account`.
 
-**Client secret** — The confidential credential of a client, sent when redeeming a code, refreshing a token or exchanging a token. The `your-client-secret-here` value is a placeholder only.
+**Client secret** — The confidential credential of a client, sent when redeeming a code or refreshing a token. The `your-client-secret-here` value is a placeholder only.
 
-**OIDC scheme (`"oidc"`)** — The name of the ASP.NET Core `OpenIdConnect` authentication scheme registered by `AddTokenHandler` for the BFF login. Token exchange does not use it; it has its own client settings in `TokenExchangeOptions`.
+**OIDC scheme (`"oidc"`)** — The name of the ASP.NET Core `OpenIdConnect` authentication scheme registered by `AddTokenHandler` for the BFF login.
 
 **OIDC options** — Authority, client credentials, scopes, and callback paths configured by `TokenHandlerOptions.ConfigureOidcOptions`, an `Action<OpenIdConnectOptions>` applied to the named `"oidc"` options used by the BFF and token refresh worker. Authority, client ID, and client secret are required.
 
@@ -64,27 +64,15 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **ID token** — JWT describing the signed-in user. Kept alongside the access and refresh tokens.
 
-**Audience (`aud`)** — The API a token is intended for. APIs validate it (`Poc.Api` requires `api`). Token exchange changes the audience.
+**Audience (`aud`)** — The API a token is intended for. APIs validate it (`Poc.Api` requires `api`).
 
 **Client credentials** — Machine-to-machine grant with no user (`grant_type=client_credentials`). Used by `Poc.BackgroundWorker`; unrelated to the session cache.
 
-## Token exchange
+## Downstream API access
 
-**Token exchange (RFC 8693)** — Swapping a token you hold for a new token with a different audience or scope, so a downstream API receives a token meant for it. `TokenExchangeService`, `ITokenExchangeService`, in the `AppForeach.TokenExchange` library, registered with `AddTokenExchange`. Uses Keycloak's standard token exchange (V2), which the requesting client must enable (`standard.token.exchange.enabled`).
+**Bearer token forwarding** — Forwarding the incoming access token to a downstream API. Both sample APIs validate their own audience.
 
-**Exchange client** — The Keycloak client that requests the exchange, set in `TokenExchangeOptions` (`TokenExchange:Authority`, `ClientId`, `ClientSecret`, optional `TokenEndpoint`; the samples copy them from `Keycloak:*`). `bff` in Poc.Yarp, `api` in Poc.Api.
-
-**Pass-through** — Forwarding the incoming access token unchanged because token exchange is switched off (`TokenExchange:Enabled = false`, `TokenExchangeOptions`). The token must then already carry the downstream audience, requested at login through `TokenHandlerOptions.ConfigureOidcOptions` (often populated from `Keycloak:AdditionalScopes`).
-
-**Subject token** — The incoming token being exchanged (the user's current access token).
-
-**Resource** — The absolute http(s) URL of the downstream service the new token is for. The audience is looked up from it in `TokenExchange:Audiences` (audience → base URLs); unlisted URLs fall back to a hardcoded heuristic (`localhost:5149` → `api`, `localhost:7200` → `internalapi`, else `api`).
-
-**Audience client scope** — The Keycloak scope that adds an audience to exchanged tokens. The default requested scope is `{audience}-audience`.
-
-**`TokenExchangeDelegatingHandler`** — An `HttpClient` message handler that exchanges the incoming bearer token before each outgoing call. Used by `Poc.Api` to call `Poc.InternalApi`.
-
-**`TokenExchangeTransform`** — The YARP request transform (`AppForeach.TokenExchange.Yarp`) that exchanges the access token for the proxy destination before forwarding. Added to every route with `AddReverseProxy().AddTokenExchangeTransform()`; used by `Poc.Yarp`.
+**Audience client scope** — A Keycloak scope that adds an audience to the login access token. The BFF requests both API scopes through Keycloak:AdditionalScopes.
 
 ## Infrastructure and samples
 
@@ -94,7 +82,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Redis** — The required shared backend for token responses, protected tickets, the session index, its distributed lock and the Data Protection key ring. There is no in-memory fallback in the default registration. Existing development sessions may require reauthentication after the token payload format change.
 
-**Poc.Yarp / Poc.Api / Poc.InternalApi / Poc.BackgroundWorker** — The sample applications: the BFF, the first-hop API, the downstream API reached via token exchange, and a client-credentials worker.
+**Poc.Yarp / Poc.Api / Poc.InternalApi / Poc.BackgroundWorker** — The sample applications: the BFF, the first-hop API, the downstream API reached via bearer token forwarding, and a client-credentials worker.
 
 **TokenHandler.BackgroundWorker** — The worker host in `src/` that runs the expiring-tokens refresh loop. Not the same as `Poc.BackgroundWorker`.
 
