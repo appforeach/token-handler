@@ -91,33 +91,11 @@ Users with an existing unprotected ticket must sign in again after upgrading.
 
 Code that constructs `SessionStore` directly must pass an `ITicketStorageService`, an `ISessionService`, and the application's `IDataProtectionProvider`. `AddTokenHandler` supplies them through dependency injection.
 
-### Token exchange
+### Downstream API access
 
-Token exchange (RFC 8693) is a separate library, `AppForeach.TokenExchange`, independent of the token handler. A BFF that exchanges tokens calls both; an API that calls another API needs only this one:
+The BFF forwards the session's access token to Poc.Api, which forwards the bearer token to Poc.InternalApi. Both APIs validate their own audience. Configure the BFF's Keycloak client with the optional scopes api-audience and internalapi-audience and request both through Keycloak:AdditionalScopes.
 
-```csharp
-builder.Services.AddTokenExchange(options =>
-{
-    builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options); // Enabled, Audiences
-    options.Authority = builder.Configuration["Keycloak:Authority"] ?? string.Empty;
-    options.ClientId = builder.Configuration["Keycloak:ClientId"] ?? string.Empty;
-    options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"] ?? string.Empty;
-});
-
-builder.Services.AddHttpClient("InternalApi")
-    .AddHttpMessageHandler<TokenExchangeDelegatingHandler>();
-```
-
-The client must be allowed to exchange tokens in Keycloak (*Capability config → Standard token exchange*).
-
-A YARP proxy adds `AppForeach.TokenExchange.Yarp`, which exchanges the token for each route's destination before forwarding (still needs `AddTokenExchange` above):
-
-```csharp
-builder.Services.AddReverseProxy()
-    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-    .AddTokenExchangeTransform();
-```
-
+The previous RFC 8693 token exchange libraries, tests and sample integration are available at Git tag `archive/token-exchange-v1`.
 
 ## Prerequisites
 
@@ -283,7 +261,7 @@ sequenceDiagram
     Browser->>Keycloak: 7. Submit credentials
     Keycloak->>YARP: 8. Authorization code #40;callback#41;
     
-    Note over YARP,Keycloak: Token Exchange
+    Note over YARP,Keycloak: Authorization code redemption
     YARP->>Keycloak: 9. Exchange code for tokens<br/>#40;OnAuthorizationCodeReceived#41;
     Keycloak->>YARP: 10. Access + Refresh tokens
     

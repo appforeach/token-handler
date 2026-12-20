@@ -1,6 +1,3 @@
-using AppForeach.TokenExchange.Extensions;
-using AppForeach.TokenExchange.Options;
-using AppForeach.TokenExchange.Yarp.Extensions;
 using AppForeach.TokenHandler.Extensions;
 
 internal class Program
@@ -14,8 +11,7 @@ internal class Program
         builder.Services.AddOpenApi();
         builder.Services.AddHttpClient();
         builder.Services.AddReverseProxy()
-            .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-            .AddTokenExchangeTransform();
+            .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
         builder.Services.AddSession();
 
         builder.Services.AddTokenHandler(options =>
@@ -46,18 +42,6 @@ internal class Program
             options.EndpointOptions.LoginPath = "/login";
             // After logout the browser returns to the SPA, not to / on the BFF (which YARP would forward to the API).
             options.PostLogoutRedirectUri = builder.Configuration.GetValue<string>("FrontEnd:RedirectAfterLogout") ?? "/";
-        });
-
-        // Exchanges the session's access token for the proxy destination's audience, as the Keycloak client "bff".
-        builder.Services.AddTokenExchange(options =>
-        {
-            builder.Configuration.GetSection(TokenExchangeOptions.SectionName).Bind(options);
-            options.Authority = builder.Configuration["Keycloak:Authority"]
-                ?? throw new InvalidOperationException("Configuration 'Keycloak:Authority' is required.");
-            options.ClientId = builder.Configuration["Keycloak:ClientId"]
-                ?? throw new InvalidOperationException("Configuration 'Keycloak:ClientId' is required.");
-            options.ClientSecret = builder.Configuration["Keycloak:ClientSecret"]
-                ?? throw new InvalidOperationException("Configuration 'Keycloak:ClientSecret' is required.");
         });
 
         builder.Services.AddCors(options =>

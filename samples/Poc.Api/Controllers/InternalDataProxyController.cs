@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Net.Http.Headers;
 
 namespace Poc.Api.Controllers;
 
@@ -25,7 +26,9 @@ public class InternalDataProxyController : ControllerBase
 
         try
         {
-            var response = await httpClient.GetAsync("InternalData");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "InternalData");
+            request.Headers.Authorization = AuthenticationHeaderValue.Parse(Request.Headers.Authorization.ToString());
+            using var response = await httpClient.SendAsync(request, HttpContext.RequestAborted);
 
             if (response.IsSuccessStatusCode)
             {

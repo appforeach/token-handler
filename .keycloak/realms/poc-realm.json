@@ -13,7 +13,7 @@
   "clientScopes": [
     {
       "name": "api-audience",
-      "description": "API Audience Scope for token exchange",
+      "description": "API Audience Scope",
       "protocol": "openid-connect",
       "attributes": {
         "include.in.token.scope": "true",
@@ -36,7 +36,7 @@
     },
     {
       "name": "internalapi-audience",
-      "description": "Internal API Audience Scope for token exchange",
+      "description": "Internal API Audience Scope",
       "protocol": "openid-connect",
       "attributes": {
         "include.in.token.scope": "true",
@@ -183,11 +183,10 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": true,
-      "authorizationServicesEnabled": true,
+      "authorizationServicesEnabled": false,
       "attributes": {
         "access.token.lifespan": "600",
-        "client.secret.creation.time": "1234567890",
-        "standard.token.exchange.enabled": "true"
+        "client.secret.creation.time": "1234567890"
       },
       "defaultClientScopes": [
         "email",
@@ -201,52 +200,6 @@
         "offline_access",
         "microprofile-jwt"
       ],
-      "authorizationSettings": {
-        "policyEnforcementMode": "ENFORCING",
-        "resources": [
-          {
-            "name": "Token Exchange Permission",
-            "type": "urn:api:resources:token-exchange",
-            "ownerManagedAccess": false,
-            "uris": [],
-            "scopes": [
-              {
-                "name": "token-exchange"
-              }
-            ]
-          }
-        ],
-        "policies": [
-          {
-            "name": "bff-client-policy",
-            "description": "Policy for bff client",
-            "type": "client",
-            "logic": "POSITIVE",
-            "decisionStrategy": "UNANIMOUS",
-            "config": {
-              "clients": "[\"bff\"]"
-            }
-          },
-          {
-            "name": "token-exchange-permission",
-            "description": "Permission for token exchange",
-            "type": "scope",
-            "logic": "POSITIVE",
-            "decisionStrategy": "AFFIRMATIVE",
-            "config": {
-              "resources": "[\"Token Exchange Permission\"]",
-              "scopes": "[\"token-exchange\"]",
-              "applyPolicies": "[\"bff-client-policy\"]"
-            }
-          }
-        ],
-        "scopes": [
-          {
-            "name": "token-exchange",
-            "displayName": "token-exchange"
-          }
-        ]
-      },
       "protocolMappers": [
         {
           "name": "audience-mapper",
@@ -290,7 +243,6 @@
       "attributes": {
         "access.token.lifespan": "600",
         "client.secret.creation.time": "1234567890",
-        "standard.token.exchange.enabled": "true",
         "post.logout.redirect.uris": "https://localhost:3000/gateway/signout-callback-oidc"
       },
       "defaultClientScopes": [
@@ -396,10 +348,7 @@
       "webOrigins": [ "http://localhost:3000" ],
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": true,
-      "attributes": {
-        "oauth2.token.exchange.grant.enabled": "true"
-      }
+      "directAccessGrantsEnabled": true
     },
     {
       "clientId": "internalapi",
@@ -418,11 +367,10 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": true,
-      "authorizationServicesEnabled": true,
+      "authorizationServicesEnabled": false,
       "attributes": {
         "access.token.lifespan": "600",
-        "client.secret.creation.time": "1234567890",
-        "oauth2.token.exchange.grant.enabled": "true"
+        "client.secret.creation.time": "1234567890"
       },
       "defaultClientScopes": [
         "email",
@@ -435,52 +383,6 @@
         "offline_access",
         "microprofile-jwt"
       ],
-      "authorizationSettings": {
-        "policyEnforcementMode": "ENFORCING",
-        "resources": [
-          {
-            "name": "Token Exchange Permission",
-            "type": "urn:internalapi:resources:token-exchange",
-            "ownerManagedAccess": false,
-            "uris": [],
-            "scopes": [
-              {
-                "name": "token-exchange"
-              }
-            ]
-          }
-        ],
-        "policies": [
-          {
-            "name": "api-client-policy",
-            "description": "Policy for api client",
-            "type": "client",
-            "logic": "POSITIVE",
-            "decisionStrategy": "UNANIMOUS",
-            "config": {
-              "clients": "[\"api\"]"
-            }
-          },
-          {
-            "name": "token-exchange-permission",
-            "description": "Permission for token exchange",
-            "type": "scope",
-            "logic": "POSITIVE",
-            "decisionStrategy": "AFFIRMATIVE",
-            "config": {
-              "resources": "[\"Token Exchange Permission\"]",
-              "scopes": "[\"token-exchange\"]",
-              "applyPolicies": "[\"api-client-policy\"]"
-            }
-          }
-        ],
-        "scopes": [
-          {
-            "name": "token-exchange",
-            "displayName": "token-exchange"
-          }
-        ]
-      },
       "protocolMappers": [
         {
           "name": "audience-mapper",

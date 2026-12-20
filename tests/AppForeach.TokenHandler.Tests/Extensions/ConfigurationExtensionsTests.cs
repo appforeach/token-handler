@@ -518,20 +518,6 @@ public class ConfigurationExtensionsTests
     }
 
     [Fact]
-    public void AddTokenHandler_DoesNotRegisterTokenExchange()
-    {
-        // Token exchange lives in AppForeach.TokenExchange and is opted into with AddTokenExchange.
-        var services = new ServiceCollection();
-
-        RegisterTokenHandler(services);
-
-        // ToString() includes generic arguments, so IConfigureOptions<TokenExchangeOptions> would be caught too.
-        Assert.DoesNotContain(services, s =>
-            s.ServiceType.ToString().Contains("TokenExchange", StringComparison.Ordinal)
-            || (s.ImplementationType?.ToString().Contains("TokenExchange", StringComparison.Ordinal) ?? false));
-    }
-
-    [Fact]
     public void AddTokenHandler_RegistersAuthentication()
     {
         // Arrange

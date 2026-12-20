@@ -1,10 +1,10 @@
 # Poc.BackgroundWorker
 
-A demonstration of **Client Credentials Grant** authentication for background services in .NET 9.
+A demonstration of **Client Credentials Grant** authentication for background services in .NET 10.
 
 ## Overview
 
-This project shows how to authenticate a background worker service using machine-to-machine (M2M) authentication with OAuth 2.0 Client Credentials Grant. The worker periodically calls the Weather API through YARP, demonstrating secure service-to-service communication without user interaction.
+This project shows how to authenticate a background worker service using machine-to-machine (M2M) authentication with OAuth 2.0 Client Credentials Grant. The worker periodically calls the Weather API directly, demonstrating secure service-to-service communication without user interaction.
 
 ## Architecture
 
@@ -12,16 +12,13 @@ This project shows how to authenticate a background worker service using machine
 sequenceDiagram
     participant Worker as Background Worker
     participant KC as Keycloak
-    participant YARP as YARP Proxy
     participant API as Weather API
 
     loop Every 60 seconds
         Worker->>KC: 1. Request Token (client_credentials)
         KC-->>Worker: 2. Return Access Token
-        Worker->>YARP: 3. GET /weatherforecast + Bearer Token
-        YARP->>API: 4. Forward Request
-        API-->>YARP: 5. Weather Data
-        YARP-->>Worker: 6. Weather Data
+        Worker->>API: 3. GET /weatherforecast + Bearer Token
+        API-->>Worker: 4. Weather Data
     end
 ```
 
@@ -33,11 +30,11 @@ sequenceDiagram
 {
   "Keycloak": {
     "Authority": "http://localhost:8080/realms/poc",
-    "ClientId": "bff",
+    "ClientId": "api",
     "ClientSecret": "your-client-secret-here"
   },
-  "YarpApi": {
-    "BaseUrl": "http://localhost:5198"
+  "WeatherApi": {
+    "BaseUrl": "http://localhost:5149"
   },
   "BackgroundWorker": {
     "PollingIntervalSeconds": 60,
@@ -51,25 +48,19 @@ sequenceDiagram
 | Setting | Description | Default |
 |---------|-------------|---------|
 | `Keycloak:Authority` | Keycloak realm URL | `http://localhost:8080/realms/poc` |
-| `Keycloak:ClientId` | OAuth client ID | `bff` |
+| `Keycloak:ClientId` | OAuth client ID | api |
 | `Keycloak:ClientSecret` | OAuth client secret | - |
-| `YarpApi:BaseUrl` | YARP proxy base URL | `http://localhost:5198` |
+| `WeatherApi:BaseUrl` | Weather API base URL | `http://localhost:5149` |
 | `BackgroundWorker:PollingIntervalSeconds` | Seconds between API calls | `60` |
-| `BackgroundWorker:ApiAudience` | Target audience for token exchange | `api` |
+| `BackgroundWorker:ApiAudience` | Target API audience scope | `api` |
 
 ## Prerequisites
 
 1. **Keycloak** running at `http://localhost:8080`
    - Realm: `poc`
-   - Client: `bff` with client credentials enabled
+   - Client: api with client credentials enabled
    
-2. **YARP Proxy** running at `http://localhost:5198`
-   ```bash
-   cd samples/Poc.Yarp
-   dotnet run
-   ```
-
-3. **Weather API** running at `http://localhost:5149` (proxied through YARP)
+2. **Weather API** running at `http://localhost:5149`
    ```bash
    cd samples/Poc.Api
    dotnet run
@@ -114,7 +105,7 @@ builder.Services.AddHostedService<WeatherBackgroundService>();
 
 ```csharp
 var tokenResult = await _tokenService.GetAccessTokenAsync(
-    audience: "api",
+    scopes: ["api-audience"],
     cancellationToken: cancellationToken);
 ```
 
@@ -126,7 +117,7 @@ The worker uses the token to call the Weather API:
 httpClient.DefaultRequestHeaders.Authorization = 
     new AuthenticationHeaderValue("Bearer", tokenResult.AccessToken);
 
-var response = await httpClient.GetAsync("http://localhost:5198/weatherforecast");
+var response = await httpClient.GetAsync("http://localhost:5149/weatherforecast");
 ```
 
 ## Key Classes
@@ -161,7 +152,7 @@ info: Poc.BackgroundWorker.Services.ClientCredentialsTokenService[0]
 info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
       ? Access token acquired successfully (type: Bearer, expires in: 300s)
 info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
-      Step 2: Calling Weather API at http://localhost:5198/weatherforecast...
+      Step 2: Calling Weather API at http://localhost:5149/weatherforecast...
 info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
       ? Weather API call successful (Status: 200)
 info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
@@ -185,7 +176,7 @@ info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
 
 **Solution:**
 1. Open Keycloak Admin Console
-2. Go to Clients > `bff` > Settings
+2. Go to Clients > api > Settings
 3. Enable "Client authentication"
 4. Under "Authentication flow", check "Service accounts roles"
 
@@ -197,9 +188,6 @@ info: Poc.BackgroundWorker.Workers.WeatherBackgroundService[0]
 ```bash
 # Start Keycloak
 docker-compose up -d keycloak
-
-# Start YARP
-cd samples/Poc.Yarp && dotnet run
 
 # Start API
 cd samples/Poc.Api && dotnet run

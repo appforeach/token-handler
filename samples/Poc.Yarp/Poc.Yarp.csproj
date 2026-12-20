@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
@@ -8,8 +8,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AppForeach.TokenExchange\AppForeach.TokenExchange.csproj" />
-    <ProjectReference Include="..\..\src\AppForeach.TokenExchange.Yarp\AppForeach.TokenExchange.Yarp.csproj" />
     <ProjectReference Include="..\..\src\AppForeach.TokenHandler\AppForeach.TokenHandler.csproj" />
   </ItemGroup>
 
