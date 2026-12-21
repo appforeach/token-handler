@@ -58,6 +58,7 @@ public class TokenStorageService : ITokenStorageService
 
     private async ValueTask<OpenIdConnectMessage?> GetTokenAsync(string sessionId, CancellationToken cancellationToken)
     {
+        //TODO: await _cache.ExecuteWithLockAsync
         var parameters = await _cache.GetOrDefaultAsync<Dictionary<string, string>>(GetTokenKey(sessionId), default, cancellationToken);
         if (parameters is null)
         {
