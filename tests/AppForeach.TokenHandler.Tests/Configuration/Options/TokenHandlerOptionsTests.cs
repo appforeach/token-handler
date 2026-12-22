@@ -40,6 +40,28 @@ public class TokenHandlerOptionsTests
         Assert.Equal("/", new TokenHandlerOptions().PostLogoutRedirectUri);
     }
 
+    [Fact]
+    public void PostLogoutRedirectUri_InvalidValueFailsTokenHandlerOptionsValidation()
+    {
+        var options = CreateValidOptions();
+        options.PostLogoutRedirectUri = "//evil.example";
+
+        var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
+    }
+
+    [Fact]
+    public void NullOptionalAllowLists_AreAccepted()
+    {
+        var options = CreateValidOptions();
+        options.AllowedRedirectUrls = null!;
+        options.AllowedOidcParameters = null!;
+
+        Assert.True(new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded);
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("/signed-out")]

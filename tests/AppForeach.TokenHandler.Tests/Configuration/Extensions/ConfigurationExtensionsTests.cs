@@ -30,6 +30,33 @@ namespace AppForeach.TokenHandler.Tests.Configuration.Extensions;
 public class ConfigurationExtensionsTests
 {
     [Theory]
+    [InlineData(true, false, "token endpoint response")]
+    [InlineData(false, false, "mutable claims identity")]
+    [InlineData(false, true, "mutable claims identity")]
+    public async Task OnTokenValidated_RejectsIncompleteContextBeforePersistingTokens(bool missingResponse, bool missingPrincipal, string expectedMessage)
+    {
+        var storage = new Mock<ITokenStorageService>(MockBehavior.Strict);
+        var events = new TokenHandlerOpenIdConnectEvents(
+            Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()),
+            storage.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TokenHandlerOpenIdConnectEvents>.Instance);
+        var context = new TokenValidatedContext(
+            new DefaultHttpContext(),
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+            new OpenIdConnectOptions(),
+            missingPrincipal ? null! : missingResponse ? new ClaimsPrincipal(new ClaimsIdentity()) : new ClaimsPrincipal(),
+            new AuthenticationProperties())
+        {
+            TokenEndpointResponse = missingResponse ? null : new OpenIdConnectMessage { AccessToken = "access" }
+        };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => events.TokenValidated(context));
+
+        Assert.Contains(expectedMessage, exception.Message);
+        storage.VerifyNoOtherCalls();
+    }
+
+    [Theory]
     [InlineData(false, "preferred_username", "roles", true)]
     [InlineData(true, "email", "custom_roles", false)]
     public void AddTokenHandler_ConfiguresClaimMapping(bool overrideDefaults, string name, string role, bool mapInboundClaims)
@@ -208,6 +235,31 @@ public class ConfigurationExtensionsTests
         Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
         Assert.Contains("ConfigureOidcOptions.ClientId", exception.Message);
         Assert.Contains("ConfigureOidcOptions.ClientSecret", exception.Message);
+        Assert.Throws<OptionsValidationException>(() => serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc"));
+    }
+
+    [Fact]
+    public void AddTokenHandler_WithHostSuppliedOptionsAndNoCallback_PreservesOidcConfiguration()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(TestRedisConnection.Create());
+        var hostOptions = new TokenHandlerOptions { CacheOptions = { RedisConnectionString = "redis.example:6379" } };
+        services.AddSingleton<IOptions<TokenHandlerOptions>>(Microsoft.Extensions.Options.Options.Create(hostOptions));
+        services.Configure<OpenIdConnectOptions>("oidc", options =>
+        {
+            options.Authority = "https://idp.example/realms/host";
+            options.ClientId = "host-client";
+            options.ClientSecret = "host-secret";
+        });
+        services.AddTokenHandler(options => options.CacheOptions.RedisConnectionString = hostOptions.CacheOptions.RedisConnectionString);
+        using var provider = services.BuildServiceProvider();
+
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+
+        Assert.Equal("https://idp.example/realms/host", oidcOptions.Authority);
+        Assert.Equal("host-client", oidcOptions.ClientId);
+        Assert.Equal("host-secret", oidcOptions.ClientSecret);
+        Assert.Equal(typeof(TokenHandlerOpenIdConnectEvents), oidcOptions.EventsType);
     }
 
     [Fact]
@@ -412,6 +464,7 @@ public class ConfigurationExtensionsTests
         var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
         var properties = new AuthenticationProperties();
         properties.SetParameter("acr_values", "mfa");
+        properties.SetParameter("prompt", " ");
         properties.SetParameter("state", "spoof");
         properties.SetParameter("unused", "ignored");
         var context = new RedirectContext(
@@ -428,6 +481,49 @@ public class ConfigurationExtensionsTests
         Assert.Equal("protected", context.ProtocolMessage.State);
         Assert.Equal("login", context.ProtocolMessage.Prompt);
         Assert.Null(context.ProtocolMessage.GetParameter("unused"));
+    }
+
+    [Fact]
+    public async Task OnRedirectToIdentityProvider_WithNullAllowList_PreservesHostParameters()
+    {
+        var services = new ServiceCollection();
+        RegisterTokenHandler(services, options => options.AllowedOidcParameters = null!);
+        using var provider = services.BuildServiceProvider();
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+        using var scope = provider.CreateScope();
+        var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
+        var properties = new AuthenticationProperties();
+        properties.SetParameter("prompt", "none");
+        var context = new RedirectContext(new DefaultHttpContext(),
+            new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)), oidcOptions, properties)
+        {
+            ProtocolMessage = new OpenIdConnectMessage { Prompt = "login" }
+        };
+
+        await events.RedirectToIdentityProvider(context);
+
+        Assert.Equal("login", context.ProtocolMessage.Prompt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddTokenHandler_RestoresMissingDefaultScopes(bool includeOpenId)
+    {
+        var services = new ServiceCollection();
+        services.Configure<OpenIdConnectOptions>("oidc", options =>
+        {
+            options.Scope.Clear();
+            if (includeOpenId)
+                options.Scope.Add("openid");
+            options.Scope.Add("custom");
+        });
+        RegisterTokenHandler(services);
+        using var provider = services.BuildServiceProvider();
+
+        var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+
+        Assert.Equal(new[] { "custom", "openid", "profile" }, oidcOptions.Scope.Order());
     }
 
     [Fact]
@@ -467,8 +563,11 @@ public class ConfigurationExtensionsTests
         Assert.DoesNotContain(LogoutService.IdTokenHintParameter, properties.Items.Keys);
     }
 
-    [Fact]
-    public async Task OnRedirectToIdentityProviderForSignOut_WithoutTheParameter_LeavesIdTokenHintAlone()
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData(null, true)]
+    public async Task OnRedirectToIdentityProviderForSignOut_WithoutTheParameter_LeavesIdTokenHintAlone(string? idToken, bool missingProperties)
     {
         var services = new ServiceCollection();
         RegisterTokenHandler(services);
@@ -476,18 +575,46 @@ public class ConfigurationExtensionsTests
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
         using var scope = serviceProvider.CreateScope();
         var events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(oidcOptions.EventsType!));
+        var properties = new AuthenticationProperties();
+        properties.SetParameter(LogoutService.IdTokenHintParameter, idToken);
         var context = new RedirectContext(
             new DefaultHttpContext { RequestServices = scope.ServiceProvider },
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
             oidcOptions,
-            new AuthenticationProperties())
+            missingProperties ? null! : properties)
         {
-            ProtocolMessage = new OpenIdConnectMessage()
+            ProtocolMessage = new OpenIdConnectMessage { IdTokenHint = "host-id-token" }
         };
 
         await events.RedirectToIdentityProviderForSignOut(context);
 
-        Assert.Null(context.ProtocolMessage.IdTokenHint);
+        Assert.NotNull(context.Properties);
+        Assert.Equal("host-id-token", context.ProtocolMessage.IdTokenHint);
+    }
+
+    [Fact]
+    public async Task OnRedirectToIdentityProviderForSignOut_WithClearedProperties_PreservesHostIdTokenHint()
+    {
+        var events = new TokenHandlerOpenIdConnectEvents(
+            Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()),
+            Mock.Of<ITokenStorageService>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TokenHandlerOpenIdConnectEvents>.Instance);
+        var context = new RedirectContextWithClearedProperties();
+
+        await events.RedirectToIdentityProviderForSignOut(context);
+
+        Assert.Equal("host-id-token", context.ProtocolMessage.IdTokenHint);
+    }
+
+    private sealed class RedirectContextWithClearedProperties : RedirectContext
+    {
+        public RedirectContextWithClearedProperties()
+            : base(new DefaultHttpContext(), new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)),
+                new OpenIdConnectOptions(), new AuthenticationProperties())
+        {
+            Properties = null!;
+            ProtocolMessage = new OpenIdConnectMessage { IdTokenHint = "host-id-token" };
+        }
     }
 
     [Fact]
@@ -558,8 +685,10 @@ public class ConfigurationExtensionsTests
         Assert.Equal(TimeSpan.FromDays(14), cookieOptions.ExpireTimeSpan);
     }
 
-    [Fact]
-    public void AddTokenHandler_AppliesCookieOptionsAfterLibraryDefaults()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddTokenHandler_AppliesCookieOptionsAfterLibraryDefaults(bool explicitMaxAge)
     {
         var services = new ServiceCollection();
         RegisterTokenHandler(services, options =>
@@ -569,6 +698,8 @@ public class ConfigurationExtensionsTests
             options.CookieOptions.Cookie.SecurePolicy = CookieSecurePolicy.None;
             options.CookieOptions.Cookie.SameSite = SameSiteMode.Strict;
             options.CookieOptions.ExpireTimeSpan = TimeSpan.FromHours(2);
+            if (explicitMaxAge)
+                options.CookieOptions.Cookie.MaxAge = TimeSpan.FromMinutes(30);
         });
         using var serviceProvider = services.BuildServiceProvider();
 
@@ -579,7 +710,7 @@ public class ConfigurationExtensionsTests
         Assert.Equal(CookieSecurePolicy.None, cookieOptions.Cookie.SecurePolicy);
         Assert.Equal(SameSiteMode.Strict, cookieOptions.Cookie.SameSite);
         Assert.Equal(TimeSpan.FromHours(2), cookieOptions.ExpireTimeSpan);
-        Assert.Equal(TimeSpan.FromHours(2), cookieOptions.Cookie.MaxAge);
+        Assert.Equal(explicitMaxAge ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(2), cookieOptions.Cookie.MaxAge);
     }
 
     [Fact]

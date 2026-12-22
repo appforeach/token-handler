@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace AppForeach.TokenHandler.Authentication.Options;
 
 internal static class LoginRedirectPolicy
@@ -11,7 +13,7 @@ internal static class LoginRedirectPolicy
             return false;
 
         if (IsLocalUrl(value))
-            return HasSafePath(value!.Split('?', '#')[0]);
+            return HasSafePath(value.Split('?', '#')[0]);
 
         if (!TryParseAbsolute(value, out var destination))
             return false;
@@ -34,9 +36,9 @@ internal static class LoginRedirectPolicy
     }
 
     /// <summary>A path on this site (<c>/...</c>), not a protocol-relative (<c>//host</c>, <c>/\host</c>) or absolute URL.</summary>
-    private static bool IsLocalUrl(string? url)
+    private static bool IsLocalUrl(string url)
     {
-        if (string.IsNullOrEmpty(url) || url[0] != '/')
+        if (!url.StartsWith('/'))
         {
             return false;
         }
@@ -55,7 +57,7 @@ internal static class LoginRedirectPolicy
         if (!HasSafeSyntax(value))
             return false;
 
-        var schemeEnd = value!.IndexOf("://", StringComparison.Ordinal);
+        var schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
         if (schemeEnd < 0)
             return false;
 
@@ -78,7 +80,7 @@ internal static class LoginRedirectPolicy
         return true;
     }
 
-    private static bool HasSafeSyntax(string? value)
+    private static bool HasSafeSyntax([NotNullWhen(true)] string? value)
     {
         if (string.IsNullOrEmpty(value) || value != value.Trim()
             || value.Contains('\\') || value.Any(char.IsControl))

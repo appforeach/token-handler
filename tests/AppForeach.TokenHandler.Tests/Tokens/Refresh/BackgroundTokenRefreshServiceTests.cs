@@ -11,6 +11,26 @@ namespace AppForeach.TokenHandler.Tests.Tokens.Refresh;
 public class BackgroundTokenRefreshServiceTests
 {
     [Fact]
+    public async Task HandleAsync_WhenTokenDoesNotNeedRefresh_LeavesSessionUntouched()
+    {
+        var token = new OpenIdConnectMessage { AccessToken = "valid-access-token" };
+        var tokens = new Mock<ITokenStorageService>();
+        tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "session" });
+        tokens.Setup(storage => storage.GetAsync("session", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.ShouldRefresh(token)).Returns(false);
+        var sessions = new Mock<ISessionService>(MockBehavior.Strict);
+        var service = new BackgroundTokenRefreshService(tokens.Object, sessions.Object, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
+
+        await service.HandleAsync(CancellationToken.None);
+
+        tokenService.Verify(service => service.ShouldRefresh(token), Times.Once);
+        tokenService.Verify(service => service.RefreshAsync(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        tokens.Verify(storage => storage.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        sessions.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task HandleAsync_LogsEmptyCycleAtInformationLevel()
     {
         var storage = new Mock<ITokenStorageService>();

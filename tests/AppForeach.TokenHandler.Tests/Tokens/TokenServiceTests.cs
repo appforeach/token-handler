@@ -91,17 +91,53 @@ public class TokenServiceTests
         Assert.Null(result);
     }
 
-    [Fact]
-    public async Task RefreshAsync_ReturnsNull_WhenEndpointOmitsAccessToken()
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("{\"access_token\":\" \"}")]
+    public async Task RefreshAsync_ReturnsNull_WhenEndpointOmitsAccessToken(string response)
     {
         var service = CreateService(sendAsync: (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("{}")
+            Content = new StringContent(response)
         }));
 
         var result = await service.RefreshAsync(new OpenIdConnectMessage { RefreshToken = "refresh-token" });
 
         Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ReplacesRotatedTokensAndPreservesLifetimeWhenOmitted()
+    {
+        var service = CreateService(sendAsync: (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                {
+                  "access_token": "new-access",
+                  "refresh_token": "new-refresh",
+                  "id_token": "new-id",
+                  "token_type": "Bearer",
+                  "scope": "openid",
+                  "refresh_expires_in": 3600
+                }
+                """)
+        }));
+        var token = new OpenIdConnectMessage
+        {
+            AccessToken = "old-access", RefreshToken = "old-refresh", IdToken = "old-id",
+            TokenType = "OldType", Scope = "openid profile", ExpiresIn = "120"
+        };
+
+        var refreshed = await service.RefreshAsync(token);
+
+        Assert.NotNull(refreshed);
+        Assert.Equal("new-access", refreshed.AccessToken);
+        Assert.Equal("new-refresh", refreshed.RefreshToken);
+        Assert.Equal("new-id", refreshed.IdToken);
+        Assert.Equal("Bearer", refreshed.TokenType);
+        Assert.Equal("openid", refreshed.Scope);
+        Assert.Equal("120", refreshed.ExpiresIn);
     }
 
     [Fact]
