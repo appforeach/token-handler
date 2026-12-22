@@ -13,8 +13,8 @@ namespace AppForeach.TokenHandler.Tokens;
 
 public interface ITokenService
 {
-    /// <summary>Gets the session access token, refreshing and storing it when it is within the configured refresh window.</summary>
-    /// <returns>The access token, or <see langword="null"/> when the session is missing or refresh fails.</returns>
+    /// <summary>Gets the stored session access token.</summary>
+    /// <returns>The access token, or <see langword="null"/> when the session is missing, expired, or has no access token.</returns>
     Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default);
 
     /// <summary>Determines whether the access token is within the configured refresh window.</summary>
@@ -58,12 +58,8 @@ public sealed class TokenService(
         if (tokenResponse is null || await ExpireIfNeededAsync(sessionId, tokenResponse, lockToken))
             return null;
 
-        var currentTokenResponse = await RefreshTokenIfNeededAsync(sessionId, tokenResponse, lockToken);
-        if (currentTokenResponse is null || await ExpireIfNeededAsync(sessionId, currentTokenResponse, lockToken))
-            return null;
-
         lockToken.ThrowIfCancellationRequested();
-        return string.IsNullOrWhiteSpace(currentTokenResponse.AccessToken) ? null : currentTokenResponse.AccessToken;
+        return string.IsNullOrWhiteSpace(tokenResponse.AccessToken) ? null : tokenResponse.AccessToken;
     }
 
     private async Task<bool> ExpireIfNeededAsync(string sessionId, OpenIdConnectMessage tokens, CancellationToken cancellationToken)
@@ -171,29 +167,6 @@ public sealed class TokenService(
         {
             return false;
         }
-    }
-
-    // TODO: Decide whether to remove this request-time refresh method when hot access-token refresh is introduced.
-    private async Task<OpenIdConnectMessage?> RefreshTokenIfNeededAsync(string sessionId, OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken)
-    {
-        if (ShouldRefresh(tokenResponse))
-        {
-            var refreshedToken = await RefreshAsync(tokenResponse, cancellationToken);
-            if (refreshedToken is not null)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (await ExpireIfNeededAsync(sessionId, refreshedToken, cancellationToken))
-                    return null;
-
-                await tokenStorageService.StoreAsync(sessionId, refreshedToken, cancellationToken);
-                return refreshedToken;
-            }
-
-            await ExpireIfNeededAsync(sessionId, tokenResponse, cancellationToken);
-            return null;
-        }
-
-        return tokenResponse;
     }
 }
 

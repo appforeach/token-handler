@@ -54,6 +54,7 @@ public sealed class SharedSessionStorageTests
         Assert.NotNull(deadline);
 
         clock.Advance(TimeSpan.FromHours(3));
+        await worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
         Assert.NotNull(await service.GetAccessToken(sessionId));
         clock.Advance(TimeSpan.FromHours(4));
         await worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
@@ -113,10 +114,10 @@ public sealed class SharedSessionStorageTests
         await tickets.StoreAsync(sessionId, [1], null);
         clock.Advance(TimeSpan.FromHours(7));
 
-        var request = service.GetAccessToken(sessionId);
+        var sweep = worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
         await refreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         clock.Advance(TimeSpan.FromHours(1));
-        var sweep = worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
+        var request = service.GetAccessToken(sessionId);
         finishRefresh.TrySetResult();
 
         Assert.Null(await request);

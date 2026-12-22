@@ -4,7 +4,7 @@ A one-page start for working on `AppForeach.TokenHandler`. Terms are defined in 
 
 ## 1. The idea
 
-The browser never sees an OAuth token. It holds only an opaque `session-id` cookie. The BFF (a YARP host) keeps the tokens in Redis and swaps the cookie for `Authorization: Bearer <access token>` on every proxied request, refreshing the token when it is about to expire.
+The browser never sees an OAuth token. It holds only an opaque `session-id` cookie. The BFF (a YARP host) keeps the tokens in Redis and swaps the cookie for `Authorization: Bearer <access token>` on every proxied request. The background refresh service refreshes tokens nearing expiry.
 
 ```
 Browser ──cookie: session-id──▶ YARP + TokenHandler ──Bearer <access token>──▶ API
@@ -23,7 +23,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Configuration/TokenHandlerExtensions.cs](../src/AppForeach.TokenHandler/Configuration/TokenHandlerExtensions.cs) |
 | OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.ConfigureOidcOptions` (`Action<OpenIdConnectOptions>`) |
 | Infrastructure and session cookie options: refresh window, Redis connection, session cookie name, and cookie attributes/lifetime | `TokenHandlerOptions.CookieOptions` |
-| Opaque cookie → server-side ticket/session → bearer swap, inline refresh | [Sessions/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Sessions/SessionTokenMiddleware.cs), [Sessions/SessionStore.cs](../src/AppForeach.TokenHandler/Sessions/SessionStore.cs) |
+| Opaque cookie → server-side ticket/session → bearer swap | [Sessions/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Sessions/SessionTokenMiddleware.cs), [Sessions/SessionStore.cs](../src/AppForeach.TokenHandler/Sessions/SessionStore.cs) |
 | `EndpointOptions` (route prefix and paths, and their validation) | [Authentication/Options/EndpointOptions.cs](../src/AppForeach.TokenHandler/Authentication/Options/EndpointOptions.cs) |
 | How `UseTokenHandler` maps the endpoints | [Authentication/Extensions/EndpointMappingExtensions.cs](../src/AppForeach.TokenHandler/Authentication/Extensions/EndpointMappingExtensions.cs) |
 | `/TokenHandler/login`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Authentication/Endpoints](../src/AppForeach.TokenHandler/Authentication/Endpoints) |
@@ -95,7 +95,7 @@ app.UseTokenHandler();            // before MapReverseProxy: sets the Authorizat
 app.MapReverseProxy();
 ```
 
-- `UseTokenHandler` maps the token handler endpoints at the routes in `options.EndpointOptions` (`EndpointOptions`, default `/TokenHandler` + `login`, `logout`, `userinfo`); there is no separate mapping call, and hosts can't add their own conventions to these endpoints. Call it once. Bad routes (a null prefix, an empty path, two equal paths) and missing Redis or OIDC settings make it throw `InvalidOperationException` at startup. Login and logout allow anonymous access, so they work under a fallback authorization policy. Userinfo explicitly requires the Cookies authentication scheme and the configured opaque session cookie (default `session-id`). Missing or unusable sessions receive 401, including under a host fallback policy. SessionTokenMiddleware resolves or refreshes the access token before the profile service reads the latest stored ID token using the configured OIDC role claim type. Host policies use the login-time cookie principal. Migrate policies from the removed TokenHandlerSession scheme to CookieAuthenticationDefaults.AuthenticationScheme and resolve UserInfoEndpoint through DI (its constructor now requires token storage, named OIDC options and a logger). Other methods on the three paths (`POST /login`, `GET /logout`, `PUT /logout`, ... ; not OPTIONS) get 405 with an `Allow` header rather than falling through to the proxy. Endpoint names are `TokenHandler.Login` etc. for the default prefix and include the prefix otherwise (`TokenHandler[/bff].Login`). Poc.Yarp's `UseCors()` runs before `UseRouting()` and applies the default CORS policy to every request, these endpoints included. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
+- `UseTokenHandler` maps the token handler endpoints at the routes in `options.EndpointOptions` (`EndpointOptions`, default `/TokenHandler` + `login`, `logout`, `userinfo`); there is no separate mapping call, and hosts can't add their own conventions to these endpoints. Call it once. Bad routes (a null prefix, an empty path, two equal paths) and missing Redis or OIDC settings make it throw `InvalidOperationException` at startup. Login and logout allow anonymous access, so they work under a fallback authorization policy. Userinfo explicitly requires the Cookies authentication scheme and the configured opaque session cookie (default `session-id`). Missing or unusable sessions receive 401, including under a host fallback policy. SessionTokenMiddleware resolves the stored access token before the profile service reads the latest stored ID token using the configured OIDC role claim type. Host policies use the login-time cookie principal. Migrate policies from the removed TokenHandlerSession scheme to CookieAuthenticationDefaults.AuthenticationScheme and resolve UserInfoEndpoint through DI (its constructor now requires token storage, named OIDC options and a logger). Other methods on the three paths (`POST /login`, `GET /logout`, `PUT /logout`, ... ; not OPTIONS) get 405 with an `Allow` header rather than falling through to the proxy. Endpoint names are `TokenHandler.Login` etc. for the default prefix and include the prefix otherwise (`TokenHandler[/bff].Login`). Poc.Yarp's `UseCors()` runs before `UseRouting()` and applies the default CORS policy to every request, these endpoints included. Their fixed path segments win over YARP's `/{**catch-all}` route. The host doesn't need `AddControllers()`, but `AddTokenHandler` no longer registers MVC or CORS services for it either: call `AddControllers()` / `AddCors()` if the host uses them.
 
 - No `UseAuthentication()` needed: `WebApplication` adds it because `AddTokenHandler` registers authentication (cookie scheme `Cookies`, OIDC scheme `oidc`). It adds `UseAuthorization` too, but a host that calls `UseRouting()` itself, like this one, gets it in front of routing, where no endpoint is known yet. So call `app.UseAuthorization()` after `app.UseRouting()`: without it userinfo's session policy fails every request ("contains authorization metadata, but a middleware was not found"), and a fallback policy blocks `/TokenHandler/login`.
 - `AddSession` / `UseSession` in Poc.Yarp are not used by the token handler.
@@ -126,7 +126,8 @@ app.MapReverseProxy();
 1. Cookie authentication resolves the protected cookie to its server-side ticket and session ID (`session-id` by default); Authorization Bearer values are not used as session IDs.
 2. No valid ticket or token session → the request receives 401.
 3. A valid session → `Authorization` is replaced with `Bearer <access token>`; the opaque cookie is also available to logout and authorization handlers.
-4. The access token expires within `RefreshBeforeExpirationInMinutes` (default 5 min) → it is refreshed and stored first. If refresh fails, the request receives 401.
+
+The background refresh service refreshes and stores tokens within `RefreshBeforeExpirationInMinutes` (default 5 min).
 
 **Storage** (Redis, key prefix `TokenHandler_`):
 
@@ -138,7 +139,7 @@ app.MapReverseProxy();
 
 Token and ticket reads don't extend their Redis TTL. Successful refresh replaces the token response with a new lifetime. The session index is updated under a Redis distributed lock shared by BFF and worker instances. Hence:
 
-> **Enable one proactive scheduler if needed.** Poc.Yarp enables its hosted refresh service by default. The standalone worker is disabled by default; enable it explicitly when deploying it, and disable YARP's hosted refresher when both share one session store. Use one proactive scheduler per Redis session store until per-session refresh coordination is implemented.
+> **Enable one proactive scheduler to keep tokens refreshed.** Poc.Yarp enables its hosted refresh service by default. The standalone worker is disabled by default; enable it explicitly when deploying it, and disable YARP's hosted refresher when both share one session store. Use one proactive scheduler per Redis session store until per-session refresh coordination is implemented.
 
 A session ends when its refresh token stops working (Keycloak session timeouts): the refresher logs `Token refresh failed for session …`, and the token response eventually expires according to its stored TTL.
 
