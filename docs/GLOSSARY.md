@@ -36,7 +36,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Data Protection key ring** — The ASP.NET Core keys used to protect authentication cookies and server-side authentication tickets. The BFF stores them in Redis at `CacheOptions.DataProtectionKeysRedisKey` using the configured cache connection. Instances serving the same sessions share the key ring and application name.
 
-**Expiring-tokens refresh** — Proactive refresh of tokens that are close to expiry, independent of user requests. Logic in `BackgroundTokenRefreshService`, scheduled by `PeriodicTokenRefreshService` through the standalone worker or the BFF hosted service.
+**Expiring-tokens refresh** — Proactive refresh of tokens that are close to expiry, independent of user requests. Logic in `BackgroundTokenRefreshService`, scheduled by `BackgroundTokenRefreshHostedService` in a BFF or a separate host.
 
 **Refresh window** — How long before expiry a token counts as "expiring" (`RefreshBeforeExpirationInMinutes`, default 5 minutes). Used by the background refresh service via `ITokenService.ShouldRefresh`.
 
@@ -86,7 +86,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Poc.Yarp / Poc.Api / Poc.InternalApi / Poc.BackgroundWorker** — The sample applications: the BFF, the first-hop API, the downstream API reached via bearer token forwarding, and a client-credentials worker.
 
-**TokenHandler.BackgroundWorker** — The worker host in `src/` that runs the expiring-tokens refresh loop. Not the same as `Poc.BackgroundWorker`.
+**BackgroundTokenRefreshHostedService** — The hosted service in the token handler library that runs the expiring-tokens refresh loop. Hosts enable it through `AddExpiringTokensRefreshWorker` or `BackgroundRefreshOptions.Enabled`.
 
 ## Tooling
 

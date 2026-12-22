@@ -29,7 +29,8 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 | `/TokenHandler/login`, `/TokenHandler/logout`, `/TokenHandler/userinfo` handlers | [Authentication/Endpoints](../src/AppForeach.TokenHandler/Authentication/Endpoints) |
 | Tokens and the session index in Redis | [Sessions/TokenStorageService.cs](../src/AppForeach.TokenHandler/Sessions/TokenStorageService.cs) |
 | Access-token lookup, refresh, and refresh-token revocation | [Tokens/TokenService.cs](../src/AppForeach.TokenHandler/Tokens/TokenService.cs) |
-| Refresh pass over all sessions | [Tokens/Refresh/BackgroundTokenRefreshService.cs](../src/AppForeach.TokenHandler/Tokens/Refresh/BackgroundTokenRefreshService.cs), run by [src/AppForeach.TokenHandler.BackgroundWorker](../src/AppForeach.TokenHandler.BackgroundWorker/ExpiringTokensRefreshWorker.cs) |
+| Refresh pass over all sessions | [Tokens/Refresh/BackgroundTokenRefreshService.cs](../src/AppForeach.TokenHandler/Tokens/Refresh/BackgroundTokenRefreshService.cs), run by [BackgroundTokenRefreshHostedService](../src/AppForeach.TokenHandler/Tokens/Refresh/BackgroundTokenRefreshHostedService.cs) |
+| Hosted refresh registration | [Configuration/ExpiringTokensRefreshWorkerExtensions.cs](../src/AppForeach.TokenHandler/Configuration/ExpiringTokensRefreshWorkerExtensions.cs) |
 | Reference host | [samples/Poc.Yarp/Program.cs](../samples/Poc.Yarp/Program.cs) |
 
 ## 3. Run it locally
@@ -40,7 +41,6 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 docker-compose up -d keycloak redis postgres
 dotnet run --project samples/Poc.Api
 dotnet run --project samples/Poc.Yarp
-dotnet run --project src/AppForeach.TokenHandler.BackgroundWorker
 ```
 
 ### For Demo
@@ -139,7 +139,7 @@ The background refresh service refreshes and stores tokens within `RefreshBefore
 
 Token and ticket reads don't extend their Redis TTL. Successful refresh replaces the token response with a new lifetime. The session index is updated under a Redis distributed lock shared by BFF and worker instances. Hence:
 
-> **Enable one proactive scheduler to keep tokens refreshed.** Poc.Yarp enables its hosted refresh service by default. The standalone worker is disabled by default; enable it explicitly when deploying it, and disable YARP's hosted refresher when both share one session store. Use one proactive scheduler per Redis session store until per-session refresh coordination is implemented.
+> **Enable a proactive scheduler to keep tokens refreshed.** Poc.Yarp calls `AddExpiringTokensRefreshWorker(builder.Configuration)` after `AddTokenHandler` and sets `ExpiringTokensRefreshWorker:Enabled=true`. Other BFF hosts can enable their hosted service via `BackgroundRefreshOptions.Enabled`. A separate caller-owned .NET host can use the worker extension with its Redis and Keycloak settings. Disable YARP's worker when a separate scheduler uses the same session store to avoid redundant sweeps.
 
 A session ends when its refresh token stops working (Keycloak session timeouts): the refresher logs `Token refresh failed for session …`, and the token response eventually expires according to its stored TTL.
 
@@ -204,7 +204,7 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 
 ## 7. Known gaps
 
-- **Refresh and logout of one session are not coordinated across processes.** The distributed lock protects only session index mutations; use one proactive scheduler for each Redis session store.
+- **Refresh and logout share a per-session Redis lock.** Session index mutations use a separate distributed lock.
 - **`returnUrl` is ignored.** `OnTokenValidated` sets the post-login redirect to `ProtocolMessage.RedirectUri ?? "http://localhost:3000"`, and Keycloak's authorization response carries no `redirect_uri`. `/TokenHandler/login` already accepts only local paths (`/...`) as `returnUrl`, so honouring it later won't create an open redirect.
 - **The access token outlives logout.** Logout revokes the refresh token, but the APIs validate the access token locally, so it works until it expires; keep Keycloak's access-token lifespan short.
 - **No antiforgery token on logout.** The `SameSite=Lax` session cookie isn't sent on a cross-site POST, but a page on the same site (another port or subdomain) can still log a user out.
@@ -214,10 +214,6 @@ docker-compose exec redis redis-cli hget TokenHandler_token-handler:sessions dat
 
 ```powershell
 dotnet test tests/AppForeach.TokenHandler.Tests
-```
-
-```powershell
-dotnet test tests/AppForeach.TokenHandler.BackgroundWorker.Tests
 ```
 
 xUnit + Moq, unit tests only: no Redis or Keycloak needed. The test folders mirror the source (`Authentication/`, `Sessions/`, `Tokens/`, `Caching/`, `Configuration/`). Shared test helpers are in `Common/`.

@@ -1,4 +1,4 @@
-namespace AppForeach.TokenHandler.BackgroundWorker.Options;
+namespace AppForeach.TokenHandler.Tokens.Refresh.Options;
 
 public class ExpiringTokensRefreshWorkerOptions
 {
