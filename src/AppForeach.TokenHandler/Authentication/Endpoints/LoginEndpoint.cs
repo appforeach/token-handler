@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Authentication.Options;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;

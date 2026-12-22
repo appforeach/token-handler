@@ -1,4 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Extensions;
+using AppForeach.TokenHandler.Configuration;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;

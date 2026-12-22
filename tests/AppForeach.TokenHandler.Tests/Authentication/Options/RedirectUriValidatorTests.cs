@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Authentication.Options;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 
 namespace AppForeach.TokenHandler.Tests.Authentication.Options;
 

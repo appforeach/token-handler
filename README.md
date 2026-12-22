@@ -14,7 +14,7 @@ New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOK
 In Program.CS of your YAPP project, you can add the token handler as follows:
 
 ```csharp
-  using AppForeach.TokenHandler.Configuration.Extensions;
+  using AppForeach.TokenHandler.Configuration;
 
   builder.Services.AddTokenHandler(options =>
         {
@@ -63,8 +63,8 @@ The library is organized by capability. Existing consumers must update their C# 
 
 | Types | Namespace |
 |---|---|
-| `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure` | `AppForeach.TokenHandler.Configuration.Extensions` |
-| `TokenHandlerOptions` | `AppForeach.TokenHandler.Configuration.Options` |
+| `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure` | `AppForeach.TokenHandler.Configuration` |
+| `TokenHandlerOptions` | `AppForeach.TokenHandler.Configuration` |
 | Login and logout services and interfaces | `AppForeach.TokenHandler.Authentication.Endpoints` |
 | `CookieOptions`, `EndpointOptions` | `AppForeach.TokenHandler.Authentication.Options` |
 | `IUserInfoEndpoint`, `UserInfoEndpoint`, `UserInfoResponse` | `AppForeach.TokenHandler.Authentication.Endpoints` |

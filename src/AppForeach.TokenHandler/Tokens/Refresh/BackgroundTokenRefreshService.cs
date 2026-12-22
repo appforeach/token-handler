@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Sessions;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;

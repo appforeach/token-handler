@@ -1,8 +1,8 @@
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
-namespace AppForeach.TokenHandler.Tests.Configuration;
+namespace AppForeach.TokenHandler.Tests.Authentication;
 
 public class LibraryApplicationPartTests
 {

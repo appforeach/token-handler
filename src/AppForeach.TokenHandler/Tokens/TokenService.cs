@@ -1,6 +1,5 @@
 using AppForeach.TokenHandler.Authentication;
-using AppForeach.TokenHandler.Configuration.Extensions;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
@@ -113,7 +112,7 @@ public sealed class TokenService(
             })
         };
 
-        var httpClient = httpClientFactory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName);
+        var httpClient = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -164,7 +163,7 @@ public sealed class TokenService(
 
         try
         {
-            var httpClient = httpClientFactory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName);
+            var httpClient = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
             using var response = await httpClient.SendAsync(request, cancellationToken);
             return response.IsSuccessStatusCode;
         }

@@ -1,4 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Extensions;
+using AppForeach.TokenHandler.Configuration;
 
 internal class Program
 {

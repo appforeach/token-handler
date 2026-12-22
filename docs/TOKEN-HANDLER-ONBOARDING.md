@@ -20,7 +20,7 @@ All paths are under `src/AppForeach.TokenHandler/` unless stated otherwise.
 
 | What | Where |
 |---|---|
-| Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Configuration/Extensions/ConfigurationExtensions.cs](../src/AppForeach.TokenHandler/Configuration/Extensions/ConfigurationExtensions.cs) |
+| Entry points `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure`; the login hook `OnTokenValidated` | [Configuration/TokenHandlerExtensions.cs](../src/AppForeach.TokenHandler/Configuration/TokenHandlerExtensions.cs) |
 | OIDC options: authority, client credentials, scopes, and callback paths | `TokenHandlerOptions.ConfigureOidcOptions` (`Action<OpenIdConnectOptions>`) |
 | Infrastructure and session cookie options: refresh window, Redis connection, session cookie name, and cookie attributes/lifetime | `TokenHandlerOptions.CookieOptions` |
 | Opaque cookie → server-side ticket/session → bearer swap, inline refresh | [Sessions/SessionTokenMiddleware.cs](../src/AppForeach.TokenHandler/Sessions/SessionTokenMiddleware.cs), [Sessions/SessionStore.cs](../src/AppForeach.TokenHandler/Sessions/SessionStore.cs) |

@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Authentication.Options;
 
 namespace AppForeach.TokenHandler.Tests.Authentication.Options;

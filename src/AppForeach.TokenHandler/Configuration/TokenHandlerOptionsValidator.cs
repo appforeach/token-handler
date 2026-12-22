@@ -4,7 +4,7 @@ using AppForeach.TokenHandler.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 
-namespace AppForeach.TokenHandler.Configuration.Options;
+namespace AppForeach.TokenHandler.Configuration;
 
 /// <summary>Adapts validation of token handler settings to the options types they contain.</summary>
 internal sealed class TokenHandlerOptionsValidator(

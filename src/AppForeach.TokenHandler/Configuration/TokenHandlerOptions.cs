@@ -4,7 +4,7 @@ using AppForeach.TokenHandler.Tokens.Options;
 using AppForeach.TokenHandler.Tokens.Refresh.Options;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 
-namespace AppForeach.TokenHandler.Configuration.Options;
+namespace AppForeach.TokenHandler.Configuration;
 
 public class TokenHandlerOptions
 {

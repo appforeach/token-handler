@@ -4,7 +4,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 ## Pattern and architecture
 
-**Token Handler** — The pattern (and this library) in which the browser never sees OAuth tokens. The server keeps them and attaches them to outgoing requests. Entry point: `AddTokenHandler` / `UseTokenHandler` in `ConfigurationExtensions.cs`.
+**Token Handler** — The pattern (and this library) in which the browser never sees OAuth tokens. The server keeps them and attaches them to outgoing requests. Entry point: `AddTokenHandler` / `UseTokenHandler` in `TokenHandlerExtensions.cs`.
 
 **Token handler endpoints** — The BFF's own HTTP endpoints: `/TokenHandler/login` (starts the OIDC login), `/TokenHandler/logout` (POST only) and `/TokenHandler/userinfo` (session profile JSON). Mapped by `UseTokenHandler`; prefix and paths in `TokenHandlerOptions.EndpointOptions` (`EndpointOptions`), implemented by the scoped `ILoginEndpoint`, `ILogoutEndpoint` and `IUserInfoEndpoint` services.
 

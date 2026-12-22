@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Caching;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
 using AppForeach.TokenHandler.Tokens;

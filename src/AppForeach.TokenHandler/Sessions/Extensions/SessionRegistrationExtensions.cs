@@ -1,14 +1,11 @@
-using AppForeach.TokenHandler.Sessions;
-using AppForeach.TokenHandler.Tokens;
-using AppForeach.TokenHandler.Tokens.Refresh;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace AppForeach.TokenHandler.Configuration.Extensions;
+namespace AppForeach.TokenHandler.Sessions.Extensions;
 
-internal static class ServiceRegistrationExtensions
+internal static class SessionRegistrationExtensions
 {
-    internal static IServiceCollection AddServices(this IServiceCollection services)
+    internal static IServiceCollection AddSessionServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -17,8 +14,6 @@ internal static class ServiceRegistrationExtensions
         services.TryAddSingleton<ISessionService, SessionService>();
         services.TryAddSingleton<ISessionLockService, SessionLockService>();
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
-        services.TryAddSingleton<ITokenService, TokenService>();
-        services.TryAddSingleton<IBackgroundTokenRefreshService, BackgroundTokenRefreshService>();
 
         return services;
     }

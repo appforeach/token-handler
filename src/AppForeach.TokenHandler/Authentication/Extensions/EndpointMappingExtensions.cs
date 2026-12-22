@@ -1,6 +1,6 @@
 using AppForeach.TokenHandler.Authentication.Endpoints;
 using AppForeach.TokenHandler.Authentication.Options;
-using AppForeach.TokenHandler.Configuration.Extensions;
+using AppForeach.TokenHandler.Configuration;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +33,7 @@ internal static class EndpointMappingExtensions
 
     /// <summary>
     /// Maps the token handler endpoints (login, logout, user info) under <see cref="EndpointOptions.RoutePrefix"/>.
-    /// Called by <see cref="ConfigurationExtensions.UseTokenHandler"/>.
+    /// Called by <see cref="TokenHandlerExtensions.UseTokenHandler"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The options have a null prefix, an empty path, or two paths that are the same.</exception>
     internal static WebApplication MapTokenHandlerEndpoints(this WebApplication app, EndpointOptions options)

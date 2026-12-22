@@ -1,6 +1,4 @@
-using AppForeach.TokenHandler.Caching;
-using AppForeach.TokenHandler.Configuration.Options;
-using AppForeach.TokenHandler.Tokens;
+using AppForeach.TokenHandler.Configuration;
 using Medallion.Threading;
 using Medallion.Threading.Redis;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
@@ -9,11 +7,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
-namespace AppForeach.TokenHandler.Configuration.Extensions;
+namespace AppForeach.TokenHandler.Caching.Extensions;
 
-internal static class InfrastructureRegistrationExtensions
+internal static class CacheRegistrationExtensions
 {
-    internal static IServiceCollection AddUtils(this IServiceCollection services)
+    internal static IServiceCollection AddCacheServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -28,7 +26,6 @@ internal static class InfrastructureRegistrationExtensions
             serviceProvider.GetRequiredService<IConnectionMultiplexer>().GetDatabase()));
 
         services.TryAddSingleton<ICacheService, CacheService>();
-        services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
 
         return services;
     }

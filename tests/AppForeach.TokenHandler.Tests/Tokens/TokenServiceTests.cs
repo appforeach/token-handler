@@ -1,5 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Extensions;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
@@ -269,7 +268,7 @@ public class TokenServiceTests
     {
         var handler = new DelegateHandler(sendAsync ?? ((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError))));
         var httpClientFactory = new Mock<IHttpClientFactory>();
-        httpClientFactory.Setup(factory => factory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName)).Returns(new HttpClient(handler));
+        httpClientFactory.Setup(factory => factory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName)).Returns(new HttpClient(handler));
 
         var oidcOptions = new Mock<IOptionsMonitor<OpenIdConnectOptions>>();
         oidcOptions.Setup(monitor => monitor.Get("oidc")).Returns(new OpenIdConnectOptions

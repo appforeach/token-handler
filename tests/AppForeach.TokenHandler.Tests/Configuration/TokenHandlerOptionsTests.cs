@@ -1,6 +1,6 @@
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 
-namespace AppForeach.TokenHandler.Tests.Configuration.Options;
+namespace AppForeach.TokenHandler.Tests.Configuration;
 
 public class TokenHandlerOptionsTests
 {
