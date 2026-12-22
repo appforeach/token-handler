@@ -8,6 +8,26 @@ namespace AppForeach.TokenHandler.Tests.Tokens.Refresh;
 
 public class BackgroundTokenRefreshHostedServiceTests
 {
+    [Fact]
+    public async Task ExecuteAsync_WhenAlreadyCancelled_DoesNotStartRefreshCycle()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var refresh = new Mock<IBackgroundTokenRefreshService>(MockBehavior.Strict);
+        using var scheduler = new TestScheduler(refresh.Object);
+
+        await scheduler.RunAsync(cancellation.Token);
+
+        refresh.VerifyNoOtherCalls();
+    }
+
+    private sealed class TestScheduler(IBackgroundTokenRefreshService refresh) : PeriodicTokenRefreshService(refresh)
+    {
+        protected override TimeSpan PollingInterval => TimeSpan.FromMinutes(1);
+
+        public Task RunAsync(CancellationToken cancellationToken) => ExecuteAsync(cancellationToken);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

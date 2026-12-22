@@ -8,6 +8,18 @@ namespace AppForeach.TokenHandler.Tests.Caching;
 public class CacheServiceTests
 {
     [Fact]
+    public async Task SetWithExpirationAsync_DefaultInterfaceImplementationDelegatesToTypedSet()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var cache = new Mock<ICacheService> { CallBase = true };
+        cache.Setup(service => service.SetAsync("key", 42, cancellation.Token)).Returns(ValueTask.CompletedTask);
+
+        await cache.Object.SetWithExpirationAsync("key", 42, TimeSpan.FromMinutes(10), cancellation.Token);
+
+        cache.Verify(service => service.SetAsync("key", 42, cancellation.Token), Times.Once);
+    }
+
+    [Fact]
     public async Task TypedOperations_RoundTripValuesAndUseDefaultOnMiss()
     {
         var distributed = new RecordingDistributedCache();

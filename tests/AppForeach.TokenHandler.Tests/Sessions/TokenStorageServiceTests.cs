@@ -65,6 +65,41 @@ public class TokenStorageServiceTests
         Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), distributed.GetOptions("token-handler:token:session")?.AbsoluteExpirationRelativeToNow);
     }
 
+    [Theory]
+    [InlineData("expired", 5)]
+    [InlineData("no-expiration", 15)]
+    [InlineData("malformed", 15)]
+    public async Task StoreAsync_HandlesJwtExpirationEdgeCases(string tokenKind, int expectedMinutes)
+    {
+        var distributed = new TestDistributedCache();
+        var store = new TokenStorageService(CreateCache(distributed));
+        var jwt = new JwtSecurityTokenHandler();
+        var accessToken = tokenKind switch
+        {
+            "expired" => jwt.WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddMinutes(-10))),
+            "no-expiration" => jwt.WriteToken(new JwtSecurityToken()),
+            _ => "e30.bm90LWpzb24."
+        };
+
+        await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = accessToken, ExpiresIn = "600" });
+
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), distributed.GetOptions("token-handler:token:session")?.AbsoluteExpirationRelativeToNow);
+        Assert.Equal(accessToken, (await store.GetAsync("session"))?.AccessToken);
+    }
+
+    [Fact]
+    public async Task GetSessionIdsAsync_WithNullSerializedIndex_ReturnsEmptyAndAllowsNewSession()
+    {
+        var distributed = new TestDistributedCache();
+        distributed.Set(TokenStorageService.SessionIndexCacheKey, "null"u8.ToArray(), new DistributedCacheEntryOptions());
+        var store = new TokenStorageService(CreateCache(distributed));
+
+        Assert.Empty(await store.GetSessionIdsAsync());
+        await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = "access" });
+
+        Assert.Equal(new[] { "session" }, await store.GetSessionIdsAsync());
+    }
+
     [Fact]
     public async Task RemoveAsync_RemovesTokenAndIndexEntry()
     {

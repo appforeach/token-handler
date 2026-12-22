@@ -96,6 +96,8 @@ public class TokenHandlerEndpointsTests
     [InlineData("https://frontend.example/app/%5cother", false)]
     [InlineData("https://frontend.example/app/%0d", false)]
     [InlineData("https://frontend.example/app/%zz", false)]
+    [InlineData("https:///app", false)]
+    [InlineData("https://front end.example/app", false)]
     [InlineData("/%2fevil.example", false)]
     [InlineData("/path/../evil", false)]
     [InlineData(" https://frontend.example/app", false)]
@@ -123,6 +125,21 @@ public class TokenHandlerEndpointsTests
             _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
 
         Assert.Equal(expected, result.Properties?.RedirectUri);
+    }
+
+    [Fact]
+    public async Task Authorize_WithInvalidPrefix_IgnoresItAndChecksRemainingPrefixes()
+    {
+        UseOptions(new TokenHandlerOptions { AllowedRedirectUrls = ["https://evil.example/*", "https://frontend.example/app"] });
+        _httpContext.Request.QueryString = QueryString.Create("returnUrl", "https://frontend.example/app/orders");
+        var service = new LoginService(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>());
+
+        var allowed = Assert.IsType<ChallengeHttpResult>(await service.LoginAsync(_httpContext));
+        Assert.Equal("https://frontend.example/app/orders", allowed.Properties?.RedirectUri);
+
+        _httpContext.Request.QueryString = QueryString.Create("returnUrl", "https://evil.example/orders");
+        var rejected = Assert.IsType<ChallengeHttpResult>(await service.LoginAsync(_httpContext));
+        Assert.Equal("/", rejected.Properties?.RedirectUri);
     }
 
     [Fact]
@@ -154,9 +171,13 @@ public class TokenHandlerEndpointsTests
         Assert.DoesNotContain(result.Properties.Items, item => item.Key != ".redirect");
     }
 
-    [Fact]
-    public async Task Authorize_WithoutAllowedParameters_IgnoresQueryHints()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authorize_WithoutAllowedParameters_IgnoresQueryHints(bool nullAllowList)
     {
+        if (nullAllowList)
+            UseOptions(new TokenHandlerOptions { AllowedOidcParameters = null! });
         _httpContext.Request.QueryString = new QueryString("?acr_values=mfa&prompt=login");
         var result = Assert.IsType<ChallengeHttpResult>(await new LoginService(
             _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
