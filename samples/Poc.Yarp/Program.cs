@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Configuration;
+using AppForeach.TokenHandler.Tokens.Options;
 
 internal class Program
 {
@@ -14,33 +15,45 @@ internal class Program
             .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
         builder.Services.AddSession();
 
+        var tokenHandlerSection = builder.Configuration.GetSection("TokenHandler");
+        var allowedRedirectUrls = tokenHandlerSection.GetSection("AllowedRedirectUrls").Get<List<string>>() ?? [];
+        var allowedOidcParameters = tokenHandlerSection.GetSection("AllowedOidcParameters").Get<List<string>>() ?? [];
+        var accessTokenOptions = tokenHandlerSection.GetSection("AccessTokenOptions").Get<AccessTokenOptions>() ?? new();
+        var refreshTokenOptions = tokenHandlerSection.GetSection("RefreshTokenOptions").Get<RefreshTokenOptions>() ?? new();
+
+        var keycloakOptions = builder.Configuration.GetSection("Keycloak").Get<KeycloakOptions>() ?? new();
+        var requireHttpsMetadata = !builder.Environment.IsDevelopment();
+
+        var redisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
+        var postLogoutRedirectUri = builder.Configuration.GetValue<string>("FrontEnd:RedirectAfterLogout") ?? "/";
+
         builder.Services.AddTokenHandler(options =>
         {
-            options.AllowedRedirectUrls = builder.Configuration.GetSection("TokenHandler:AllowedRedirectUrls").Get<List<string>>() ?? [];
-            options.AllowedOidcParameters = builder.Configuration.GetSection("TokenHandler:AllowedOidcParameters").Get<List<string>>() ?? [];
-            builder.Configuration.GetSection("TokenHandler:AccessTokenOptions").Bind(options.AccessTokenOptions);
-            builder.Configuration.GetSection("TokenHandler:RefreshTokenOptions").Bind(options.RefreshTokenOptions);
+            options.AllowedRedirectUrls = allowedRedirectUrls;
+            options.AllowedOidcParameters = allowedOidcParameters;
+            options.AccessTokenOptions = accessTokenOptions;
+            options.RefreshTokenOptions = refreshTokenOptions;
 
             options.ConfigureOidcOptions = oidcOptions =>
             {
-                oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
-                oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-                oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
-                oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+                oidcOptions.Authority = keycloakOptions.Authority;
+                oidcOptions.ClientId = keycloakOptions.ClientId;
+                oidcOptions.ClientSecret = keycloakOptions.ClientSecret;
+                oidcOptions.RequireHttpsMetadata = requireHttpsMetadata;
                 oidcOptions.CallbackPath = "/gateway/signin-oidc";
                 oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
                 oidcOptions.MapInboundClaims = false;
                 oidcOptions.TokenValidationParameters.NameClaimType = "preferred_username";
                 oidcOptions.TokenValidationParameters.RoleClaimType = "roles";
-                foreach (var scope in builder.Configuration.GetSection("Keycloak:AdditionalScopes").Get<List<string>>() ?? [])
+                foreach (var scope in keycloakOptions.AdditionalScopes ?? [])
                 {
                     oidcOptions.Scope.Add(scope);
                 }
             };
-            options.CacheOptions.RedisConnectionString = builder.Configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
+            options.CacheOptions.RedisConnectionString = redisConnectionString;
             options.EndpointOptions.LoginPath = "/login";
             // After logout the browser returns to the SPA, not to / on the BFF (which YARP would forward to the API).
-            options.PostLogoutRedirectUri = builder.Configuration.GetValue<string>("FrontEnd:RedirectAfterLogout") ?? "/";
+            options.PostLogoutRedirectUri = postLogoutRedirectUri;
         });
 
         builder.Services.AddExpiringTokensRefreshWorker(builder.Configuration);
