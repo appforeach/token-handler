@@ -15,6 +15,7 @@ internal static class ServiceRegistrationExtensions
         services.TryAddSingleton<SessionStore>();
         services.TryAddSingleton<ITicketStorageService, TicketStorageService>();
         services.TryAddSingleton<ISessionService, SessionService>();
+        services.TryAddSingleton<ISessionLockService, SessionLockService>();
         services.TryAddSingleton<ITokenStorageService, TokenStorageService>();
         services.TryAddSingleton<ITokenService, TokenService>();
         services.TryAddSingleton<IBackgroundTokenRefreshService, BackgroundTokenRefreshService>();

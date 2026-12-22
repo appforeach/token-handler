@@ -1,4 +1,7 @@
 using AppForeach.TokenHandler.Caching;
+using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Tokens;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.Globalization;
@@ -24,17 +27,31 @@ public class TokenStorageService : ITokenStorageService
     private static readonly TimeSpan RefreshRetryWindow = TimeSpan.FromMinutes(5);
 
     private readonly ICacheService _cache;
-    private static readonly TimeSpan SessionIndexLockTimeout = TimeSpan.FromSeconds(5);
+    private readonly ISessionLockService _sessionLocks;
+    private readonly TimeSpan _absoluteLifetime;
+    private readonly IDateTimeProvider _clock;
 
-    public TokenStorageService(ICacheService cache)
+    public TokenStorageService(ICacheService cache, ISessionLockService sessionLocks, IOptions<TokenHandlerOptions>? options = null,
+        IDateTimeProvider? clock = null)
     {
         _cache = cache;
+        _sessionLocks = sessionLocks;
+        _absoluteLifetime = options?.Value.RefreshTokenOptions.AbsoluteExpirationInMinutes ?? TimeSpan.Zero;
+        _clock = clock ?? new DateTimeProvider();
     }
 
     public async Task<string> StoreAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
     {
         var sessionId = Guid.NewGuid().ToString();
-        await StoreAsync(sessionId, tokenResponse, cancellationToken);
+        ArgumentNullException.ThrowIfNull(tokenResponse);
+        var parameters = new Dictionary<string, string>(tokenResponse.Parameters);
+        parameters.Remove(SessionLifecycle.ExpirationParameter);
+        if (_absoluteLifetime > TimeSpan.Zero)
+            parameters[SessionLifecycle.ExpirationParameter] = _clock.GetUtcNow().Add(_absoluteLifetime).ToString("O", CultureInfo.InvariantCulture);
+
+        await using var sessionLock = await _sessionLocks.AcquireLockAsync(sessionId, cancellationToken);
+        await StoreParametersAsync(sessionId, tokenResponse, parameters, sessionLock.CancellationToken, isNew: true);
+        sessionLock.CancellationToken.ThrowIfCancellationRequested();
         return sessionId;
     }
 
@@ -43,12 +60,38 @@ public class TokenStorageService : ITokenStorageService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(tokenResponse);
 
-        await _cache.ExecuteWithLockAsync(SessionIndexCacheKey, async lockToken =>
+        var parameters = new Dictionary<string, string>(tokenResponse.Parameters);
+        await StoreParametersAsync(sessionId, tokenResponse, parameters, cancellationToken);
+    }
+
+    private async Task StoreParametersAsync(string sessionId, OpenIdConnectMessage tokenResponse, Dictionary<string, string> parameters,
+        CancellationToken cancellationToken, bool isNew = false)
+    {
+        await using var indexLock = await _sessionLocks.AcquireIndexLockAsync(cancellationToken);
+        var lockToken = indexLock.CancellationToken;
+        if (isNew)
         {
-            await _cache.SetWithExpirationAsync(GetTokenKey(sessionId), tokenResponse.Parameters, GetTokenRetention(tokenResponse), lockToken);
-            lockToken.ThrowIfCancellationRequested();
+            // Index the new session first so a failed cache write cannot leave an unindexed persistent token.
             await UpdateSessionIndexAsync(sessionId, ActionWithSession.Add, lockToken);
-        }, SessionIndexLockTimeout, cancellationToken);
+        }
+        else
+        {
+            var existing = await GetTokenAsync(sessionId, lockToken);
+            var expiration = existing?.GetParameter(SessionLifecycle.ExpirationParameter);
+            if (expiration is not null)
+                parameters[SessionLifecycle.ExpirationParameter] = expiration;
+        }
+
+        if (parameters.ContainsKey(SessionLifecycle.ExpirationParameter))
+            await _cache.SetUntilRemovedAsync(GetTokenKey(sessionId), parameters, lockToken);
+        else
+            await _cache.SetWithExpirationAsync(GetTokenKey(sessionId), parameters, GetTokenRetention(tokenResponse), lockToken);
+
+        lockToken.ThrowIfCancellationRequested();
+        if (!isNew)
+            await UpdateSessionIndexAsync(sessionId, ActionWithSession.Add, lockToken);
+
+        lockToken.ThrowIfCancellationRequested();
     }
 
     public ValueTask<OpenIdConnectMessage?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
@@ -59,7 +102,6 @@ public class TokenStorageService : ITokenStorageService
 
     private async ValueTask<OpenIdConnectMessage?> GetTokenAsync(string sessionId, CancellationToken cancellationToken)
     {
-        //TODO: await _cache.ExecuteWithLockAsync
         var parameters = await _cache.GetOrDefaultAsync<Dictionary<string, string>>(GetTokenKey(sessionId), default, cancellationToken);
         if (parameters is null)
         {
@@ -117,12 +159,12 @@ public class TokenStorageService : ITokenStorageService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
-        await _cache.ExecuteWithLockAsync(SessionIndexCacheKey, async lockToken =>
-        {
-            await _cache.RemoveAsync(GetTokenKey(sessionId), lockToken);
-            lockToken.ThrowIfCancellationRequested();
-            await UpdateSessionIndexAsync(sessionId, ActionWithSession.Remove, lockToken);
-        }, SessionIndexLockTimeout, cancellationToken);
+        await using var indexLock = await _sessionLocks.AcquireIndexLockAsync(cancellationToken);
+        var lockToken = indexLock.CancellationToken;
+        await _cache.RemoveAsync(GetTokenKey(sessionId), lockToken);
+        lockToken.ThrowIfCancellationRequested();
+        await UpdateSessionIndexAsync(sessionId, ActionWithSession.Remove, lockToken);
+        lockToken.ThrowIfCancellationRequested();
     }
 
     private async Task UpdateSessionIndexAsync(string sessionId, ActionWithSession action, CancellationToken cancellationToken)

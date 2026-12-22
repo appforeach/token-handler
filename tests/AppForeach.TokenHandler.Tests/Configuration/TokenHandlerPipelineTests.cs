@@ -892,18 +892,7 @@ public class TokenHandlerPipelineTests
             builder.Services.AddSingleton<ITokenService, StorageBackedTokenService>();
         }
 
-        if (useRealTokenStorage)
-        {
-            var handle = new Mock<IDistributedSynchronizationHandle>();
-            handle.SetupGet(item => item.HandleLostToken).Returns(CancellationToken.None);
-            handle.Setup(item => item.DisposeAsync()).Returns(ValueTask.CompletedTask);
-            var distributedLock = new Mock<IDistributedLock>();
-            distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-                .Returns(new ValueTask<IDistributedSynchronizationHandle>(handle.Object));
-            var lockProvider = new Mock<IDistributedLockProvider>();
-            lockProvider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
-            builder.Services.AddSingleton(lockProvider.Object);
-        }
+        builder.Services.AddSingleton<IDistributedLockProvider>(new TestLockProvider());
 
         configureServices?.Invoke(builder.Services);
         builder.Services.AddTokenHandler(options =>
@@ -1142,10 +1131,11 @@ public class TokenHandlerPipelineTests
             IHttpClientFactory httpClientFactory,
             Microsoft.Extensions.Options.IOptions<TokenHandlerOptions> options,
             Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
-            AppForeach.TokenHandler.Tokens.IDateTimeProvider dateTimeProvider)
+            AppForeach.TokenHandler.Tokens.IDateTimeProvider dateTimeProvider,
+            ISessionLockService sessionLocks)
         {
             _storage = storage;
-            _lifecycleService = new TokenService(storage, httpClientFactory, options, oidcOptions, dateTimeProvider);
+            _lifecycleService = new TokenService(storage, httpClientFactory, options, oidcOptions, dateTimeProvider, sessionLocks);
         }
 
         public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default) =>

@@ -7,7 +7,12 @@ using System.Security.Cryptography;
 namespace AppForeach.TokenHandler.Sessions;
 
 /// <summary>Stores authentication tickets under the token handler session identifier.</summary>
-public sealed class SessionStore(ITicketStorageService ticketStorage, ISessionService sessionService, IDataProtectionProvider dataProtectionProvider) : ITicketStore
+public sealed class SessionStore(
+    ITicketStorageService ticketStorage,
+    ISessionService sessionService,
+    IDataProtectionProvider dataProtectionProvider,
+    ISessionLockService sessionLocks,
+    ITokenStorageService? tokenStorage = null) : ITicketStore
 {
     private readonly IDataProtector _ticketProtector = dataProtectionProvider.CreateProtector("AppForeach.TokenHandler.SessionStore.v1");
 
@@ -50,17 +55,26 @@ public sealed class SessionStore(ITicketStorageService ticketStorage, ISessionSe
         return WriteTicketAsync(key, ticket);
     }
 
-    public Task RemoveAsync(string key)
+    public async Task RemoveAsync(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return sessionService.RemoveAsync(key);
+        await using var sessionLock = await sessionLocks.AcquireLockAsync(key);
+        await sessionService.RemoveAsync(key, sessionLock.CancellationToken);
+        sessionLock.CancellationToken.ThrowIfCancellationRequested();
     }
 
-    private Task WriteTicketAsync(string sessionId, AuthenticationTicket ticket)
+    private async Task WriteTicketAsync(string sessionId, AuthenticationTicket ticket)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId);
+        var lockToken = sessionLock.CancellationToken;
+        // Cookie sliding renewal may complete after a concurrent session expiration or logout.
+        if (tokenStorage is not null && await tokenStorage.GetAsync(sessionId, lockToken) is null)
+            return;
+
         var serializedTicket = TicketSerializer.Default.Serialize(ticket);
         var protectedTicket = _ticketProtector.CreateProtector(sessionId).Protect(serializedTicket);
-        return ticketStorage.StoreAsync(sessionId, protectedTicket, ticket.Properties.ExpiresUtc);
+        await ticketStorage.StoreAsync(sessionId, protectedTicket, ticket.Properties.ExpiresUtc, lockToken);
+        lockToken.ThrowIfCancellationRequested();
     }
 }

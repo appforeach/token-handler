@@ -1,10 +1,13 @@
 using AppForeach.TokenHandler.Caching;
+using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
-using Medallion.Threading;
+using AppForeach.TokenHandler.Tokens;
+using AppForeach.TokenHandler.Tests.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using System.IdentityModel.Tokens.Jwt;
@@ -19,7 +22,7 @@ public class TokenStorageServiceTests
     public async Task StoreAsync_GeneratesSessionIdAndRoundTripsTokenParameters()
     {
         var distributed = new TestDistributedCache();
-        var store = new TokenStorageService(CreateCache(distributed));
+        var store = CreateStore(distributed);
         var response = new OpenIdConnectMessage { AccessToken = "access", RefreshToken = "refresh", IdToken = "id", ExpiresIn = "600" };
 
         var id = await store.StoreAsync(response);
@@ -34,10 +37,32 @@ public class TokenStorageServiceTests
     }
 
     [Fact]
+    public async Task StoreAsync_PreservesAbsoluteDeadlineAndKeepsTokenAvailableUntilRemoval()
+    {
+        var distributed = new TestDistributedCache();
+        var now = DateTimeOffset.UtcNow;
+        var clock = Mock.Of<IDateTimeProvider>(provider => provider.GetUtcNow() == now);
+        var options = new TokenHandlerOptions();
+        options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8);
+        var store = CreateStore(distributed, Microsoft.Extensions.Options.Options.Create(options), clock);
+
+        var id = await store.StoreAsync(new OpenIdConnectMessage { AccessToken = "first", RefreshToken = "first-refresh" });
+        var deadline = (await store.GetAsync(id))!.GetParameter(SessionLifecycle.ExpirationParameter);
+        Assert.Equal(now.AddHours(8), DateTimeOffset.Parse(deadline!));
+
+        await store.StoreAsync(id, new OpenIdConnectMessage { AccessToken = "next", RefreshToken = "next-refresh" });
+        var updated = await store.GetAsync(id);
+        Assert.Equal(deadline, updated!.GetParameter(SessionLifecycle.ExpirationParameter));
+        Assert.Equal("next-refresh", updated.RefreshToken);
+        Assert.Null(distributed.GetOptions("token-handler:token:" + id)!.AbsoluteExpirationRelativeToNow);
+        Assert.Null(distributed.GetOptions("token-handler:token:" + id)!.AbsoluteExpiration);
+    }
+
+    [Fact]
     public async Task StoreAsync_UsesSuppliedIdAndResetsLifetimeOnRefresh()
     {
         var distributed = new TestDistributedCache();
-        var store = new TokenStorageService(CreateCache(distributed));
+        var store = CreateStore(distributed);
         var jwt = new JwtSecurityTokenHandler();
         var token = new OpenIdConnectMessage { AccessToken = jwt.WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddMinutes(10))) };
 
@@ -58,7 +83,7 @@ public class TokenStorageServiceTests
     public async Task StoreAsync_UsesResponseLifetimeOrRefreshFallback(string? expiresIn, int expectedMinutes)
     {
         var distributed = new TestDistributedCache();
-        var store = new TokenStorageService(CreateCache(distributed));
+        var store = CreateStore(distributed);
 
         await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = "opaque", ExpiresIn = expiresIn });
 
@@ -72,7 +97,7 @@ public class TokenStorageServiceTests
     public async Task StoreAsync_HandlesJwtExpirationEdgeCases(string tokenKind, int expectedMinutes)
     {
         var distributed = new TestDistributedCache();
-        var store = new TokenStorageService(CreateCache(distributed));
+        var store = CreateStore(distributed);
         var jwt = new JwtSecurityTokenHandler();
         var accessToken = tokenKind switch
         {
@@ -92,7 +117,7 @@ public class TokenStorageServiceTests
     {
         var distributed = new TestDistributedCache();
         distributed.Set(TokenStorageService.SessionIndexCacheKey, "null"u8.ToArray(), new DistributedCacheEntryOptions());
-        var store = new TokenStorageService(CreateCache(distributed));
+        var store = CreateStore(distributed);
 
         Assert.Empty(await store.GetSessionIdsAsync());
         await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = "access" });
@@ -103,7 +128,7 @@ public class TokenStorageServiceTests
     [Fact]
     public async Task RemoveAsync_RemovesTokenAndIndexEntry()
     {
-        var store = new TokenStorageService(CreateCache(new TestDistributedCache()));
+        var store = CreateStore(new TestDistributedCache());
         await store.StoreAsync("remove-me", new OpenIdConnectMessage { AccessToken = "access" });
 
         await store.RemoveAsync("remove-me");
@@ -139,7 +164,8 @@ public class TokenStorageServiceTests
         var ticket = new AuthenticationTicket(
             new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionExtensions.SessionIdClaimType, sessionId)], "Cookies")),
             new AuthenticationProperties { ExpiresUtc = expiry }, "Cookies");
-        var store = new SessionStore(new TicketStorageService(CreateCache(distributed)), Mock.Of<ISessionService>(), protection);
+        var cache = CreateCache(distributed);
+        var store = new SessionStore(new TicketStorageService(cache), Mock.Of<ISessionService>(), protection, TestLockProvider.CreateSessionLocks());
 
         await store.StoreAsync(ticket);
         Assert.Equal(sessionId, (await store.RetrieveAsync(sessionId))?.Principal.FindFirst(SessionExtensions.SessionIdClaimType)?.Value);
@@ -147,17 +173,14 @@ public class TokenStorageServiceTests
         Assert.Null(await store.RetrieveAsync(sessionId));
     }
 
-    private static ICacheService CreateCache(IDistributedCache distributed)
+    private static TokenStorageService CreateStore(IDistributedCache distributed, IOptions<TokenHandlerOptions>? options = null,
+        IDateTimeProvider? clock = null)
     {
-        var handle = new Mock<IDistributedSynchronizationHandle>();
-        handle.SetupGet(item => item.HandleLostToken).Returns(CancellationToken.None);
-        var distributedLock = new Mock<IDistributedLock>();
-        distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-            .Returns((TimeSpan? _, CancellationToken _) => new ValueTask<IDistributedSynchronizationHandle>(handle.Object));
-        var provider = new Mock<IDistributedLockProvider>();
-        provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
-        return new CacheService(distributed, provider.Object);
+        var cache = CreateCache(distributed);
+        return new TokenStorageService(cache, TestLockProvider.CreateSessionLocks(), options, clock);
     }
+
+    private static ICacheService CreateCache(IDistributedCache distributed) => new CacheService(distributed);
 
     private sealed class TestDistributedCache : IDistributedCache
     {

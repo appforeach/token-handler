@@ -4,6 +4,7 @@ using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
@@ -36,7 +37,10 @@ public sealed class TokenService(
     IHttpClientFactory httpClientFactory,
     IOptions<TokenHandlerOptions> options,
     IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
-    IDateTimeProvider dateTimeProvider) : ITokenService
+    IDateTimeProvider dateTimeProvider,
+    ISessionLockService sessionLocks,
+    ISessionService? sessionService = null,
+    ILogger<TokenService>? logger = null) : ITokenService
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -48,14 +52,28 @@ public sealed class TokenService(
 
     public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default)
     {
-        var tokenResponse = await tokenStorageService.GetAsync(sessionId, cancellationToken);
-        if (tokenResponse is null)
-        {
+        await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, cancellationToken);
+        var lockToken = sessionLock.CancellationToken;
+        var tokenResponse = await tokenStorageService.GetAsync(sessionId, lockToken);
+        lockToken.ThrowIfCancellationRequested();
+        if (tokenResponse is null || await ExpireIfNeededAsync(sessionId, tokenResponse, lockToken))
             return null;
-        }
 
-        var currentTokenResponse = await RefreshTokenIfNeededAsync(sessionId, tokenResponse, cancellationToken);
-        return string.IsNullOrWhiteSpace(currentTokenResponse?.AccessToken) ? null : currentTokenResponse.AccessToken;
+        var currentTokenResponse = await RefreshTokenIfNeededAsync(sessionId, tokenResponse, lockToken);
+        if (currentTokenResponse is null || await ExpireIfNeededAsync(sessionId, currentTokenResponse, lockToken))
+            return null;
+
+        lockToken.ThrowIfCancellationRequested();
+        return string.IsNullOrWhiteSpace(currentTokenResponse.AccessToken) ? null : currentTokenResponse.AccessToken;
+    }
+
+    private async Task<bool> ExpireIfNeededAsync(string sessionId, OpenIdConnectMessage tokens, CancellationToken cancellationToken)
+    {
+        if (!SessionLifecycle.IsExpired(tokens, _tokenHandlerOptions.RefreshTokenOptions.AbsoluteExpirationInMinutes, dateTimeProvider.GetUtcNow()))
+            return false;
+
+        await SessionLifecycle.ExpireAsync(sessionId, tokens, this, sessionService, tokenStorageService, logger, cancellationToken);
+        return true;
     }
 
     public bool ShouldRefresh(OpenIdConnectMessage tokenResponse)
@@ -111,7 +129,7 @@ public sealed class TokenService(
 
         refreshedToken.ExpiresAt = dateTimeProvider.GetUtcNow().AddSeconds(refreshedToken.ExpiresIn);
 
-        return new OpenIdConnectMessage
+        var result = new OpenIdConnectMessage
         {
             AccessToken = refreshedToken.AccessToken,
             RefreshToken = string.IsNullOrWhiteSpace(refreshedToken.RefreshToken) ? tokenResponse.RefreshToken : refreshedToken.RefreshToken,
@@ -122,6 +140,8 @@ public sealed class TokenService(
                 ? refreshedToken.ExpiresIn.ToString(CultureInfo.InvariantCulture)
                 : tokenResponse.ExpiresIn
         };
+        SessionLifecycle.PreserveExpiration(tokenResponse, result);
+        return result;
     }
 
     public async Task<bool> RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
@@ -162,10 +182,15 @@ public sealed class TokenService(
             var refreshedToken = await RefreshAsync(tokenResponse, cancellationToken);
             if (refreshedToken is not null)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (await ExpireIfNeededAsync(sessionId, refreshedToken, cancellationToken))
+                    return null;
+
                 await tokenStorageService.StoreAsync(sessionId, refreshedToken, cancellationToken);
                 return refreshedToken;
             }
 
+            await ExpireIfNeededAsync(sessionId, tokenResponse, cancellationToken);
             return null;
         }
 

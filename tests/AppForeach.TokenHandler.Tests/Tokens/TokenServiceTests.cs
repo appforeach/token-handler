@@ -1,6 +1,7 @@
 using AppForeach.TokenHandler.Configuration.Extensions;
 using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
+using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
 using AppForeach.TokenHandler.Tokens.Options;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -284,7 +285,8 @@ public class TokenServiceTests
             AccessTokenOptions = new AccessTokenOptions { RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(4) }
         });
 
-        return new TokenService(storage ?? Mock.Of<ITokenStorageService>(), httpClientFactory.Object, options, oidcOptions.Object, dateTimeProvider);
+        return new TokenService(storage ?? Mock.Of<ITokenStorageService>(), httpClientFactory.Object, options, oidcOptions.Object,
+            dateTimeProvider, TestLockProvider.CreateSessionLocks());
     }
 
     private static string CreateJwtToken(DateTimeOffset expiration)

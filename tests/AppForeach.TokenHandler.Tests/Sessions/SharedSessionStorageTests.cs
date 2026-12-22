@@ -1,17 +1,160 @@
-using AppForeach.TokenHandler.Caching;
 using AppForeach.TokenHandler.Configuration.Extensions;
 using AppForeach.TokenHandler.Sessions;
+using AppForeach.TokenHandler.Sessions.Extensions;
+using AppForeach.TokenHandler.Tests.Common;
+using AppForeach.TokenHandler.Tokens;
+using AppForeach.TokenHandler.Tokens.Refresh;
 using Medallion.Threading;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using System.Collections.Concurrent;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Tests.Sessions;
 
 public sealed class SharedSessionStorageTests
 {
+    [Fact]
+    public async Task AbsoluteExpiration_SurvivesRepeatedRefreshesAndIsEnforcedByWorker()
+    {
+        var backing = new SharedStorage();
+        var clock = new MutableClock();
+        var revoked = new List<string>();
+        var rotations = 0;
+        using var client = new HttpClient(new DelegateHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/revoke"))
+            {
+                revoked.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+
+            return RefreshResponse(clock, $"rotation-{++rotations}");
+        }));
+        using var bff = CreateProvider(backing, TimeSpan.FromHours(8), clock, client);
+        using var worker = CreateProvider(backing, TimeSpan.Zero, clock, client);
+        var storage = bff.GetRequiredService<ITokenStorageService>();
+        var tickets = bff.GetRequiredService<ITicketStorageService>();
+        var service = bff.GetRequiredService<ITokenService>();
+        var sessionId = await storage.StoreAsync(new OpenIdConnectMessage
+        {
+            AccessToken = NearExpiryToken(clock),
+            RefreshToken = "initial"
+        });
+        await tickets.StoreAsync(sessionId, [1, 2, 3], null);
+        var deadline = (await storage.GetAsync(sessionId))!.GetParameter(SessionLifecycle.ExpirationParameter);
+        Assert.NotNull(deadline);
+
+        clock.Advance(TimeSpan.FromHours(3));
+        Assert.NotNull(await service.GetAccessToken(sessionId));
+        clock.Advance(TimeSpan.FromHours(4));
+        await worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
+        Assert.Equal(2, rotations);
+        Assert.Equal(deadline, (await storage.GetAsync(sessionId))!.GetParameter(SessionLifecycle.ExpirationParameter));
+        Assert.Empty(revoked);
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
+
+        Assert.Equal(2, rotations);
+        Assert.Contains("token=rotation-2", Assert.Single(revoked));
+        Assert.Null(await service.GetAccessToken(sessionId));
+        Assert.Null(await storage.GetAsync(sessionId));
+        Assert.Null(await tickets.GetAsync(sessionId));
+        Assert.DoesNotContain(sessionId, await storage.GetSessionIdsAsync());
+
+        var lateRenewal = new AuthenticationTicket(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionExtensions.SessionIdClaimType, sessionId)], "Cookies")),
+            new AuthenticationProperties(), "Cookies");
+        var sessionStore = new SessionStore(tickets, bff.GetRequiredService<ISessionService>(),
+            new EphemeralDataProtectionProvider(), bff.GetRequiredService<ISessionLockService>(), storage);
+        await sessionStore.RenewAsync(sessionId, lateRenewal);
+        Assert.Null(await tickets.GetAsync(sessionId));
+    }
+
+    [Fact]
+    public async Task AbsoluteExpiration_RevokesRotatedTokenWhenRefreshCrossesDeadlineAndCannotResurrectSession()
+    {
+        var backing = new SharedStorage();
+        var clock = new MutableClock();
+        var refreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var revoked = new List<string>();
+        using var client = new HttpClient(new DelegateHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/revoke"))
+            {
+                revoked.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            }
+
+            refreshStarted.TrySetResult();
+            await finishRefresh.Task.WaitAsync(cancellationToken);
+            return RefreshResponse(clock, "latest");
+        }));
+        using var bff = CreateProvider(backing, TimeSpan.FromHours(8), clock, client);
+        using var worker = CreateProvider(backing, TimeSpan.FromHours(8), clock, client);
+        var storage = bff.GetRequiredService<ITokenStorageService>();
+        var tickets = bff.GetRequiredService<ITicketStorageService>();
+        var service = bff.GetRequiredService<ITokenService>();
+        var sessionId = await storage.StoreAsync(new OpenIdConnectMessage
+        {
+            AccessToken = NearExpiryToken(clock),
+            RefreshToken = "initial"
+        });
+        await tickets.StoreAsync(sessionId, [1], null);
+        clock.Advance(TimeSpan.FromHours(7));
+
+        var request = service.GetAccessToken(sessionId);
+        await refreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromHours(1));
+        var sweep = worker.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
+        finishRefresh.TrySetResult();
+
+        Assert.Null(await request);
+        await sweep;
+        Assert.Contains("token=latest", Assert.Single(revoked));
+        Assert.Null(await storage.GetAsync(sessionId));
+        Assert.Null(await tickets.GetAsync(sessionId));
+        Assert.DoesNotContain(sessionId, await storage.GetSessionIdsAsync());
+    }
+
+    [Fact]
+    public async Task AbsoluteExpiration_RejectsLegacySessionImmediatelyEvenWithFreshAccessToken()
+    {
+        var backing = new SharedStorage();
+        var clock = new MutableClock();
+        var revoked = new List<string>();
+        using var client = new HttpClient(new DelegateHandler(async (request, cancellationToken) =>
+        {
+            Assert.EndsWith("/revoke", request.RequestUri!.AbsolutePath);
+            revoked.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+        using var oldHost = CreateProvider(backing, TimeSpan.Zero, clock, client);
+        using var newHost = CreateProvider(backing, TimeSpan.FromHours(8), clock, client);
+        var storage = oldHost.GetRequiredService<ITokenStorageService>();
+        var tickets = oldHost.GetRequiredService<ITicketStorageService>();
+        var accessToken = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(expires: clock.GetUtcNow().AddHours(1).UtcDateTime));
+        var sessionId = await storage.StoreAsync(new OpenIdConnectMessage { AccessToken = accessToken, RefreshToken = "legacy" });
+        await tickets.StoreAsync(sessionId, [1], null);
+
+        Assert.Equal(accessToken, await oldHost.GetRequiredService<ITokenService>().GetAccessToken(sessionId));
+        Assert.Null(await newHost.GetRequiredService<ITokenService>().GetAccessToken(sessionId));
+        Assert.Contains("token=legacy", Assert.Single(revoked));
+        Assert.Null(await storage.GetAsync(sessionId));
+        Assert.Null(await tickets.GetAsync(sessionId));
+        Assert.DoesNotContain(sessionId, await storage.GetSessionIdsAsync());
+    }
+
     [Fact]
     public async Task IndependentProvidersShareTokenTicketRefreshWorkerLookupAndLogout()
     {
@@ -73,32 +216,38 @@ public sealed class SharedSessionStorageTests
         var backing = new SharedStorage();
         using var first = CreateProvider(backing);
         using var second = CreateProvider(backing);
-        var lockProvider = first.GetRequiredService<IDistributedLockProvider>();
-        var secondCache = second.GetRequiredService<ICacheService>();
-        var key = "test-lock-" + Guid.NewGuid().ToString("N");
-        var held = await lockProvider.CreateLock("TokenHandler_" + key + ":lock").AcquireAsync(TimeSpan.FromSeconds(5));
-        try
+        var firstLocks = first.GetRequiredService<ISessionLockService>();
+        var secondLocks = second.GetRequiredService<ISessionLockService>();
+        var sessionId = "test-lock-" + Guid.NewGuid().ToString("N");
+        await using (var held = await firstLocks.AcquireLockAsync(sessionId))
         {
-            await Assert.ThrowsAsync<TimeoutException>(() => secondCache.ExecuteWithLockAsync(key, _ => Task.CompletedTask, TimeSpan.FromMilliseconds(100)));
+            await using var independentSession = await secondLocks.AcquireLockAsync("another-session");
+            await using var indexLock = await firstLocks.AcquireIndexLockAsync();
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondCache.ExecuteWithLockAsync(key, _ => Task.CompletedTask, TimeSpan.FromSeconds(5), cancellation.Token));
-        }
-        finally
-        {
-            await held.DisposeAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondLocks.AcquireLockAsync(sessionId, cancellation.Token));
+            using var indexCancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondLocks.AcquireIndexLockAsync(indexCancellation.Token));
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => secondCache.ExecuteWithLockAsync(key, _ => throw new InvalidOperationException("callback failed"), TimeSpan.FromSeconds(2)));
-        await secondCache.ExecuteWithLockAsync(key, _ => Task.CompletedTask, TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using var held = await secondLocks.AcquireLockAsync(sessionId);
+            throw new InvalidOperationException("protected operation failed");
+        });
+
+        await using var reacquired = await firstLocks.AcquireLockAsync(sessionId);
+        Assert.False(reacquired.CancellationToken.IsCancellationRequested);
     }
 
-    private static ServiceProvider CreateProvider(SharedStorage backing)
+    private static ServiceProvider CreateProvider(SharedStorage backing, TimeSpan absoluteLifetime = default,
+        IDateTimeProvider? clock = null, HttpClient? client = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IDistributedLockProvider>(backing.Locks);
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
+            options.RefreshTokenOptions.AbsoluteExpirationInMinutes = absoluteLifetime;
             options.CacheOptions.RedisConnectionString = "unused-in-test";
             options.ConfigureOidcOptions = oidc =>
             {
@@ -107,15 +256,56 @@ public sealed class SharedSessionStorageTests
                 oidc.ClientSecret = "integration-secret";
             };
         });
+        services.AddOptions<OpenIdConnectOptions>("oidc").Configure(options =>
+        {
+            options.Authority = "https://identity.example/realm";
+            options.ClientId = "integration-test";
+            options.ClientSecret = "integration-secret";
+        });
+        if (clock is not null)
+            services.AddSingleton(clock);
+        if (client is not null)
+        {
+            var factory = new Mock<IHttpClientFactory>();
+            factory.Setup(item => item.CreateClient(It.IsAny<string>())).Returns(client);
+            services.AddSingleton(factory.Object);
+        }
         // The production Redis registration is replaced with one shared in-process backend for these tests.
         services.AddSingleton<IDistributedCache>(backing.Cache);
         return services.BuildServiceProvider();
     }
 
+    private static string NearExpiryToken(IDateTimeProvider clock) =>
+        new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(expires: clock.GetUtcNow().AddMinutes(1).UtcDateTime));
+
+    private static HttpResponseMessage RefreshResponse(IDateTimeProvider clock, string refreshToken) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                access_token = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(expires: clock.GetUtcNow().AddHours(2).UtcDateTime)),
+                refresh_token = refreshToken,
+                expires_in = 7200
+            }))
+        };
+
+    private sealed class MutableClock : IDateTimeProvider
+    {
+        private long _ticks = DateTimeOffset.UtcNow.UtcTicks;
+        public DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+        public void Advance(TimeSpan duration) => Interlocked.Add(ref _ticks, duration.Ticks);
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            send(request, cancellationToken);
+    }
+
     private sealed class SharedStorage
     {
         public SharedDistributedCache Cache { get; } = new();
-        public SharedLockProvider Locks { get; } = new();
+        public TestLockProvider Locks { get; } = new();
     }
 
     private sealed class SharedDistributedCache : IDistributedCache
@@ -139,38 +329,4 @@ public sealed class SharedSessionStorageTests
         public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) { token.ThrowIfCancellationRequested(); Set(key, value, options); return Task.CompletedTask; }
     }
 
-    private sealed class SharedLockProvider : IDistributedLockProvider
-    {
-        private readonly ConcurrentDictionary<string, SemaphoreSlim> _semaphores = new(StringComparer.Ordinal);
-
-        public IDistributedLock CreateLock(string name)
-        {
-            var semaphore = _semaphores.GetOrAdd(name, _ => new SemaphoreSlim(1, 1));
-            var distributedLock = new Mock<IDistributedLock>();
-            distributedLock.SetupGet(item => item.Name).Returns(name);
-            distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-                .Returns(async (TimeSpan? timeout, CancellationToken cancellationToken) =>
-                {
-                    var acquired = timeout is { } wait
-                        ? await semaphore.WaitAsync(wait, cancellationToken)
-                        : await WaitIndefinitelyAsync(semaphore, cancellationToken);
-                    if (!acquired) throw new TimeoutException("Timed out waiting for the in-process test lock.");
-                    var handle = new Mock<IDistributedSynchronizationHandle>();
-                    handle.SetupGet(item => item.HandleLostToken).Returns(CancellationToken.None);
-                    var released = 0;
-                    handle.Setup(item => item.DisposeAsync()).Callback(() =>
-                    {
-                        if (Interlocked.Exchange(ref released, 1) == 0) semaphore.Release();
-                    }).Returns(ValueTask.CompletedTask);
-                    return handle.Object;
-                });
-            return distributedLock.Object;
-        }
-
-        private static async Task<bool> WaitIndefinitelyAsync(SemaphoreSlim semaphore, CancellationToken cancellationToken)
-        {
-            await semaphore.WaitAsync(cancellationToken);
-            return true;
-        }
-    }
 }

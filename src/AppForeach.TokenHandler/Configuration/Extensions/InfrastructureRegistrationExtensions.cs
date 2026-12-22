@@ -17,7 +17,7 @@ internal static class InfrastructureRegistrationExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // Configure the shared Redis cache and lock provider used by CacheService.
+        // Configure the shared Redis cache and distributed provider used by the session lock service.
         services.AddStackExchangeRedisCache(options => options.InstanceName = "TokenHandler_");
         services.AddOptions<RedisCacheOptions>()
             .Configure<IOptions<TokenHandlerOptions>>((redisOptions, tokenHandlerOptions) =>

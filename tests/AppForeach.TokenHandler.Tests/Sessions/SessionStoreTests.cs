@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Sessions;
+using AppForeach.TokenHandler.Tests.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Moq;
@@ -15,7 +16,7 @@ public class SessionStoreTests
     {
         var ticketStorage = new Mock<ITicketStorageService>();
         var ticket = CreateTicket("session-1");
-        var store = new SessionStore(ticketStorage.Object, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(ticketStorage.Object, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
 
         var key = await store.StoreAsync(ticket);
 
@@ -28,7 +29,7 @@ public class SessionStoreTests
     {
         var ticket = CreateTicket("session-1");
         var storage = CreateStorage(new Dictionary<string, byte[]>());
-        var store = new SessionStore(storage, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(storage, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
         await store.StoreAsync(ticket);
 
         var restored = await store.RetrieveAsync("session-1");
@@ -43,7 +44,7 @@ public class SessionStoreTests
     {
         var ticket = CreateTicket("session-1");
         var ticketStorage = new Mock<ITicketStorageService>();
-        var store = new SessionStore(ticketStorage.Object, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(ticketStorage.Object, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
 
         await store.RenewAsync("session-1", ticket);
 
@@ -53,7 +54,7 @@ public class SessionStoreTests
     [Fact]
     public async Task RenewAsync_RejectsDifferentSessionId()
     {
-        var store = new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.RenewAsync("session-1", CreateTicket("session-2")));
     }
@@ -62,7 +63,7 @@ public class SessionStoreTests
     public async Task RemoveAsync_RemovesTokenSessionAndTicket()
     {
         var sessionService = new Mock<ISessionService>();
-        var store = new SessionStore(Mock.Of<ITicketStorageService>(), sessionService.Object, new EphemeralDataProtectionProvider());
+        var store = new SessionStore(Mock.Of<ITicketStorageService>(), sessionService.Object, new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
 
         await store.RemoveAsync("session-1");
 
@@ -72,7 +73,7 @@ public class SessionStoreTests
     [Fact]
     public async Task StoreAsync_RequiresSessionIdClaim()
     {
-        var store = new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
+        var store = new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.StoreAsync(CreateTicket(null)));
     }
@@ -84,8 +85,8 @@ public class SessionStoreTests
         var cache = new Dictionary<string, byte[]>();
         var storage = CreateStorage(cache);
         var provider = new EphemeralDataProtectionProvider();
-        var reader = new SessionStore(storage, Mock.Of<ISessionService>(), provider);
-        var otherKeyReader = new SessionStore(storage, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider());
+        var reader = new SessionStore(storage, Mock.Of<ISessionService>(), provider, TestLockProvider.CreateSessionLocks());
+        var otherKeyReader = new SessionStore(storage, Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
         await reader.StoreAsync(CreateTicket(sessionId));
 
         Assert.Null(await otherKeyReader.RetrieveAsync(sessionId));

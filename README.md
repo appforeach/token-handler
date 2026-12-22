@@ -112,7 +112,7 @@ The BFF encrypts and verifies server-side authentication tickets through the sam
 
 Users with an existing unprotected ticket must sign in again after upgrading.
 
-Code that constructs `SessionStore` directly must pass an `ITicketStorageService`, an `ISessionService`, and the application's `IDataProtectionProvider`. `AddTokenHandler` supplies them through dependency injection.
+Code that constructs `SessionStore` directly must pass an `ITicketStorageService`, an `ISessionService`, the application's `IDataProtectionProvider`, and an `ISessionLockService`. `AddTokenHandler` supplies them through dependency injection.
 
 ### Downstream API access
 
@@ -217,13 +217,18 @@ Configure the YARP scheduler in `samples/Poc.Yarp/appsettings.json`:
   },
   "AccessTokenOptions": {
     "RefreshBeforeExpirationInMinutes": "00:05:00"
+  },
+  "RefreshTokenOptions": {
+    "AbsoluteExpirationInMinutes": "08:00:00"
   }
 }
 ```
 
 The refresh window also applies to request-time refresh. Other BFF hosts can opt in by setting `options.BackgroundRefreshOptions.Enabled = true` in `AddTokenHandler`.
 
-Cached token responses are retained through access-token expiration plus five minutes for refresh retries. Each successful refresh resets that lifetime. The refresh service logs the session count for each sweep at Information level, including empty sweeps.
+Set `options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8)` to limit a session to eight hours from login, including any token refreshes. The default `TimeSpan.Zero` disables the limit. The deadline is recorded at login and survives refresh token rotation. At or after that deadline, a request returns 401 and the first request or background sweep removes the token, ticket and session index entry and attempts to revoke the latest refresh token. Revocation is best effort, and its failure does not prevent local removal. When the option is enabled, existing sessions without a deadline are expired on their first request or sweep and require a new login.
+
+With absolute expiration disabled, cached token responses are retained through access-token expiration plus five minutes for refresh retries. Each successful refresh resets that cache lifetime. Sessions with a deadline retain their token response until cleanup so the refresh token is still available for revocation. Keep a proactive scheduler running if idle sessions must be cleaned up promptly. The refresh service logs the session count for each sweep at Information level, including empty sweeps.
 
 To use the standalone expiring-tokens refresh worker, set `ExpiringTokensRefreshWorker:Enabled` to `true` in its appsettings or launch it with:
 
@@ -232,7 +237,7 @@ $env:ExpiringTokensRefreshWorker__Enabled = 'true'
 dotnet run --project src/AppForeach.TokenHandler.BackgroundWorker
 ```
 
-Its polling and refresh window remain configurable through `ExpiringTokensRefreshWorker:PollingIntervalInMinutes` and `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes`. Existing standalone deployments must explicitly enable the worker after upgrading. Set `TokenHandler__BackgroundRefreshOptions__Enabled=false` in YARP when using the standalone worker with the same Redis session store. Enable flags are read at startup. Run a single proactive scheduler per shared session store because concurrent refreshes are not coordinated across processes or replicas.
+Its polling and refresh window remain configurable through `ExpiringTokensRefreshWorker:PollingIntervalInMinutes` and `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes`. When enabling absolute expiration, also set `ExpiringTokensRefreshWorker:AbsoluteExpirationInMinutes` to the same duration as the BFF so the worker expires legacy sessions. Stored deadlines are enforced by both deployments. Existing standalone deployments must explicitly enable the worker after upgrading. Set `TokenHandler__BackgroundRefreshOptions__Enabled=false` in YARP when using the standalone worker with the same Redis session store to avoid redundant sweeps. Enable flags are read at startup.
 
 ## Token service and session storage
 
@@ -242,7 +247,17 @@ To create a token session, call `ITokenStorageService.StoreAsync(tokenResponse, 
 
 The Redis session payload format is a pre-production replacement. After upgrading, users may need to sign in again; deploy compatible BFF and worker instances together. Keep the same Data Protection key ring and application name so existing cookies and protected tickets remain readable.
 
-`ICacheService` is the common typed, byte-oriented and distributed-lock contract. Its default implementation uses the configured Redis-backed `IDistributedCache`; token responses are JSON values under `token-handler:token:<session-id>`, protected ticket bytes remain under `token-handler:ticket:<session-id>`, and the session index remains under `token-handler:sessions`. A Redis distributed lock serializes each index read-modify-write with a five-second acquisition timeout. Per-session refresh and logout operations are not coordinated; run one proactive refresh scheduler for each shared Redis session store.
+`ICacheService` is the common typed and byte-oriented storage contract. Its default implementation uses the configured Redis-backed `IDistributedCache`; token responses are JSON values under `token-handler:token:<session-id>`, protected ticket bytes remain under `token-handler:ticket:<session-id>`, and the session index remains under `token-handler:sessions`. Custom caches must implement `SetUntilRemovedAsync` when absolute expiration is enabled.
+
+Use `ISessionLockService.AcquireLockAsync` to acquire a lock for a session ID and `AcquireIndexLockAsync` to serialize session index read-modify-write operations. Both the BFF and the worker register the default `SessionLockService`, which uses the Redis-backed `IDistributedLockProvider` and owns the lock names and five-second timeout. Direct construction of `TokenService`, `LogoutService`, `SessionStore` and `TokenStorageService` requires an `ISessionLockService` instance.
+
+Both locking methods return an `ISessionLockHandle`. Dispose the handle with `await using`, pass its cancellation token to protected operations, and check cancellation before returning. The handle releases the lock on disposal and signals cancellation if the caller cancels or lock ownership is lost. Hosts can replace `ISessionLockService` when registering the token handler.
+
+```csharp
+await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, cancellationToken);
+var tokens = await tokenStorage.GetAsync(sessionId, sessionLock.CancellationToken);
+sessionLock.CancellationToken.ThrowIfCancellationRequested();
+```
 
 The cross-provider storage tests use a shared in-process distributed-cache and lock test backend, so the suite does not require Redis or another external service:
 

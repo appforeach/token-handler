@@ -31,6 +31,8 @@ internal sealed class TokenHandlerOptionsValidator(
     public ValidateOptionsResult Validate(string? name, TokenHandlerOptions options)
     {
         var failures = new List<string>();
+        if (options.RefreshTokenOptions.AbsoluteExpirationInMinutes < TimeSpan.Zero)
+            failures.Add("RefreshTokenOptions.AbsoluteExpirationInMinutes must be zero or greater.");
 
         var cacheResult = cacheOptionsValidator.Validate(name, options.CacheOptions);
         if (cacheResult.Failed)

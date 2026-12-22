@@ -138,7 +138,7 @@ public class ConfigurationExtensionsTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => events.TokenValidated(context));
             Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider())
+                new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks())
                     .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
             return;
         }
@@ -437,8 +437,22 @@ public class ConfigurationExtensionsTests
         Assert.NotNull(serviceProvider.GetService<ICacheService>());
         Assert.NotNull(serviceProvider.GetService<ITicketStorageService>());
         Assert.NotNull(serviceProvider.GetService<ISessionService>());
+        Assert.IsType<SessionLockService>(serviceProvider.GetService<ISessionLockService>());
         Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
         Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Tokens.Refresh.IBackgroundTokenRefreshService>());
+    }
+
+    [Fact]
+    public void AddTokenHandler_PreservesRegisteredSessionLockService()
+    {
+        var services = new ServiceCollection();
+        var sessionLocks = Mock.Of<ISessionLockService>();
+        services.AddSingleton(sessionLocks);
+        RegisterTokenHandler(services);
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        Assert.Same(sessionLocks, serviceProvider.GetRequiredService<ISessionLockService>());
     }
 
     [Fact]
@@ -878,6 +892,7 @@ public class ConfigurationExtensionsTests
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSingleton(storage.Object);
         builder.Services.AddSingleton(tokens.Object);
+        builder.Services.AddSingleton<IDistributedLockProvider>(new TestLockProvider());
         RegisterTokenHandler(builder.Services, options => options.BackgroundRefreshOptions.Enabled = true);
         using var host = builder.Build();
 

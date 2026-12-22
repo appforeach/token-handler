@@ -1,5 +1,4 @@
 using AppForeach.TokenHandler.Caching;
-using Medallion.Threading;
 using Microsoft.Extensions.Caching.Distributed;
 using Moq;
 
@@ -67,74 +66,7 @@ public class CacheServiceTests
         await Assert.ThrowsAsync<IOException>(() => CreateCache(distributed).RemoveBytesAsync("key"));
     }
 
-    [Fact]
-    public async Task ExecuteWithLockAsync_RunsOperationAndReleasesHandleAfterFailure()
-    {
-        var lost = new CancellationTokenSource();
-        var handle = new Mock<IDistributedSynchronizationHandle>();
-        handle.SetupGet(item => item.HandleLostToken).Returns(lost.Token);
-        var released = false;
-        handle.Setup(item => item.DisposeAsync()).Callback(() => released = true).Returns(ValueTask.CompletedTask);
-        var distributedLock = new Mock<IDistributedLock>();
-        distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<IDistributedSynchronizationHandle>(handle.Object));
-        var provider = new Mock<IDistributedLockProvider>();
-        provider.Setup(item => item.CreateLock("TokenHandler_index:lock")).Returns(distributedLock.Object);
-        var cache = new CacheService(new RecordingDistributedCache(), provider.Object);
-        var called = false;
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.ExecuteWithLockAsync("index", _ =>
-        {
-            called = true;
-            throw new InvalidOperationException("failed mutation");
-        }, TimeSpan.FromSeconds(5)));
-
-        Assert.True(called);
-        Assert.True(released);
-        distributedLock.Verify(item => item.AcquireAsync(TimeSpan.FromSeconds(5), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task ExecuteWithLockAsync_DoesNotRunOperationWhenAcquisitionTimesOut()
-    {
-        var distributedLock = new Mock<IDistributedLock>();
-        distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new TimeoutException("timed out"));
-        var provider = new Mock<IDistributedLockProvider>();
-        provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
-        var called = false;
-
-        await Assert.ThrowsAsync<TimeoutException>(() => new CacheService(new RecordingDistributedCache(), provider.Object)
-            .ExecuteWithLockAsync("index", _ => { called = true; return Task.CompletedTask; }, TimeSpan.FromSeconds(5)));
-
-        Assert.False(called);
-    }
-
-    [Fact]
-    public async Task ExecuteWithLockAsync_PropagatesDetectedOwnershipLossAndReleasesHandle()
-    {
-        using var lost = new CancellationTokenSource();
-        var handle = new Mock<IDistributedSynchronizationHandle>();
-        handle.SetupGet(item => item.HandleLostToken).Returns(lost.Token);
-        var released = false;
-        handle.Setup(item => item.DisposeAsync()).Callback(() => released = true).Returns(ValueTask.CompletedTask);
-        var distributedLock = new Mock<IDistributedLock>();
-        distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<IDistributedSynchronizationHandle>(handle.Object));
-        var provider = new Mock<IDistributedLockProvider>();
-        provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new CacheService(new RecordingDistributedCache(), provider.Object)
-            .ExecuteWithLockAsync("index", _ => { lost.Cancel(); return Task.CompletedTask; }, TimeSpan.FromSeconds(5)));
-
-        Assert.True(released);
-    }
-
-    private static ICacheService CreateCache(IDistributedCache distributed)
-    {
-        var provider = new Mock<IDistributedLockProvider>();
-        return new CacheService(distributed, provider.Object);
-    }
+    private static ICacheService CreateCache(IDistributedCache distributed) => new CacheService(distributed);
 
     private sealed record Payload(string Name);
 
