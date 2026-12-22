@@ -75,15 +75,6 @@
 
 **Done when:** the metadata HTTPS requirement is controlled by configuration and the sample can use Keycloak over HTTPS.
 
-## 7. Run the refresh worker as a hosted service from the library
+## 7. Run the refresh worker as a hosted service from the library (implemented)
 
-**From:** [BackgroundWorker/Program.cs:6](../src/AppForeach.TokenHandler.BackgroundWorker/Program.cs) ("Include as Hosted Service").
-
-**Now:** `ExpiringTokensRefreshWorker` and `ExpiringTokensRefreshWorkerOptions` live in the `AppForeach.TokenHandler.BackgroundWorker` host project, so proactive refresh runs only if that separate process is deployed. A BFF can't choose to run it in-process. The existing `AddExpiringTokensRefreshWorker` extension is also in that project, not the token handler library or a hosting package usable by a BFF.
-
-**Do:**
-- Move the worker and its options into the library (or a small hosting package) and add one extension, e.g. `AddExpiringTokensRefreshWorker(configure?)`, that registers the infrastructure, the options and the hosted service.
-- Switch the BackgroundWorker's `Program.cs` to it; optionally let Poc.Yarp turn it on with a setting.
-- Mind several BFF instances running it at once: each polls the same session index and refreshes the same sessions, and there is no distributed lock (see "Token storage" in AGENTS.md).
-
-**Done when:** one call adds the worker to any host and the worker tests still pass.
+The [library registration extension](../src/AppForeach.TokenHandler/Configuration/ExpiringTokensRefreshWorkerExtensions.cs) registers the hosted worker in Poc.Yarp or a caller-owned standalone .NET host. BFF hosts can also enable the same `BackgroundTokenRefreshHostedService` through `BackgroundRefreshOptions.Enabled`. Shared Redis locks coordinate refresh, expiration and logout.

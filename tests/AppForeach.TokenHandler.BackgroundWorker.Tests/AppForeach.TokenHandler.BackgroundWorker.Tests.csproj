@@ -1,7 +1,0 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\AppForeach.TokenHandler.BackgroundWorker\AppForeach.TokenHandler.BackgroundWorker.csproj" />
-  </ItemGroup>
-
-</Project>

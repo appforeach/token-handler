@@ -18,15 +18,14 @@ internal class Program
         {
             options.AllowedRedirectUrls = builder.Configuration.GetSection("TokenHandler:AllowedRedirectUrls").Get<List<string>>() ?? [];
             options.AllowedOidcParameters = builder.Configuration.GetSection("TokenHandler:AllowedOidcParameters").Get<List<string>>() ?? [];
-            options.BackgroundRefreshOptions.Enabled = true;
-            builder.Configuration.GetSection("TokenHandler:BackgroundRefreshOptions").Bind(options.BackgroundRefreshOptions);
             builder.Configuration.GetSection("TokenHandler:AccessTokenOptions").Bind(options.AccessTokenOptions);
             builder.Configuration.GetSection("TokenHandler:RefreshTokenOptions").Bind(options.RefreshTokenOptions);
+
             options.ConfigureOidcOptions = oidcOptions =>
             {
                 oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");
                 oidcOptions.ClientId = builder.Configuration.GetValue<string>("Keycloak:ClientId");
-                oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");                
+                oidcOptions.ClientSecret = builder.Configuration.GetValue<string>("Keycloak:ClientSecret");
                 oidcOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
                 oidcOptions.CallbackPath = "/gateway/signin-oidc";
                 oidcOptions.SignedOutCallbackPath = "/gateway/signout-callback-oidc";
@@ -43,6 +42,8 @@ internal class Program
             // After logout the browser returns to the SPA, not to / on the BFF (which YARP would forward to the API).
             options.PostLogoutRedirectUri = builder.Configuration.GetValue<string>("FrontEnd:RedirectAfterLogout") ?? "/";
         });
+
+        builder.Services.AddExpiringTokensRefreshWorker(builder.Configuration);
 
         builder.Services.AddCors(options =>
         {
