@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace AppForeach.TokenHandler.Authentication;
 
@@ -22,7 +23,8 @@ public class LogoutService(
     ISessionService sessionService,
     ITokenService tokenService,
     ILogger<LogoutService> logger,
-    IOptions<TokenHandlerOptions> tokenHandlerOptions) : ILogoutService
+    IOptions<TokenHandlerOptions> tokenHandlerOptions,
+    ISessionLockService sessionLocks) : ILogoutService
 {
     /// <summary>
     /// Key of the <see cref="AuthenticationProperties.Parameters"/> entry through which logout hands the session's stored ID token
@@ -56,16 +58,17 @@ public class LogoutService(
         var hasSessionCookie = !string.IsNullOrWhiteSpace(httpContext.Request.Cookies[cookieName]);
         var cookieAuthentication = await httpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var sessionId = cookieAuthentication.GetSessionId();
-        var tokens = sessionId is null ? null : await tokenStorage.GetAsync(sessionId, httpContext.RequestAborted);
-
-        if (!string.IsNullOrWhiteSpace(tokens?.RefreshToken))
-        {
-            await RevokeRefreshTokenAsync(httpContext, tokens.RefreshToken);
-        }
-
+        OpenIdConnectMessage? tokens = null;
         if (sessionId is not null)
         {
-            await sessionService.RemoveAsync(sessionId);
+            await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, httpContext.RequestAborted);
+            var lockToken = sessionLock.CancellationToken;
+            tokens = await tokenStorage.GetAsync(sessionId, lockToken);
+            if (!string.IsNullOrWhiteSpace(tokens?.RefreshToken))
+                await RevokeRefreshTokenAsync(tokens.RefreshToken, lockToken);
+
+            await sessionService.RemoveAsync(sessionId, lockToken);
+            lockToken.ThrowIfCancellationRequested();
         }
         if (hasSessionCookie)
         {
@@ -105,10 +108,9 @@ public class LogoutService(
             : TypedResults.Empty;
     }
 
-    private async Task RevokeRefreshTokenAsync(
-        HttpContext httpContext, string refreshToken)
+    private async Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(httpContext.RequestAborted);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(RevocationTimeout);
 
         try
@@ -118,7 +120,7 @@ public class LogoutService(
                 logger.LogWarning("The identity provider did not revoke the session's refresh token; logout continues.");
             }
         }
-        catch (OperationCanceledException) when (!httpContext.RequestAborted.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("Revoking the session's refresh token timed out after {Timeout}; logout continues.", RevocationTimeout);
         }

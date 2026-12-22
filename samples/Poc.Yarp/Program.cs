@@ -21,6 +21,7 @@ internal class Program
             options.BackgroundRefreshOptions.Enabled = true;
             builder.Configuration.GetSection("TokenHandler:BackgroundRefreshOptions").Bind(options.BackgroundRefreshOptions);
             builder.Configuration.GetSection("TokenHandler:AccessTokenOptions").Bind(options.AccessTokenOptions);
+            builder.Configuration.GetSection("TokenHandler:RefreshTokenOptions").Bind(options.RefreshTokenOptions);
             options.ConfigureOidcOptions = oidcOptions =>
             {
                 oidcOptions.Authority = builder.Configuration.GetValue<string>("Keycloak:Authority");

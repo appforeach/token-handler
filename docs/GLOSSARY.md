@@ -40,6 +40,8 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Refresh window** — How long before expiry a token counts as "expiring" (`RefreshBeforeExpirationInMinutes`, default 5 minutes). Used by both the middleware and the worker via `ITokenService.ShouldRefresh`.
 
+**Absolute expiration** — The maximum lifetime of a token handler session from login (`RefreshTokenOptions.AbsoluteExpirationInMinutes`, default zero to disable). The stored deadline survives access-token and refresh-token rotation. Once reached, the session is removed and its latest refresh token is revoked on a best-effort basis.
+
 **Polling interval** — How often the worker scans the session index (`PollingIntervalInMinutes`, default 1 minute).
 
 ## OAuth / OpenID Connect

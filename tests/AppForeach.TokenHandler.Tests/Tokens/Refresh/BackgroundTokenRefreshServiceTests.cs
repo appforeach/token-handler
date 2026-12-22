@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Sessions;
+using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
 using AppForeach.TokenHandler.Tokens.Refresh;
 using Microsoft.Extensions.Logging;
@@ -20,7 +21,7 @@ public class BackgroundTokenRefreshServiceTests
         var tokenService = new Mock<ITokenService>();
         tokenService.Setup(service => service.ShouldRefresh(token)).Returns(false);
         var sessions = new Mock<ISessionService>(MockBehavior.Strict);
-        var service = new BackgroundTokenRefreshService(tokens.Object, sessions.Object, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
+        var service = new BackgroundTokenRefreshService(tokens.Object, sessions.Object, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
 
         await service.HandleAsync(CancellationToken.None);
 
@@ -38,7 +39,7 @@ public class BackgroundTokenRefreshServiceTests
         var logger = new Mock<ILogger>();
         var loggerFactory = new Mock<ILoggerFactory>();
         loggerFactory.Setup(factory => factory.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
-        var service = new BackgroundTokenRefreshService(storage.Object, Mock.Of<ISessionService>(), Mock.Of<ITokenService>(), new Logger<BackgroundTokenRefreshService>(loggerFactory.Object));
+        var service = new BackgroundTokenRefreshService(storage.Object, Mock.Of<ISessionService>(), Mock.Of<ITokenService>(), new Logger<BackgroundTokenRefreshService>(loggerFactory.Object), TestLockProvider.CreateSessionLocks());
 
         await service.HandleAsync(CancellationToken.None);
 
@@ -58,7 +59,7 @@ public class BackgroundTokenRefreshServiceTests
         var tickets = new Mock<ITicketStorageService>();
         var removal = new SessionService(tokens.Object, tickets.Object);
         var tokenService = new Mock<ITokenService>();
-        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
+        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
 
         await service.HandleAsync(CancellationToken.None);
 
@@ -79,7 +80,7 @@ public class BackgroundTokenRefreshServiceTests
         var tokenService = new Mock<ITokenService>();
         tokenService.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
         tokenService.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
-        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
+        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
 
         await service.HandleAsync(CancellationToken.None);
 
@@ -110,7 +111,7 @@ public class BackgroundTokenRefreshServiceTests
             failedRefresh.ReturnsAsync((OpenIdConnectMessage?)null);
         }
         tokenService.Setup(service => service.RefreshAsync(second, It.IsAny<CancellationToken>())).ReturnsAsync(refreshed);
-        var service = new BackgroundTokenRefreshService(tokens.Object, Mock.Of<ISessionService>(), tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance);
+        var service = new BackgroundTokenRefreshService(tokens.Object, Mock.Of<ISessionService>(), tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
 
         await service.HandleAsync(CancellationToken.None);
 

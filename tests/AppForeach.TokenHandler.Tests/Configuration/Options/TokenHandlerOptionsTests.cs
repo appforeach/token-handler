@@ -34,6 +34,22 @@ public class TokenHandlerOptionsTests
         Assert.Equal(TimeSpan.Zero, options.RefreshTokenOptions.AbsoluteExpirationInMinutes);
     }
 
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(480, true)]
+    public void AbsoluteExpiration_ValidatesDuration(int minutes, bool valid)
+    {
+        var options = CreateValidOptions();
+        options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromMinutes(minutes);
+
+        var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
+
+        Assert.Equal(valid, result.Succeeded);
+        if (!valid)
+            Assert.Contains("RefreshTokenOptions.AbsoluteExpirationInMinutes", result.FailureMessage);
+    }
+
     [Fact]
     public void PostLogoutRedirectUri_DefaultsToRoot()
     {

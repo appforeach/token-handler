@@ -1,6 +1,7 @@
 using AppForeach.TokenHandler.Authentication;
 using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
+using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication;
@@ -427,6 +428,7 @@ public class TokenHandlerEndpointsTests
             _sessionServiceMock.Object,
             _tokenServiceMock.Object,
             NullLogger<LogoutService>.Instance,
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LogoutAsync(_httpContext);
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>(),
+            TestLockProvider.CreateSessionLocks()).LogoutAsync(_httpContext);
     }
 }

@@ -24,7 +24,8 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
                 ["Redis:ConnectionString"] = "redis.example:6379",
                 ["ExpiringTokensRefreshWorker:Enabled"] = "true",
                 ["ExpiringTokensRefreshWorker:PollingIntervalInMinutes"] = "00:00:30",
-                ["ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes"] = "00:08:00"
+                ["ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes"] = "00:08:00",
+                ["ExpiringTokensRefreshWorker:AbsoluteExpirationInMinutes"] = "08:00:00"
             })
             .Build();
         var services = new ServiceCollection();
@@ -40,6 +41,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         var infrastructureOptions = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
         Assert.Equal("redis.example:6379", infrastructureOptions.CacheOptions.RedisConnectionString);
         Assert.Equal(TimeSpan.FromMinutes(8), infrastructureOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
+        Assert.Equal(TimeSpan.FromHours(8), infrastructureOptions.RefreshTokenOptions.AbsoluteExpirationInMinutes);
 
         var workerOptions = provider.GetRequiredService<IOptions<ExpiringTokensRefreshWorkerOptions>>().Value;
         Assert.True(workerOptions.Enabled);

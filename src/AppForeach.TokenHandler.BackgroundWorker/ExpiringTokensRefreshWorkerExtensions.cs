@@ -29,6 +29,7 @@ public static class ExpiringTokensRefreshWorkerExtensions
         services.AddExpiringTokensRefreshInfrastructure(options =>
         {
             options.AccessTokenOptions.RefreshBeforeExpirationInMinutes = refreshWorkerOptions?.RefreshBeforeExpirationInMinutes ?? TimeSpan.FromMinutes(5);
+            options.RefreshTokenOptions.AbsoluteExpirationInMinutes = refreshWorkerOptions?.AbsoluteExpirationInMinutes ?? TimeSpan.Zero;
             options.CacheOptions.RedisConnectionString = configuration.GetValue<string>("Redis:ConnectionString") ?? string.Empty;
             options.ConfigureOidcOptions = oidcOptions =>
             {
