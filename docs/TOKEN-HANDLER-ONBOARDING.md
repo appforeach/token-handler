@@ -139,7 +139,7 @@ The background refresh service refreshes and stores tokens within `RefreshBefore
 
 Token and ticket reads don't extend their Redis TTL. Successful refresh replaces the token response with a new lifetime. The session index is updated under a Redis distributed lock shared by BFF and worker instances. Hence:
 
-> **Enable a proactive scheduler to keep tokens refreshed.** Poc.Yarp calls `AddExpiringTokensRefreshWorker(builder.Configuration)` after `AddTokenHandler` and sets `ExpiringTokensRefreshWorker:Enabled=true`. Other BFF hosts can enable their hosted service via `BackgroundRefreshOptions.Enabled`. A separate caller-owned .NET host can use the worker extension with its Redis and Keycloak settings. Disable YARP's worker when a separate scheduler uses the same session store to avoid redundant sweeps.
+> **Enable a proactive scheduler to keep tokens refreshed.** Poc.Yarp binds its scheduler settings and passes them to `AddExpiringTokensRefreshWorker` alongside Redis, Keycloak and token lifetime settings through the options callback. Other BFF hosts can also enable background refresh directly in `AddTokenHandler`. A separate caller-owned .NET host can use the same worker extension. Disable YARP's worker when a separate scheduler uses the same session store to avoid redundant sweeps.
 
 A session ends when its refresh token stops working (Keycloak session timeouts): the refresher logs `Token refresh failed for session …`, and the token response eventually expires according to its stored TTL.
 

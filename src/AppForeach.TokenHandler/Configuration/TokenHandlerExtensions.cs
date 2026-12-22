@@ -1,5 +1,6 @@
 using AppForeach.TokenHandler.Authentication.Extensions;
 using AppForeach.TokenHandler.Authentication.Options;
+using AppForeach.TokenHandler.Authentication;
 using AppForeach.TokenHandler.Caching.Extensions;
 using AppForeach.TokenHandler.Caching.Options;
 using AppForeach.TokenHandler.Sessions;
@@ -25,10 +26,24 @@ public static class TokenHandlerExtensions
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
         AddTokenHandlerOptions(services, configureOptions);
-        services.AddSessionServices();
-        services.AddTokenServices();
-        services.AddCacheServices();
-        services.AddEndpointsServices();
+
+        var oidcConfiguration = services.FirstOrDefault(descriptor =>
+            descriptor.ImplementationType == typeof(ConfigureTokenHandlerOidcOptions));
+        if (oidcConfiguration is null)
+        {
+            services.AddSessionServices();
+            services.AddTokenServices();
+            services.AddCacheServices();
+            services.AddEndpointsServices();
+        }
+        else
+        {
+            // Apply the shared OIDC configuration after the BFF scheme's defaults, including
+            // when the worker was registered first.
+            services.Remove(oidcConfiguration);
+        }
+
+        services.AddSingleton<IConfigureOptions<OpenIdConnectOptions>, ConfigureTokenHandlerOidcOptions>();
         return services;
     }
 
@@ -38,13 +53,12 @@ public static class TokenHandlerExtensions
         var tokenHandlerOptions = new TokenHandlerOptions();
         configureOptions(tokenHandlerOptions);
 
+        services.AddTokenHandlerAuthentication(tokenHandlerOptions);
         services.AddExpiringTokensRefreshInfrastructure(configureOptions);
         if (tokenHandlerOptions.BackgroundRefreshOptions.Enabled)
         {
             services.AddHostedService<BackgroundTokenRefreshHostedService>();
         }
-
-        services.AddTokenHandlerAuthentication(tokenHandlerOptions);
 
         return services;
     }
@@ -77,7 +91,14 @@ public static class TokenHandlerExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configureOptions);
 
-        services.AddOptions<TokenHandlerOptions>().Configure(configureOptions);
+        services.AddOptions<TokenHandlerOptions>().Configure(options =>
+        {
+            var previousOidcConfiguration = options.ConfigureOidcOptions;
+            configureOptions(options);
+            if (previousOidcConfiguration is not null && options.ConfigureOidcOptions is not null
+                && options.ConfigureOidcOptions != previousOidcConfiguration)
+                options.ConfigureOidcOptions = previousOidcConfiguration + options.ConfigureOidcOptions;
+        });
         services.TryAddSingleton<CacheOptionsValidator>();
         services.TryAddSingleton<OidcOptionsValidator>();
         services.TryAddSingleton<RedirectUriValidator>();
@@ -86,5 +107,17 @@ public static class TokenHandlerExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<OpenIdConnectOptions>, OidcOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerOptions>, TokenHandlerOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EndpointOptions>, EndpointOptionsValidator>());
+    }
+
+    private sealed class ConfigureTokenHandlerOidcOptions(IOptions<TokenHandlerOptions> options)
+        : IConfigureNamedOptions<OpenIdConnectOptions>
+    {
+        public void Configure(OpenIdConnectOptions oidcOptions) => Configure(Options.DefaultName, oidcOptions);
+
+        public void Configure(string? name, OpenIdConnectOptions oidcOptions)
+        {
+            if (name == TokenHandlerDefaults.OidcScheme)
+                options.Value.ConfigureOidcOptions?.Invoke(oidcOptions);
+        }
     }
 }

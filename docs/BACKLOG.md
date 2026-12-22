@@ -9,7 +9,7 @@
 **Do:**
 - Consider grouping the remaining custom values into `Refresh` and `Storage` options as those areas grow.
 - Consider making the Redis `InstanceName` configurable if hosts need to override it.
-- `RefreshBeforeExpirationInMinutes` is a `TimeSpan`; consider renaming it, together with the worker's `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes` key.
+- `RefreshBeforeExpirationInMinutes` is a `TimeSpan`; consider renaming it.
 - Keep README, AGENTS.md and GLOSSARY.md aligned when configuration surfaces change.
 
 **Done when:** infrastructure configuration is consistently registered, storage settings needed by hosts are configurable, and tests cover the supported options.
@@ -77,4 +77,4 @@
 
 ## 7. Run the refresh worker as a hosted service from the library (implemented)
 
-The [library registration extension](../src/AppForeach.TokenHandler/Configuration/ExpiringTokensRefreshWorkerExtensions.cs) registers the hosted worker in Poc.Yarp or a caller-owned standalone .NET host. BFF hosts can also enable the same `BackgroundTokenRefreshHostedService` through `BackgroundRefreshOptions.Enabled`. Shared Redis locks coordinate refresh, expiration and logout.
+The [library registration extension](../src/AppForeach.TokenHandler/Configuration/ExpiringTokensRefreshWorkerExtensions.cs) registers the hosted worker in Poc.Yarp or in a caller-owned standalone .NET host using a full settings callback. BFF hosts can also enable the same `BackgroundTokenRefreshHostedService` through `BackgroundRefreshOptions.Enabled` on `AddTokenHandler`. Shared Redis locks coordinate refresh, expiration and logout.

@@ -1,5 +1,6 @@
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Tokens.Options;
+using AppForeach.TokenHandler.Tokens.Refresh.Options;
 
 internal class Program
 {
@@ -20,6 +21,8 @@ internal class Program
         var allowedOidcParameters = tokenHandlerSection.GetSection("AllowedOidcParameters").Get<List<string>>() ?? [];
         var accessTokenOptions = tokenHandlerSection.GetSection("AccessTokenOptions").Get<AccessTokenOptions>() ?? new();
         var refreshTokenOptions = tokenHandlerSection.GetSection("RefreshTokenOptions").Get<RefreshTokenOptions>() ?? new();
+
+        var backgroundRefreshOptions = builder.Configuration.GetSection("ExpiringTokensRefreshWorker").Get<BackgroundRefreshOptions>() ?? new();
 
         var keycloakOptions = builder.Configuration.GetSection("Keycloak").Get<KeycloakOptions>() ?? new();
         var requireHttpsMetadata = !builder.Environment.IsDevelopment();
@@ -56,7 +59,21 @@ internal class Program
             options.PostLogoutRedirectUri = postLogoutRedirectUri;
         });
 
-        builder.Services.AddExpiringTokensRefreshWorker(builder.Configuration);
+        builder.Services.AddExpiringTokensRefreshWorker(options =>
+        {
+            options.BackgroundRefreshOptions.Enabled = backgroundRefreshOptions.Enabled;
+            options.BackgroundRefreshOptions.PollingIntervalInMinutes = backgroundRefreshOptions.PollingIntervalInMinutes;
+            options.AccessTokenOptions = accessTokenOptions;
+            options.RefreshTokenOptions = refreshTokenOptions;
+            options.CacheOptions.RedisConnectionString = redisConnectionString;
+
+            options.ConfigureOidcOptions = oidcOptions =>
+            {
+                oidcOptions.Authority = keycloakOptions.Authority;
+                oidcOptions.ClientId = keycloakOptions.ClientId;
+                oidcOptions.ClientSecret = keycloakOptions.ClientSecret;
+            };
+        });
 
         builder.Services.AddCors(options =>
         {
