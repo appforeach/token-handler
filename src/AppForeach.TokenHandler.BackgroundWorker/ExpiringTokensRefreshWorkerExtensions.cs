@@ -1,6 +1,7 @@
+using AppForeach.TokenHandler.Common;
+using AppForeach.TokenHandler.Configuration.Extensions;
+using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.BackgroundWorker.Options;
-using AppForeach.TokenHandler.Options;
-using AppForeach.TokenHandler.Extensions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 

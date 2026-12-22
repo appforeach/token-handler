@@ -2,7 +2,7 @@
 
 ## 1. Complete storage and refresh option configuration
 
-**From:** [TokenHandlerOptions.cs:5](../src/AppForeach.TokenHandler/Options/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options) and [ITokenStorageService.cs:9](../src/AppForeach.TokenHandler/Services/Token%20Storage/ITokenStorageService.cs) (Storage Options).
+**From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Configuration/Options/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options) and [TokenStorageService.cs](../src/AppForeach.TokenHandler/Sessions/TokenStorageService.cs) (Storage Options).
 
 **Now:** `TokenHandlerOptions.ConfigureOidcOptions` configures the named OIDC settings used by both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated when those named options are resolved. `TokenHandlerOptions` also holds the refresh window and required Redis connection. `ICacheService` is the common typed, byte and distributed-lock contract over the Redis-backed `IDistributedCache`; token responses use explicit TTLs and the Redis session index uses a distributed lock. The Redis `InstanceName` remains hard-coded. Hosts can configure login destinations through `AllowedRedirectUrls` and enable per-login OIDC hints through `AllowedOidcParameters`.
 
@@ -16,7 +16,7 @@
 
 ## 2. Session cookie settings
 
-**From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Options/TokenHandlerOptions.cs) (cookie lifetime).
+**From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Configuration/Options/TokenHandlerOptions.cs) (cookie lifetime).
 
 **Now:** `TokenHandlerOptions.CookieOptions.Name` configures one opaque cookie backed by a server-side authentication ticket and token session. `TokenHandlerOptions.CookieOptions` also configures HttpOnly, Secure, SameSite, MaxAge, ticket expiry, and sliding expiration. Defaults are `session-id`, HttpOnly, Secure, SameSite=Lax, sliding expiration enabled, and a 14-day MaxAge equal to `ExpireTimeSpan`.
 
@@ -27,7 +27,7 @@
 
 ## 3. Report why a token refresh failed
 
-**From:** [BackgroundTokenRefreshService.cs:38](../src/AppForeach.TokenHandler/Services/BackgroundTokenRefreshService.cs) ("why failed").
+**From:** [BackgroundTokenRefreshService.cs](../src/AppForeach.TokenHandler/Tokens/Refresh/BackgroundTokenRefreshService.cs) ("why failed").
 
 **Now:** `TokenService.RefreshAsync` returns `null` for a missing refresh token, a non-2xx answer from Keycloak, or a body without an access token. HTTP exceptions propagate. The worker logs "Token refresh failed" without a reason and tries again on every poll; the middleware forwards the request without swapping the header.
 
@@ -41,7 +41,7 @@
 
 ## 4. Check refresh-token expiry before refreshing
 
-**From:** [TokenService.cs](../src/AppForeach.TokenHandler/Services/Token%20Service/TokenService.cs) (access-token refresh eligibility).
+**From:** [TokenService.cs](../src/AppForeach.TokenHandler/Tokens/TokenService.cs) (access-token refresh eligibility).
 
 **Now:** `ShouldRefresh` looks only at the access token's `exp`. A session whose refresh token has expired (Keycloak's SSO Session Idle/Max) still counts as "should refresh", so every request and every poll posts a refresh that cannot succeed. `refresh_expires_in` is parsed into `OAuthTokenResponse.RefreshExpiresIn` but dropped when the result is converted to the stored `OpenIdConnectMessage`, and the value from the login response is never kept.
 
