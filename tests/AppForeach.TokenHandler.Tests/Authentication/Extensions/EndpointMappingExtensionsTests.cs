@@ -1,7 +1,6 @@
-using AppForeach.TokenHandler.Authentication;
 using AppForeach.TokenHandler.Configuration.Extensions;
-using AppForeach.TokenHandler.Configuration.Options;
-using AppForeach.TokenHandler.UserInfo;
+using AppForeach.TokenHandler.Authentication.Options;
+using AppForeach.TokenHandler.Authentication.Endpoints;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -11,10 +10,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
 
-namespace AppForeach.TokenHandler.Tests.Configuration.Extensions;
+namespace AppForeach.TokenHandler.Tests.Authentication.Extensions;
 
 /// <summary>The endpoints <see cref="ConfigurationExtensions.UseTokenHandler"/> maps, read from the route table.</summary>
-public class TokenHandlerEndpointMappingTests
+public class EndpointMappingExtensionsTests
 {
     [Theory]
     [InlineData("TokenHandler.login", "/TokenHandler/login", new[] { "GET" })]
@@ -71,9 +70,9 @@ public class TokenHandlerEndpointMappingTests
     public async Task UseTokenHandler_ResolvesEndpointServicesFromTheRequestProvider()
     {
         var endpoints = MapEndpoints();
-        var login = new Mock<ILoginService>();
-        var logout = new Mock<ILogoutService>();
-        var userInfo = new Mock<IUserInfoService>();
+        var login = new Mock<ILoginEndpoint>();
+        var logout = new Mock<ILogoutEndpoint>();
+        var userInfo = new Mock<IUserInfoEndpoint>();
         login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(TypedResults.NoContent());
         logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))

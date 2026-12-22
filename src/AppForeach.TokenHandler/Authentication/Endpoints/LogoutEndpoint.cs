@@ -1,4 +1,3 @@
-using AppForeach.TokenHandler.Common;
 using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
@@ -10,21 +9,21 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
-namespace AppForeach.TokenHandler.Authentication;
+namespace AppForeach.TokenHandler.Authentication.Endpoints;
 
 /// <summary>Ends the current token handler session.</summary>
-public interface ILogoutService
+public interface ILogoutEndpoint
 {
     Task<IResult> LogoutAsync(HttpContext httpContext);
 }
 
-public class LogoutService(
+public class LogoutEndpoint(
     ITokenStorageService tokenStorage,
     ISessionService sessionService,
     ITokenService tokenService,
-    ILogger<LogoutService> logger,
+    ILogger<LogoutEndpoint> logger,
     IOptions<TokenHandlerOptions> tokenHandlerOptions,
-    ISessionLockService sessionLocks) : ILogoutService
+    ISessionLockService sessionLocks) : ILogoutEndpoint
 {
     /// <summary>
     /// Key of the <see cref="AuthenticationProperties.Parameters"/> entry through which logout hands the session's stored ID token

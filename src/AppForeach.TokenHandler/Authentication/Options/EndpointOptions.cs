@@ -1,4 +1,6 @@
-namespace AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration.Options;
+
+namespace AppForeach.TokenHandler.Authentication.Options;
 
 /// <summary>
 /// Routes of the token handler endpoints. Set them through <see cref="TokenHandlerOptions.EndpointOptions"/> in

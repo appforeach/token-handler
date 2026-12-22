@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Authentication;
-using AppForeach.TokenHandler.Common;
+using AppForeach.TokenHandler.Authentication.Extensions;
 using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tokens.Refresh;

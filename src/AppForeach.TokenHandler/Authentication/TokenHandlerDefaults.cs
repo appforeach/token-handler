@@ -1,4 +1,4 @@
-namespace AppForeach.TokenHandler.Common;
+namespace AppForeach.TokenHandler.Authentication;
 
 /// <summary>Default authentication scheme names used by the token handler.</summary>
 public static class TokenHandlerDefaults

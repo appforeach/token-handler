@@ -1,6 +1,6 @@
-using AppForeach.TokenHandler.Authentication;
-using AppForeach.TokenHandler.Configuration.Options;
-using AppForeach.TokenHandler.UserInfo;
+using AppForeach.TokenHandler.Authentication.Endpoints;
+using AppForeach.TokenHandler.Authentication.Options;
+using AppForeach.TokenHandler.Configuration.Extensions;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace AppForeach.TokenHandler.Configuration.Extensions;
+namespace AppForeach.TokenHandler.Authentication.Extensions;
 
 internal static class EndpointMappingExtensions
 {
@@ -17,9 +17,9 @@ internal static class EndpointMappingExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddScoped<ILoginService, LoginService>();
-        services.TryAddScoped<ILogoutService, LogoutService>();
-        services.TryAddScoped<IUserInfoService, UserInfoService>();
+        services.TryAddScoped<ILoginEndpoint, LoginEndpoint>();
+        services.TryAddScoped<ILogoutEndpoint, LogoutEndpoint>();
+        services.TryAddScoped<IUserInfoEndpoint, UserInfoEndpoint>();
 
         return services;
     }
@@ -47,17 +47,17 @@ internal static class EndpointMappingExtensions
         var logoutRoute = $"{routePrefix}/{options.LogoutPath.TrimStart('/')}";
         var userInfoRoute = $"{routePrefix}/{options.UserInfoPath.TrimStart('/')}";
 
-        app.MapGet(loginRoute, (HttpContext context, ILoginService loginService) => loginService.LoginAsync(context))
+        app.MapGet(loginRoute, (HttpContext context, ILoginEndpoint loginEndpoint) => loginEndpoint.LoginAsync(context))
             .WithName(routeNamePrefix + options.LoginPath.Trim('/'))
             .AllowAnonymous();
         app.MapOtherMethodsNotAllowed(loginRoute, HttpMethods.Get);
 
-        app.MapPost(logoutRoute, (HttpContext context, ILogoutService logoutService) => logoutService.LogoutAsync(context))
+        app.MapPost(logoutRoute, (HttpContext context, ILogoutEndpoint logoutEndpoint) => logoutEndpoint.LogoutAsync(context))
             .WithName(routeNamePrefix + options.LogoutPath.Trim('/'))
             .AllowAnonymous();
         app.MapOtherMethodsNotAllowed(logoutRoute, HttpMethods.Post);
 
-        app.MapGet(userInfoRoute, (HttpContext context, IUserInfoService userInfoService) => userInfoService.GetUserInfoAsync(context))
+        app.MapGet(userInfoRoute, (HttpContext context, IUserInfoEndpoint userInfoEndpoint) => userInfoEndpoint.GetUserInfoAsync(context))
             .WithName(routeNamePrefix + options.UserInfoPath.Trim('/'))
             .RequireAuthorization(SessionPolicy)
             .DisableCookieRedirect();
