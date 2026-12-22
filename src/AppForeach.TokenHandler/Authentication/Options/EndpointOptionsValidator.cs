@@ -1,6 +1,7 @@
+using AppForeach.TokenHandler.Configuration.Options;
 using Microsoft.Extensions.Options;
 
-namespace AppForeach.TokenHandler.Configuration.Options;
+namespace AppForeach.TokenHandler.Authentication.Options;
 
 internal sealed class EndpointOptionsValidator : IValidateOptions<EndpointOptions>
 {

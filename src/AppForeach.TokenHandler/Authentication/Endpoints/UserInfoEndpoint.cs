@@ -1,8 +1,8 @@
-using AppForeach.TokenHandler.Common;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -11,15 +11,15 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Http;
 
-namespace AppForeach.TokenHandler.UserInfo;
+namespace AppForeach.TokenHandler.Authentication.Endpoints;
 
 /// <summary>Returns user information for the authenticated token handler session.</summary>
-public interface IUserInfoService
+public interface IUserInfoEndpoint
 {
     Task<IResult> GetUserInfoAsync(HttpContext httpContext);
 }
 
-public class UserInfoService(ITokenStorageService tokenStorage, IOptionsMonitor<OpenIdConnectOptions> oidcOptions, ILogger<UserInfoService> logger) : IUserInfoService
+public class UserInfoEndpoint(ITokenStorageService tokenStorage, IOptionsMonitor<OpenIdConnectOptions> oidcOptions, ILogger<UserInfoEndpoint> logger) : IUserInfoEndpoint
 {
     private static readonly JwtSecurityTokenHandler JwtReader = new();
 
@@ -76,3 +76,14 @@ public class UserInfoService(ITokenStorageService tokenStorage, IOptionsMonitor<
         }
     }
 }
+
+/// <summary>Profile information from the authenticated token handler session.</summary>
+public sealed record UserInfoResponse(
+    [property: JsonPropertyName("sub")] string? Subject,
+    [property: JsonPropertyName("preferred_username")] string? PreferredUsername,
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("given_name")] string? GivenName,
+    [property: JsonPropertyName("family_name")] string? FamilyName,
+    [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("email_verified")] bool? EmailVerified,
+    [property: JsonPropertyName("roles")] string[] Roles);

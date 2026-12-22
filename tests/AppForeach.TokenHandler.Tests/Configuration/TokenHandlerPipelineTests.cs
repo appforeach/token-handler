@@ -1,10 +1,9 @@
-using AppForeach.TokenHandler.Authentication;
 using AppForeach.TokenHandler.Configuration.Extensions;
 using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
-using AppForeach.TokenHandler.UserInfo;
+using AppForeach.TokenHandler.Authentication.Endpoints;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Collections.Concurrent;
@@ -77,9 +76,9 @@ public class TokenHandlerPipelineTests
     [InlineData(true)]
     public async Task UserInfo_WithUnusableTokenSession_DoesNotInvokeProfile(bool refreshRequired)
     {
-        var userInfo = new Mock<IUserInfoService>(MockBehavior.Strict);
+        var userInfo = new Mock<IUserInfoEndpoint>(MockBehavior.Strict);
         await using var host = await StartHostAsync(useRealTokenService: true, configureServices: services =>
-            services.AddScoped<IUserInfoService>(_ => userInfo.Object));
+            services.AddScoped<IUserInfoEndpoint>(_ => userInfo.Object));
         var cookie = await host.CreateSessionCookieAsync("session-1");
         if (refreshRequired)
         {
@@ -101,10 +100,10 @@ public class TokenHandlerPipelineTests
     [Fact]
     public async Task UserInfo_WithCookieTicketMissingSessionId_DoesNotInvokeProfile()
     {
-        var userInfo = new Mock<IUserInfoService>(MockBehavior.Strict);
+        var userInfo = new Mock<IUserInfoEndpoint>(MockBehavior.Strict);
         await using var host = await StartHostAsync(configureServices: services =>
         {
-            services.AddScoped<IUserInfoService>(_ => userInfo.Object);
+            services.AddScoped<IUserInfoEndpoint>(_ => userInfo.Object);
             services.Configure<CookieAuthenticationOptions>("Cookies", options =>
                 options.Events.OnValidatePrincipal = context =>
                 {
@@ -256,21 +255,21 @@ public class TokenHandlerPipelineTests
     [Fact]
     public async Task Endpoints_UseTheHostsRegisteredServices()
     {
-        var login = new Mock<ILoginService>();
+        var login = new Mock<ILoginEndpoint>();
         login.Setup(service => service.LoginAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(Results.Text("custom login"));
-        var logout = new Mock<ILogoutService>();
+        var logout = new Mock<ILogoutEndpoint>();
         logout.Setup(service => service.LogoutAsync(It.IsAny<HttpContext>()))
             .ReturnsAsync(Results.Text("custom logout"));
-        var userInfo = new Mock<IUserInfoService>();
+        var userInfo = new Mock<IUserInfoEndpoint>();
         userInfo.Setup(service => service.GetUserInfoAsync(It.Is<HttpContext>(context => context.User.Identity!.IsAuthenticated && context.User.Identity.Name == "ticket-alice" && context.User.IsInRole("admin") && context.Request.Headers.Authorization == "Bearer access-token-1")))
             .ReturnsAsync(Results.Text("custom profile"));
 
         await using var host = await StartHostAsync(configureServices: services =>
         {
-            services.AddScoped<ILoginService>(_ => login.Object);
-            services.AddScoped<ILogoutService>(_ => logout.Object);
-            services.AddScoped<IUserInfoService>(_ => userInfo.Object);
+            services.AddScoped<ILoginEndpoint>(_ => login.Object);
+            services.AddScoped<ILogoutEndpoint>(_ => logout.Object);
+            services.AddScoped<IUserInfoEndpoint>(_ => userInfo.Object);
         });
 
         var loginResponse = await host.Client.GetAsync("/TokenHandler/login?returnUrl=/home");

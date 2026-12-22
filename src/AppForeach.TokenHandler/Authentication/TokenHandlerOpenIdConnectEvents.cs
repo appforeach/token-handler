@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Authentication.Endpoints;
 using AppForeach.TokenHandler.Configuration.Options;
 using AppForeach.TokenHandler.Sessions;
 using Microsoft.AspNetCore.Authentication;
@@ -27,7 +28,7 @@ internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptio
 
     public override Task RedirectToIdentityProviderForSignOut(RedirectContext context)
     {
-        if (context.Properties?.GetParameter<string>(LogoutService.IdTokenHintParameter) is { Length: > 0 } idToken)
+        if (context.Properties?.GetParameter<string>(LogoutEndpoint.IdTokenHintParameter) is { Length: > 0 } idToken)
         {
             context.ProtocolMessage.IdTokenHint = idToken;
         }

@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Sessions;
-using AppForeach.TokenHandler.UserInfo;
+using AppForeach.TokenHandler.Authentication.Endpoints;
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication;
@@ -13,9 +13,9 @@ using Moq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 
-namespace AppForeach.TokenHandler.Tests.UserInfo;
+namespace AppForeach.TokenHandler.Tests.Authentication.Endpoints;
 
-public class UserInfoServiceTests
+public class UserInfoEndpointTests
 {
     [Fact]
     public async Task GetUserInfoAsync_ReturnsProfileAndConfiguredRoles()
@@ -98,7 +98,7 @@ public class UserInfoServiceTests
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
     }
 
-    private static (DefaultHttpContext, UserInfoService) CreateContext(
+    private static (DefaultHttpContext, UserInfoEndpoint) CreateContext(
         IEnumerable<Claim> claims, string roleClaimType, bool authenticated = true,
         string? sessionId = "session-123", bool hasTokens = true,
         string? idToken = null, bool useExplicitIdToken = false)
@@ -122,6 +122,6 @@ public class UserInfoServiceTests
         var oidc = new OpenIdConnectOptions();
         oidc.TokenValidationParameters.RoleClaimType = roleClaimType;
         options.Setup(o => o.Get("oidc")).Returns(oidc);
-        return (context, new UserInfoService(storage.Object, options.Object, NullLogger<UserInfoService>.Instance));
+        return (context, new UserInfoEndpoint(storage.Object, options.Object, NullLogger<UserInfoEndpoint>.Instance));
     }
 }

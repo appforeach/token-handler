@@ -4,15 +4,15 @@ using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 
-namespace AppForeach.TokenHandler.Authentication;
+namespace AppForeach.TokenHandler.Authentication.Endpoints;
 
 /// <summary>Starts the login flow for the current request.</summary>
-public interface ILoginService
+public interface ILoginEndpoint
 {
     Task<IResult> LoginAsync(HttpContext httpContext);
 }
 
-public class LoginService(IOptions<TokenHandlerOptions> options) : ILoginService
+public class LoginEndpoint(IOptions<TokenHandlerOptions> options) : ILoginEndpoint
 {
     private const string Home = "/";
 
