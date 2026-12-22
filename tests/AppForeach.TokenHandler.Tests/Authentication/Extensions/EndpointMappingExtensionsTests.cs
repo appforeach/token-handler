@@ -1,4 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Extensions;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Authentication.Options;
 using AppForeach.TokenHandler.Authentication.Endpoints;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +12,7 @@ using Moq;
 
 namespace AppForeach.TokenHandler.Tests.Authentication.Extensions;
 
-/// <summary>The endpoints <see cref="ConfigurationExtensions.UseTokenHandler"/> maps, read from the route table.</summary>
+/// <summary>The endpoints <see cref="TokenHandlerExtensions.UseTokenHandler"/> maps, read from the route table.</summary>
 public class EndpointMappingExtensionsTests
 {
     [Theory]

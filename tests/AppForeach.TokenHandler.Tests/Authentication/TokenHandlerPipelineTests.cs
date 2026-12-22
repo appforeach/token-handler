@@ -1,5 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Extensions;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
@@ -30,7 +29,7 @@ using SetCookieHeaderValue = Microsoft.Net.Http.Headers.SetCookieHeaderValue;
 
 using static AppForeach.TokenHandler.Sessions.Extensions.SessionExtensions;
 
-namespace AppForeach.TokenHandler.Tests.Configuration;
+namespace AppForeach.TokenHandler.Tests.Authentication;
 
 /// <summary>
 /// Requests through a host shaped like Poc.Yarp (explicit UseRouting, UseAuthorization, UseTokenHandler, which also
@@ -929,7 +928,7 @@ public class TokenHandlerPipelineTests
             options.Configuration = configuration;
             options.BackchannelHttpHandler = idp;
         });
-        builder.Services.AddHttpClient(ConfigurationExtensions.TokenHandlerHttpClientName)
+        builder.Services.AddHttpClient(TokenHandlerExtensions.TokenHandlerHttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => idp);
 
         if (authorization is not null)

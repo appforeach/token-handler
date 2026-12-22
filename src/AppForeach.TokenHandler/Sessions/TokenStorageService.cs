@@ -1,5 +1,5 @@
 using AppForeach.TokenHandler.Caching;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Tokens;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;

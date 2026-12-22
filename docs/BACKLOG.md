@@ -2,7 +2,7 @@
 
 ## 1. Complete storage and refresh option configuration
 
-**From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Configuration/Options/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options) and [TokenStorageService.cs](../src/AppForeach.TokenHandler/Sessions/TokenStorageService.cs) (Storage Options).
+**From:** [Configuration/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Configuration/TokenHandlerOptions.cs) (IdpOptions, RefreshToken Options, Caching Options) and [TokenStorageService.cs](../src/AppForeach.TokenHandler/Sessions/TokenStorageService.cs) (Storage Options).
 
 **Now:** `TokenHandlerOptions.ConfigureOidcOptions` configures the named OIDC settings used by both the BFF and refresh worker. `Authority`, client ID, and client secret are required and validated when those named options are resolved. `TokenHandlerOptions` also holds the refresh window and required Redis connection. `ICacheService` is the common typed, byte and distributed-lock contract over the Redis-backed `IDistributedCache`; token responses use explicit TTLs and the Redis session index uses a distributed lock. The Redis `InstanceName` remains hard-coded. Hosts can configure login destinations through `AllowedRedirectUrls` and enable per-login OIDC hints through `AllowedOidcParameters`.
 
@@ -16,7 +16,7 @@
 
 ## 2. Session cookie settings
 
-**From:** [TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Configuration/Options/TokenHandlerOptions.cs) (cookie lifetime).
+**From:** [Configuration/TokenHandlerOptions.cs](../src/AppForeach.TokenHandler/Configuration/TokenHandlerOptions.cs) (cookie lifetime).
 
 **Now:** `TokenHandlerOptions.CookieOptions.Name` configures one opaque cookie backed by a server-side authentication ticket and token session. `TokenHandlerOptions.CookieOptions` also configures HttpOnly, Secure, SameSite, MaxAge, ticket expiry, and sliding expiration. Defaults are `session-id`, HttpOnly, Secure, SameSite=Lax, sliding expiration enabled, and a 14-day MaxAge equal to `ExpireTimeSpan`.
 

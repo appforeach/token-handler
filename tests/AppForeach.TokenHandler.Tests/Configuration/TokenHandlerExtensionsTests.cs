@@ -1,7 +1,6 @@
 using AppForeach.TokenHandler.Authentication;
 using AppForeach.TokenHandler.Caching;
-using AppForeach.TokenHandler.Configuration.Extensions;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
@@ -20,13 +19,12 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
-using ConfigurationExtensions = AppForeach.TokenHandler.Configuration.Extensions.ConfigurationExtensions;
 
 using static AppForeach.TokenHandler.Tests.Common.TestTokenHandlerRegistration;
 
-namespace AppForeach.TokenHandler.Tests.Configuration.Extensions;
+namespace AppForeach.TokenHandler.Tests.Configuration;
 
-public class ConfigurationExtensionsTests
+public class TokenHandlerExtensionsTests
 {
     [Theory]
     [InlineData(false, "preferred_username", "roles", true)]
@@ -283,7 +281,7 @@ public class ConfigurationExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         var httpClientFactory = serviceProvider.GetService<IHttpClientFactory>();
         Assert.NotNull(httpClientFactory);
-        var client = httpClientFactory.CreateClient(ConfigurationExtensions.TokenHandlerHttpClientName);
+        var client = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
         Assert.NotNull(client);
     }
 

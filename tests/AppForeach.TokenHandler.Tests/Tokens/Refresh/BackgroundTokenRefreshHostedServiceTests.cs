@@ -1,4 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Tokens.Refresh;
 using AppForeach.TokenHandler.Tokens.Refresh.Options;
 using System.Diagnostics;

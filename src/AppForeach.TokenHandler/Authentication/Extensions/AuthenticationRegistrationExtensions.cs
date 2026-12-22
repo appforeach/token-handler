@@ -1,11 +1,7 @@
-using AppForeach.TokenHandler.Authentication;
-using AppForeach.TokenHandler.Authentication.Extensions;
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
-using AppForeach.TokenHandler.Tokens.Refresh;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
@@ -14,38 +10,12 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using StackExchange.Redis;
 
-namespace AppForeach.TokenHandler.Configuration.Extensions;
+namespace AppForeach.TokenHandler.Authentication.Extensions;
 
-public static class ConfigurationExtensions
+internal static class AuthenticationRegistrationExtensions
 {
-    /// <summary>
-    /// Name of the <see cref="HttpClient"/> the token handler uses to call the token and revocation endpoints.
-    /// </summary>
-    public const string TokenHandlerHttpClientName = "TokenHandler";
-
-    public static IServiceCollection AddExpiringTokensRefreshInfrastructure(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
+    internal static IServiceCollection AddTokenHandlerAuthentication(this IServiceCollection services, TokenHandlerOptions tokenHandlerOptions)
     {
-        ArgumentNullException.ThrowIfNull(configureOptions);
-        services.AddOptions(configureOptions);
-        services.AddServices();
-        services.AddUtils();
-        services.AddEndpointsServices();
-        services.AddHttpClient(TokenHandlerHttpClientName);
-        return services;
-    }
-
-    public static IServiceCollection AddTokenHandler(this IServiceCollection services, Action<TokenHandlerOptions> configureOptions)
-    {
-        ArgumentNullException.ThrowIfNull(configureOptions);
-        var tokenHandlerOptions = new TokenHandlerOptions();
-        configureOptions(tokenHandlerOptions);
-
-        services.AddExpiringTokensRefreshInfrastructure(configureOptions);
-        if (tokenHandlerOptions.BackgroundRefreshOptions.Enabled)
-        {
-            services.AddHostedService<BackgroundTokenRefreshHostedService>();
-        }
-
         services.AddHttpContextAccessor();
         services.AddDataProtection().SetApplicationName("AppForeach.TokenHandler");
         services.AddOptions<KeyManagementOptions>()
@@ -110,28 +80,4 @@ public static class ConfigurationExtensions
 
         return services;
     }
-
-    /// <summary>
-    /// Adds the token handler to the request pipeline: the middleware that swaps the session cookie for the access
-    /// token, and the token handler endpoints (login, logout, user info) at the routes in
-    /// <see cref="TokenHandlerOptions.EndpointOptions"/>. Call it once, after <c>UseRouting()</c> and
-    /// <c>UseAuthorization()</c> when the host calls <c>UseRouting()</c> itself, and before <c>MapReverseProxy()</c>.
-    /// It needs the services registered by <see cref="AddTokenHandler"/>.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The endpoint routes are invalid (a null prefix, an empty path or name, or two paths that are the same), or required
-    /// Redis or OIDC settings are missing.
-    /// </exception>
-    public static WebApplication UseTokenHandler(this WebApplication app)
-    {
-        ArgumentNullException.ThrowIfNull(app);
-
-        app.UseMiddleware<SessionTokenMiddleware>();
-
-        var endpointOptions = app.Services.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.EndpointOptions;
-        app.MapTokenHandlerEndpoints(endpointOptions);
-
-        return app;
-    }
 }
-

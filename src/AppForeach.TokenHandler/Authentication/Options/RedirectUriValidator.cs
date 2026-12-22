@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.Authentication.Options;

@@ -1,4 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Extensions;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
 using AppForeach.TokenHandler.Tests.Common;

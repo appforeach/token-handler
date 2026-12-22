@@ -1,4 +1,4 @@
-using AppForeach.TokenHandler.Configuration.Options;
+using AppForeach.TokenHandler.Configuration;
 
 namespace AppForeach.TokenHandler.Authentication.Options;
 
