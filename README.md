@@ -80,7 +80,7 @@ The library is organized by capability. Existing consumers must update their C# 
 
 ### User info and endpoint customization
 
-`GET /TokenHandler/userinfo` returns JSON with the fields `sub`, `preferred_username`, `name`, `given_name`, `family_name`, `email`, `email_verified` and `roles`. Missing profile fields are null and missing roles produce an empty array. Roles use the configured OIDC role claim type. The response is derived from the latest stored ID token after request-time refresh and includes `Cache-Control: no-store`.
+`GET /TokenHandler/userinfo` returns JSON with the fields `sub`, `preferred_username`, `name`, `given_name`, `family_name`, `email`, `email_verified` and `roles`. Missing profile fields are null and missing roles produce an empty array. Roles use the configured OIDC role claim type. The response is derived from the latest stored ID token and includes `Cache-Control: no-store`.
 
 `AddTokenHandler` registers `ILoginEndpoint`, `ILogoutEndpoint` and `IUserInfoEndpoint` with scoped lifetimes. To customize an endpoint, register an implementation of its interface from `AppForeach.TokenHandler.Authentication.Endpoints` in your host's service collection. For example, register `builder.Services.AddScoped<IUserInfoEndpoint, CustomUserInfoEndpoint>()` before `AddTokenHandler`. Each service receives the request context and returns a `Task<IResult>`. The default `UserInfoEndpoint` now requires `ITokenStorageService`, `IOptionsMonitor<OpenIdConnectOptions>`, and `ILogger<UserInfoEndpoint>`; resolve it through DI or supply these dependencies. Hosts migrating from the removed `TokenHandlerSessionDefaults` scheme should use `CookieAuthenticationDefaults.AuthenticationScheme` in authorization policies. These policies use ticket claims recorded at login. The original `token_handler_session_id` claim remains in the ticket; userinfo reads the latest stored profile independently.
 
@@ -224,7 +224,7 @@ Configure the YARP scheduler in `samples/Poc.Yarp/appsettings.json`:
 }
 ```
 
-The refresh window also applies to request-time refresh. Other BFF hosts can opt in by setting `options.BackgroundRefreshOptions.Enabled = true` in `AddTokenHandler`.
+Hosts must run a background refresh scheduler to keep tokens refreshed. Other BFF hosts can enable proactive refresh by setting `options.BackgroundRefreshOptions.Enabled = true` in `AddTokenHandler` or deploy the standalone worker.
 
 Set `options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8)` to limit a session to eight hours from login, including any token refreshes. The default `TimeSpan.Zero` disables the limit. The deadline is recorded at login and survives refresh token rotation. At or after that deadline, a request returns 401 and the first request or background sweep removes the token, ticket and session index entry and attempts to revoke the latest refresh token. Revocation is best effort, and its failure does not prevent local removal. When the option is enabled, existing sessions without a deadline are expired on their first request or sweep and require a new login.
 
@@ -241,7 +241,7 @@ Its polling and refresh window remain configurable through `ExpiringTokensRefres
 
 ## Token service and session storage
 
-`ITokenService.GetAccessToken(sessionId, cancellationToken)` handles access-token lookup and request-time refresh. Hosts can override it by registering their implementation before `AddTokenHandler`.
+`ITokenService.GetAccessToken(sessionId, cancellationToken)` handles access-token lookup and session expiration. Hosts can override it by registering their implementation before `AddTokenHandler`.
 
 To create a token session, call `ITokenStorageService.StoreAsync(tokenResponse, cancellationToken)`. It returns the generated session ID after saving the token response. Use the overload that takes a session ID when updating existing tokens. Custom token storage implementations must support both overloads. Ticket bytes are stored separately through `ITicketStorageService`, keyed by that same session ID. Code that previously called `StoreTicketAsync` or `GetTicketAsync` on `ITokenStorageService` must migrate to `ITicketStorageService.StoreAsync` or `ITicketStorageService.GetAsync`; ticket removal and session removal are coordinated by the library.
 
@@ -287,6 +287,7 @@ sequenceDiagram
     participant Cache as Redis distributed cache
     participant Keycloak as Keycloak #40;IdP#41;
     participant API as Backend API
+    participant Worker as Background Refresh Service
 
     Note over Browser,API: Initial Authentication Flow
     
@@ -320,13 +321,10 @@ sequenceDiagram
     API->>TokenHandler: 21. API response
     TokenHandler->>Browser: 22. Response #40;without tokens#41;
 
-    Note over Browser,API: Token Refresh #40;if needed#41;
-    
-    Browser->>YARP: 23. API request #40;expired token#41;
-    TokenHandler->>Cache: 24. Get tokens
-    TokenHandler->>Keycloak: 25. Refresh token request
-    Keycloak->>TokenHandler: 26. New access token
-    TokenHandler->>Cache: 27. Update cached tokens
-    TokenHandler->>API: 28. Retry with new token
+    Note over Cache,Keycloak: Proactive token refresh
+    Worker->>Cache: 23. Find tokens nearing expiry
+    Worker->>Keycloak: 24. Refresh token request
+    Keycloak->>Worker: 25. New tokens
+    Worker->>Cache: 26. Update cached tokens
 
 ```

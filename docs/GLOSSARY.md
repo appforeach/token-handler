@@ -26,7 +26,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Header substitution** — Replacing the request's `Authorization` header with the access token resolved from the authenticated opaque cookie's session ID. Done by `SessionTokenMiddleware`. A Bearer header without a valid session cookie is not treated as a session ID.
 
-**Token service** — The service registered as `ITokenService`. The middleware calls `GetAccessToken` with the session ID. The default implementation loads the token response and refreshes it when needed.
+**Token service** — The service registered as `ITokenService`. The middleware calls `GetAccessToken` with the session ID. The default implementation loads the stored token response and enforces session expiration.
 
 **Session index** — A JSON set of active session IDs stored through `ICacheService` under `token-handler:sessions`; the background refresher iterates it. Mutations use a Redis distributed lock shared by BFF and worker instances.
 
@@ -38,7 +38,7 @@ Terms as used in this repository. Where a term maps to code, the type or file is
 
 **Expiring-tokens refresh** — Proactive refresh of tokens that are close to expiry, independent of user requests. Logic in `BackgroundTokenRefreshService`, scheduled by `PeriodicTokenRefreshService` through the standalone worker or the BFF hosted service.
 
-**Refresh window** — How long before expiry a token counts as "expiring" (`RefreshBeforeExpirationInMinutes`, default 5 minutes). Used by both the middleware and the worker via `ITokenService.ShouldRefresh`.
+**Refresh window** — How long before expiry a token counts as "expiring" (`RefreshBeforeExpirationInMinutes`, default 5 minutes). Used by the background refresh service via `ITokenService.ShouldRefresh`.
 
 **Absolute expiration** — The maximum lifetime of a token handler session from login (`RefreshTokenOptions.AbsoluteExpirationInMinutes`, default zero to disable). The stored deadline survives access-token and refresh-token rotation. Once reached, the session is removed and its latest refresh token is revoked on a best-effort basis.
 

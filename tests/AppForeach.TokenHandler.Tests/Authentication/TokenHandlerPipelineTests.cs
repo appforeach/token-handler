@@ -2,6 +2,7 @@ using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
+using AppForeach.TokenHandler.Tokens.Refresh;
 using AppForeach.TokenHandler.Authentication.Endpoints;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -73,18 +74,15 @@ public class TokenHandlerPipelineTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UserInfo_WithUnusableTokenSession_DoesNotInvokeProfile(bool refreshRequired)
+    public async Task UserInfo_WithUnusableTokenSession_DoesNotInvokeProfile(bool sessionExists)
     {
         var userInfo = new Mock<IUserInfoEndpoint>(MockBehavior.Strict);
         await using var host = await StartHostAsync(useRealTokenService: true, configureServices: services =>
             services.AddScoped<IUserInfoEndpoint>(_ => userInfo.Object));
         var cookie = await host.CreateSessionCookieAsync("session-1");
-        if (refreshRequired)
+        if (sessionExists)
         {
-            host.Storage.Sessions["session-1"] = new OpenIdConnectMessage
-            {
-                AccessToken = ExpiringAccessToken()
-            };
+            host.Storage.Sessions["session-1"] = new OpenIdConnectMessage();
         }
         else
         {
@@ -122,12 +120,13 @@ public class TokenHandlerPipelineTests
         new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddSeconds(10)));
 
     [Fact]
-    public async Task UserInfo_AfterRequestTimeRefresh_ReturnsUpdatedProfile()
+    public async Task UserInfo_AfterBackgroundRefresh_ReturnsUpdatedProfile()
     {
         await using var host = await StartHostAsync(useRealTokenService: true);
         host.Storage.Sessions["session-1"].AccessToken = ExpiringAccessToken();
         var cookie = await host.CreateSessionCookieAsync("session-1");
 
+        await host.App.Services.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

@@ -220,33 +220,16 @@ public class TokenServiceTests
     }
 
     [Fact]
-    public async Task GetAccessToken_RefreshesAndStoresTokenWhenRefreshIsNeeded()
+    public async Task GetAccessToken_ReturnsStoredTokenWithoutRefreshingWhenNearExpiry()
     {
         var storedToken = new OpenIdConnectMessage { AccessToken = CreateJwtToken(Now.AddMinutes(2)), RefreshToken = "refresh-token" };
         var storage = new Mock<ITokenStorageService>();
         storage.Setup(service => service.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
-        var service = CreateService(storage.Object, (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("""{"access_token":"new-access-token","expires_in":3600}""")
-        }));
+        var service = CreateService(storage.Object, (_, _) => throw new InvalidOperationException("Unexpected token endpoint request."));
 
         var result = await service.GetAccessToken("session-1");
 
-        Assert.Equal("new-access-token", result);
-        storage.Verify(store => store.StoreAsync("session-1", It.Is<OpenIdConnectMessage>(message => message.AccessToken == "new-access-token"), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task GetAccessToken_ReturnsNullWhenRefreshFails()
-    {
-        var storedToken = new OpenIdConnectMessage { AccessToken = CreateJwtToken(Now.AddMinutes(2)), RefreshToken = "refresh-token" };
-        var storage = new Mock<ITokenStorageService>();
-        storage.Setup(service => service.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
-        var service = CreateService(storage.Object, (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)));
-
-        var result = await service.GetAccessToken("session-1");
-
-        Assert.Null(result);
+        Assert.Equal(storedToken.AccessToken, result);
         storage.Verify(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
