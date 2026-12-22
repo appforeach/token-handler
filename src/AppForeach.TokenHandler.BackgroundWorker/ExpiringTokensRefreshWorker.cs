@@ -1,5 +1,5 @@
+using AppForeach.TokenHandler.Tokens.Refresh;
 using AppForeach.TokenHandler.BackgroundWorker.Options;
-using AppForeach.TokenHandler.Services;
 using Microsoft.Extensions.Options;
 
 namespace AppForeach.TokenHandler.BackgroundWorker;

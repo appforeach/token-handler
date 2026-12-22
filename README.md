@@ -14,6 +14,8 @@ New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOK
 In Program.CS of your YAPP project, you can add the token handler as follows:
 
 ```csharp
+  using AppForeach.TokenHandler.Configuration.Extensions;
+
   builder.Services.AddTokenHandler(options =>
         {
             var keycloak = builder.Configuration.GetSection("Keycloak");
@@ -55,11 +57,32 @@ Logout accepts only POST (submit a form from the frontend; a link, GET or `fetch
 
 If the temporary OIDC correlation cookie expires or is missing when the identity provider returns the browser to the BFF, the login callback is rejected. By default, the token handler responds with HTTP 400 and a message explaining how to sign in again. Set `options.LoginFailureRedirectUri` to redirect the browser to your application's recovery page instead. The option accepts a local path or an absolute HTTP(S) URL. Make the destination accessible to anonymous users and provide a Login action that starts a fresh request to the configured login endpoint. The recovery handler applies specifically to OIDC correlation failures. Other authentication failures continue through the host's normal error handling.
 
+### Namespace migration
+
+The library is organized by capability. Existing consumers must update their C# imports when upgrading to this layout.
+
+| Types | Namespace |
+|---|---|
+| `AddTokenHandler`, `UseTokenHandler`, `AddExpiringTokensRefreshInfrastructure` | `AppForeach.TokenHandler.Configuration.Extensions` |
+| `TokenHandlerOptions`, `EndpointOptions` | `AppForeach.TokenHandler.Configuration.Options` |
+| Login and logout services and interfaces | `AppForeach.TokenHandler.Authentication` |
+| `CookieOptions` | `AppForeach.TokenHandler.Authentication.Options` |
+| `IUserInfoService`, `UserInfoService`, `UserInfoResponse` | `AppForeach.TokenHandler.UserInfo` |
+| Session, ticket and token storage services and middleware | `AppForeach.TokenHandler.Sessions` |
+| `HttpContextExtensions` | `AppForeach.TokenHandler.Sessions.Extensions` |
+| `ITokenService`, `TokenService`, `OAuthTokenResponse`, time provider | `AppForeach.TokenHandler.Tokens` |
+| `AccessTokenOptions`, `RefreshTokenOptions` | `AppForeach.TokenHandler.Tokens.Options` |
+| Background refresh services and `PeriodicTokenRefreshService` | `AppForeach.TokenHandler.Tokens.Refresh` |
+| `BackgroundRefreshOptions` | `AppForeach.TokenHandler.Tokens.Refresh.Options` |
+| `ICacheService`, `CacheService` | `AppForeach.TokenHandler.Caching` |
+| `CacheOptions` | `AppForeach.TokenHandler.Caching.Options` |
+| `TokenHandlerDefaults` | `AppForeach.TokenHandler.Common` |
+
 ### User info and endpoint customization
 
 `GET /TokenHandler/userinfo` returns JSON with the fields `sub`, `preferred_username`, `name`, `given_name`, `family_name`, `email`, `email_verified` and `roles`. Missing profile fields are null and missing roles produce an empty array. Roles use the configured OIDC role claim type. The response is derived from the latest stored ID token after request-time refresh and includes `Cache-Control: no-store`.
 
-`AddTokenHandler` registers `ILoginService`, `ILogoutService` and `IUserInfoService` with scoped lifetimes. To customize an endpoint, register an implementation of its interface from `AppForeach.TokenHandler.Services` in your host's service collection. For example, register `builder.Services.AddScoped<IUserInfoService, CustomUserInfoService>()` before `AddTokenHandler`. Each service receives the request context and returns a `Task<IResult>`. The default `UserInfoService` now requires `ITokenStorageService`, `IOptionsMonitor<OpenIdConnectOptions>`, and `ILogger<UserInfoService>`; resolve it through DI or supply these dependencies. Hosts migrating from the removed `TokenHandlerSessionDefaults` scheme should use `CookieAuthenticationDefaults.AuthenticationScheme` in authorization policies. These policies use ticket claims recorded at login. The original `token_handler_session_id` claim remains in the ticket; userinfo reads the latest stored profile independently.
+`AddTokenHandler` registers `ILoginService`, `ILogoutService` and `IUserInfoService` with scoped lifetimes. To customize an endpoint, register an implementation of its interface from `AppForeach.TokenHandler.Authentication` (login and logout) or `AppForeach.TokenHandler.UserInfo` (user info) in your host's service collection. For example, register `builder.Services.AddScoped<IUserInfoService, CustomUserInfoService>()` before `AddTokenHandler`. Each service receives the request context and returns a `Task<IResult>`. The default `UserInfoService` now requires `ITokenStorageService`, `IOptionsMonitor<OpenIdConnectOptions>`, and `ILogger<UserInfoService>`; resolve it through DI or supply these dependencies. Hosts migrating from the removed `TokenHandlerSessionDefaults` scheme should use `CookieAuthenticationDefaults.AuthenticationScheme` in authorization policies. These policies use ticket claims recorded at login. The original `token_handler_session_id` claim remains in the ticket; userinfo reads the latest stored profile independently.
 
 `AddTokenHandler` uses `Cookies` as the default authentication scheme and `oidc` as the default challenge scheme, so unqualified challenges redirect to Keycloak. `/TokenHandler/login` explicitly challenges `oidc` and starts Keycloak login. The browser has one opaque authentication cookie (default name `session-id`) whose server-side ticket and token session use the same session ID. Cookie attributes are configured through `TokenHandlerOptions.CookieOptions`: `HttpOnly` defaults to true, `Secure` to true, `SameSite` to Lax, and sliding expiration to true. The ticket lifetime defaults to 14 days; `MaxAge` defaults to that same `ExpireTimeSpan`, so the browser cookie persists for the ticket lifetime. Hosts can override these values in `AddTokenHandler`. The cookie middleware renews the ticket under the same session ID when sliding expiration applies.
 
