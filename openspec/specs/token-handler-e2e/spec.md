@@ -6,21 +6,21 @@ Provide a repeatable browser acceptance harness that validates the token handler
 
 ## Requirements
 
-### Requirement: Dedicated environment runs the library through real services
+### Requirement: The standard environment runs the library through real services
 
-The E2E environment MUST run the sample frontend, BFF, protected API, identity provider, and shared storage using the repository library build. It MUST retain the existing host-published port and host-gateway approach, keep background refresh enabled, and isolate its persistent data from the development stack.
+The E2E suite MUST use the standard `docker-compose.yml` development stack with the sample frontend, BFF, protected API, identity provider, and shared storage using the repository library build. It MUST retain host-published ports, host-gateway routing and enabled background refresh.
 
-#### Scenario: Start a fresh E2E environment
+#### Scenario: Start the shared development environment
 
-- **GIVEN** the development stack is stopped and the documented host ports are available
-- **WHEN** the developer starts the dedicated E2E Compose configuration
+- **GIVEN** the documented host ports are available or the standard stack is running
+- **WHEN** the developer builds and starts the standard Compose configuration
 - **THEN** the browser can reach the frontend at `https://localhost:3000/` and authenticate against the imported test realm
 - **AND** the BFF uses real shared storage and has background refresh enabled
-- **AND** E2E data is stored independently of development volumes
+- **AND** the tests use the shared development realm and storage with fresh browser contexts
 
 ### Requirement: Environment lifecycle is explicit and bounded
 
-The harness MUST document manual development-stack shutdown, E2E startup, browser setup, execution, diagnostics, and E2E-only teardown. It MUST wait for required services within a bounded timeout before scenarios execute and report an actionable failure when readiness cannot be established.
+The harness MUST document standard stack startup, browser setup, execution, diagnostics, and optional shutdown preserving development data. It MUST wait for required services within a bounded timeout before scenarios execute and report an actionable failure when readiness cannot be established.
 
 #### Scenario: A required service is unavailable
 
@@ -28,11 +28,10 @@ The harness MUST document manual development-stack shutdown, E2E startup, browse
 - **WHEN** the developer runs the readiness check or browser suite
 - **THEN** execution fails within the documented timeout and identifies the unavailable dependency
 
-#### Scenario: Remove E2E data
+#### Scenario: Stop the shared environment
 
-- **WHEN** the developer follows the documented E2E teardown and reset commands
-- **THEN** only resources belonging to the E2E Compose project are removed
-- **AND** development persistent data is retained
+- **WHEN** the developer follows the documented stack shutdown command
+- **THEN** the standard services stop and development persistent data is retained
 
 ### Requirement: Browser login completes the identity-provider round trip
 

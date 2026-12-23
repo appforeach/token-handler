@@ -1,32 +1,23 @@
 # Browser acceptance tests
 
-`tests/AppForeach.TokenHandler.Tests.e2e` tests the library through the sample frontend and Poc.Yarp using real Keycloak, Redis, and Poc.Api. It uses .NET 10, xUnit, Shouldly, and Playwright Chromium. The project is run explicitly and is not included in the ordinary solution test command or CI job.
+`tests/AppForeach.TokenHandler.Tests.e2e` tests the library through the sample frontend and Poc.Yarp using real Keycloak, Redis, and Poc.Api. It uses .NET 10, xUnit, Shouldly, and Playwright Chromium. Run the E2E project against the standard sample stack.
 
 ## Prepare the environment
 
 Run commands from the repository root. Install Docker with Compose, the .NET SDK, and PowerShell (`pwsh`; Windows PowerShell also works for the generated Playwright script).
 
-The E2E stack deliberately reuses development host ports: 80, 3000, 5149, 5198, 6379, and 8080. Stop the standard stack and any locally running services using those ports first. This stops containers without deleting development volumes:
+Development and browser tests share `docker-compose.yml`. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
 
 ```powershell
-docker compose -p token-handler -f docker-compose.yml stop
+docker compose up -d --build --wait --wait-timeout 180
+docker compose ps
 ```
 
-If the development stack was started under another project name, substitute that name above. Do not combine the two Compose files. There is no automatic shutdown/startup script.
+The realm is imported from `.keycloak/realms` when Postgres is fresh. Its seeded credentials are `test@example.com` / `test123` (username `test`). Browser tests share the development realm and Redis data, and use fresh browser contexts. Keep the seeded account available and avoid using it in concurrent manual sessions.
 
-The dedicated project owns separate `token-handler-e2e_postgres_data`, `token-handler-e2e_redis_data`, and `token-handler-e2e_poc-network` resources. For a clean fixture, remove only previous E2E data, then build and start:
+The browser reaches `https://localhost:3000/`, then nginx forwards `/gateway` through `https://host.docker.internal:5198`. The standard Compose file uses bridge networking, host-published ports and the `host-gateway` mapping. Keycloak advertises `http://localhost:8080/realms/poc`; backchannels use service addresses. The login and logout callbacks remain `/gateway/signin-oidc` and `/gateway/signout-callback-oidc`. Browser contexts accept the repository's development TLS certificate.
 
-```powershell
-docker compose -p token-handler-e2e -f docker-compose.e2e.yml down -v
-docker compose -p token-handler-e2e -f docker-compose.e2e.yml up -d --build --wait --wait-timeout 180
-docker compose -p token-handler-e2e -f docker-compose.e2e.yml ps
-```
-
-Infrastructure image digests pin the tested PostgreSQL 16.16, Redis 7.4.12, and Keycloak 26.8.2 images. Application images build from repository sources. The realm is imported from `.keycloak/realms` when Postgres is fresh. Its seeded credentials are `test@example.com` / `test123` (username `test`). Test client secrets and development TLS certificates are for this local harness.
-
-The browser reaches `https://localhost:3000/`, then nginx forwards `/gateway` through `https://host.docker.internal:5198`. The E2E Compose file retains the standard bridge network and host-published ports and adds the Linux `host-gateway` mapping. Keycloak advertises `http://localhost:8080/realms/poc`; backchannels use service addresses. The login and logout callbacks remain `/gateway/signin-oidc` and `/gateway/signout-callback-oidc`. Browser contexts accept the repository's development TLS certificate.
-
-The `readiness` container probes frontend, gateway, API, and discovery while infrastructure uses its existing healthchecks. `--wait-timeout 180` bounds startup readiness after builds. The browser fixture separately waits up to 60 seconds, checking the same required paths from the host, with three-second request timeouts and a target-specific error if a dependency is unavailable. A 401 is the expected readiness response for a protected route; successful authentication is checked by the tests. Background refresh remains enabled.
+Compose waits for infrastructure healthchecks. The browser fixture waits up to 60 seconds for the frontend, gateway, API and Keycloak discovery from the host, with three-second request timeouts and a target-specific error if a dependency is unavailable. A 401 is the expected readiness response for a protected route; successful authentication is checked by the tests. Background refresh remains enabled.
 
 ## Build and run
 
@@ -97,32 +88,30 @@ Failed browser scenarios save a test-specific directory containing `failure.txt`
 
 ```powershell
 pwsh tests/AppForeach.TokenHandler.Tests.e2e/bin/Release/net10.0/playwright.ps1 show-trace <path-to-trace.zip>
-docker compose -p token-handler-e2e -f docker-compose.e2e.yml logs --no-color
-docker inspect token-handler-e2e-readiness-1 --format '{{json .State.Health}}'
+docker compose logs --no-color
+docker compose ps
 ```
 
-Collect logs before teardown. For readiness failures, check the last healthcheck output, shared-port conflicts, host-gateway reachability, and Keycloak import/startup logs.
+For readiness failures, check service status, host-gateway reachability, and Keycloak startup logs. If a browser cannot locate the frontend IDs, rebuild and recreate the frontend with `docker compose up -d --build --force-recreate --no-deps frontend`.
 
 ## Teardown and ordinary tests
 
-Only the E2E project and its data are removed by this command:
+Keep the standard stack running for development or stop it while preserving its persistent data:
 
 ```powershell
-docker compose -p token-handler-e2e -f docker-compose.e2e.yml down -v
-dotnet build AppForeach.TokenHandler.slnx -c Release
-dotnet test AppForeach.TokenHandler.slnx -c Release --no-build
+docker compose stop
 ```
 
-The ordinary commands require neither the E2E stack nor Playwright browsers. Restore the previously stopped development containers when needed:
+To run only the ordinary library tests without Docker or Playwright:
 
 ```powershell
-docker compose -p token-handler -f docker-compose.yml start
+dotnet test tests/AppForeach.TokenHandler.Tests -c Release
 ```
 
 ## Future controlled-time tests
 
 The library is the test target; the samples provide its running host. This phase covers browser-visible session behavior. It makes no acceptance claim about roles, internal API chaining, client credentials, server-side revocation internals, token expiration, or refresh timing.
 
-A later Compose overlay can add a time-machine service. An explicit feature toggle in Poc.Yarp can register an `IDateTimeProvider` adapter before the library's `TryAddSingleton` registrations. Keep the external controller and test configuration in the host, using the existing library clock contract. No toggle, adapter, or time-machine service is implemented in this phase.
+A future time-machine implementation can be integrated into Poc.Yarp on the standard stack. An environment variable can select an `IDateTimeProvider` adapter before the library's `TryAddSingleton` registrations. Normal operation uses current UTC time, and controlled-time scenarios can use a preset time. The clock adapter and configuration will be implemented with the future refresh tests.
 
 That future change must also replace the refresh scheduler's real `Task.Delay` with a suitable controllable mechanism. Advancing `IDateTimeProvider` alone does not advance polling, Redis TTLs, Keycloak token issuance, framework authentication clocks, or browser cookie expiry. Define the clock boundaries with the future refresh scenarios; the initial suite runs with real time and background refresh enabled.

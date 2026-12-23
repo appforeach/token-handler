@@ -133,7 +133,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         {
             throw new System.TimeoutException("E2E services did not become ready: " +
                 string.Join("; ", pending.Select(item => $"{item.Key}: {item.Value}")) +
-                ". Start docker-compose.e2e.yml with --wait; inspect the E2E Compose logs.");
+                ". Start docker-compose.yml with --build --wait; inspect the Compose logs.");
         }
     }
 
