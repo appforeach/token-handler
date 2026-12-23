@@ -9,7 +9,7 @@ This is a proof of concept application that demonstrates the integration of:
 
 New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOKEN-HANDLER-ONBOARDING.md).
 
-For browser acceptance tests against the real services, see [docs/E2E-TESTING.md](docs/E2E-TESTING.md).
+For browser acceptance tests against the real services, see the [E2E test README](tests/AppForeach.TokenHandler.Tests.e2e/README.md).
 
 ## Usage in YAPP projects
 

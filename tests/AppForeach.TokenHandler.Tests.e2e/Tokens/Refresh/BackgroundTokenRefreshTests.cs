@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using Xunit.Abstractions;
 
@@ -8,13 +7,14 @@ namespace AppForeach.TokenHandler.Tests.e2e.Tokens.Refresh;
 public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
 {
     [Fact]
-    public Task AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker() =>
-        browser.RunAsync(nameof(AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker), output, async context =>
+    public async Task AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker()
+    {
+        await browser.RunAsync(nameof(AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker), output, async context =>
         {
             using var clock = new TimeMachineClient();
             using var sessions = new RedisSessionReader();
             var timeout = TimeSpan.FromMilliseconds(browser.TimeoutMs);
-            var refreshWindow = ReadRefreshWindow();
+            var refreshWindow = TimeSpan.FromMinutes(5);
             Exception? failure = null;
 
             try
@@ -37,7 +37,7 @@ public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOut
                 var expiration = ReadExpiration(originalToken!);
                 var threshold = expiration.Subtract(refreshWindow);
 
-                earlyPoll.ShouldBeLessThan(threshold, "Configure a polling interval and refresh window that allow an early poll before token refresh.");
+                earlyPoll.ShouldBeLessThan(threshold, "The initial poll should be outside the sample's five-minute refresh window.");
                 await clock.SetAsync(earlyPoll);
                 var nextPoll = await clock.WaitForDelayAsync(timeout, earlyPoll);
                 var earlyToken = await sessions.ReadAccessTokenAsync(sessionId);
@@ -71,14 +71,6 @@ public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOut
                 }
             }
         });
-
-    private static TimeSpan ReadRefreshWindow()
-    {
-        const string setting = "TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes";
-        var value = Environment.GetEnvironmentVariable(setting) ?? "00:01:00";
-        if (!TimeSpan.TryParseExact(value, "c", CultureInfo.InvariantCulture, out var window) || window <= TimeSpan.Zero)
-            throw new InvalidOperationException($"{setting} must specify the positive refresh window configured on Poc.Yarp.");
-        return window;
     }
 
     private static DateTimeOffset ReadExpiration(string accessToken)

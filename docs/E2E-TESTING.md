@@ -6,12 +6,10 @@
 
 Run commands from the repository root. Install Docker with Compose, the .NET SDK, and PowerShell (`pwsh`; Windows PowerShell also works for the generated Playwright script).
 
-Development and browser tests share `docker-compose.yml`. For the full suite, enable TimeMachine on Poc.Yarp and configure a one-minute refresh window with a ten-second polling interval. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
+Development and browser tests share `docker-compose.yml`. For the full suite, enable TimeMachine on Poc.Yarp. The refresh scenario uses the sample's five-minute refresh window and one-minute polling interval and advances virtual time to the relevant deadlines. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
 
 ```powershell
 $env:TimeMachine__Enabled = 'true'
-$env:TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes = '00:01:00'
-$env:ExpiringTokensRefreshWorker__PollingIntervalInMinutes = '00:00:10'
 docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
@@ -82,7 +80,6 @@ Tests use those IDs; Keycloak interaction uses its existing `username`, `passwor
 | `E2E_AUTHORITY` | `http://localhost:8080/realms/poc/` | Realm URL, with a trailing slash. |
 | `E2E_API_URL` | `http://localhost:5149/weatherforecast` | Direct protected API readiness URL. |
 | `E2E_BFF_URL` | `https://localhost:5198/` | Direct BFF origin for TimeMachine control. |
-| `TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes` | `00:01:00` for the refresh test | Refresh window used by the scenario. Match the value configured on Poc.Yarp. |
 | `E2E_READY_TIMEOUT_SECONDS` | `60` | Overall host readiness timeout, 1-600 seconds. |
 | `E2E_TIMEOUT_SECONDS` | `15` | Browser action/navigation/response/result timeout, 1-600 seconds. |
 | `E2E_HEADED` | unset | Set to `1` for a visible Chromium window. |
@@ -126,12 +123,10 @@ The scenario freezes the BFF clock at its current UTC time, logs in, identifies 
 
 The sample's `IDateTimeProvider` controls token-handler time comparisons and the scheduler's delays. Keycloak token issuance, Redis TTLs, framework authentication clocks, downstream JWT validation, and browser cookies continue to follow real time. Clock commands use the direct BFF origin and require `TimeMachine__Enabled=true`. The clock is shared by all sessions in that BFF. For manual investigation, use `GET /TimeMachine/time` to read `utcNow`, `isOverridden` and `nextDelayDueUtc`, `PUT /TimeMachine/time` with a JSON datetime including the UTC offset, and `DELETE /TimeMachine/time` to reset. The repository's development TLS certificate applies to the direct BFF origin as well.
 
-To run only the original six lifecycle scenarios on the default sample configuration, restore the standard polling settings and recreate YARP:
+To run only the original six lifecycle scenarios on the default sample configuration, disable TimeMachine and recreate YARP:
 
 ```powershell
 $env:TimeMachine__Enabled = 'false'
-$env:TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes = '00:05:00'
-$env:ExpiringTokensRefreshWorker__PollingIntervalInMinutes = '00:01:00'
 docker compose up -d --build --wait --wait-timeout 180
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~LifecycleTests"
 ```
