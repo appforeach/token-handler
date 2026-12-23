@@ -70,11 +70,7 @@ internal static class AuthenticationRegistrationExtensions
 
         services.AddScoped<TokenHandlerOpenIdConnectEvents>();
         services.AddOptions<OpenIdConnectOptions>(TokenHandlerDefaults.OidcScheme)
-            .Configure<IOptions<TokenHandlerOptions>>((options, tokenHandlerOptions) =>
-            {
-                tokenHandlerOptions.Value.ConfigureOidcOptions?.Invoke(options);
-                options.EventsType = typeof(TokenHandlerOpenIdConnectEvents);
-            });
+            .PostConfigure(options => options.EventsType = typeof(TokenHandlerOpenIdConnectEvents));
 
         services.AddAuthorization();
 

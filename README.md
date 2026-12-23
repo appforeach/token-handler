@@ -73,7 +73,7 @@ The library is organized by capability. Existing consumers must update their C# 
 | `ITokenService`, `TokenService`, `OAuthTokenResponse`, time provider | `AppForeach.TokenHandler.Tokens` |
 | `AccessTokenOptions`, `RefreshTokenOptions` | `AppForeach.TokenHandler.Tokens.Options` |
 | Background refresh services | `AppForeach.TokenHandler.Tokens.Refresh` |
-| `BackgroundRefreshOptions`, `ExpiringTokensRefreshWorkerOptions` | `AppForeach.TokenHandler.Tokens.Refresh.Options` |
+| `BackgroundRefreshOptions` | `AppForeach.TokenHandler.Tokens.Refresh.Options` |
 | `ICacheService`, `CacheService` | `AppForeach.TokenHandler.Caching` |
 | `CacheOptions` | `AppForeach.TokenHandler.Caching.Options` |
 | `TokenHandlerDefaults` | `AppForeach.TokenHandler.Authentication` |
@@ -224,19 +224,32 @@ Configure the YARP scheduler in `samples/Poc.Yarp/appsettings.json`:
 }
 ```
 
-Hosts must run a background refresh scheduler to keep tokens refreshed. Poc.Yarp calls the worker extension after `AddTokenHandler`:
+Poc.Yarp binds its settings in the host and passes them explicitly to the worker.
 
 ```csharp
-builder.Services.AddExpiringTokensRefreshWorker(builder.Configuration);
+builder.Services.AddExpiringTokensRefreshWorker(options =>
+{
+    options.BackgroundRefreshOptions = backgroundRefreshOptions;
+    options.AccessTokenOptions = accessTokenOptions;
+    options.RefreshTokenOptions = refreshTokenOptions;
+    options.CacheOptions.RedisConnectionString = redisConnectionString;
+    options.ConfigureOidcOptions = oidc =>
+    {
+        oidc.Authority = keycloakOptions.Authority;
+        oidc.ClientId = keycloakOptions.ClientId;
+        oidc.ClientSecret = keycloakOptions.ClientSecret;
+    };
+});
 ```
 
-The worker uses the BFF's existing Redis, OIDC, refresh window and absolute expiration settings. Its enablement and polling interval come from the `ExpiringTokensRefreshWorker` section. Alternatively, BFF hosts can enable the hosted service inside their `AddTokenHandler` configuration callback:
+When both registrations are used in a BFF, they share the refresh infrastructure. Pass the same Redis, identity provider and token lifetime settings to both. BFF hosts can also enable the scheduler inside their `AddTokenHandler` configuration callback:
 
 ```csharp
 options.BackgroundRefreshOptions.Enabled = true;
+options.BackgroundRefreshOptions.PollingIntervalInMinutes = TimeSpan.FromMinutes(1);
 ```
 
-The flag defaults to false. If `AddExpiringTokensRefreshWorker` is also called after `AddTokenHandler`, an already registered hosted refresh service retains its settings.
+The flag defaults to false. The BFF and its hosted worker share the same Redis, OIDC, refresh window and absolute expiration settings.
 
 Set `options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8)` to limit a session to eight hours from login, including any token refreshes. The default `TimeSpan.Zero` disables the limit. The deadline is recorded at login and survives refresh token rotation. At or after that deadline, a request returns 401 and the first request or background sweep removes the token, ticket and session index entry and attempts to revoke the latest refresh token. Revocation is best effort, and its failure does not prevent local removal. When the option is enabled, existing sessions without a deadline are expired on their first request or sweep and require a new login.
 
@@ -249,11 +262,29 @@ using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddExpiringTokensRefreshWorker(builder.Configuration);
+var redisConnectionString = builder.Configuration["Redis:ConnectionString"]!;
+var authority = builder.Configuration["Keycloak:Authority"];
+var clientId = builder.Configuration["Keycloak:ClientId"];
+var clientSecret = builder.Configuration["Keycloak:ClientSecret"];
+
+builder.Services.AddExpiringTokensRefreshWorker(options =>
+{
+    options.BackgroundRefreshOptions.Enabled = true;
+    options.BackgroundRefreshOptions.PollingIntervalInMinutes = TimeSpan.FromMinutes(1);
+    options.AccessTokenOptions.RefreshBeforeExpirationInMinutes = TimeSpan.FromMinutes(5);
+    options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8);
+    options.CacheOptions.RedisConnectionString = redisConnectionString;
+    options.ConfigureOidcOptions = oidc =>
+    {
+        oidc.Authority = authority;
+        oidc.ClientId = clientId;
+        oidc.ClientSecret = clientSecret;
+    };
+});
 await builder.Build().RunAsync();
 ```
 
-Configure `Redis:ConnectionString`, `Keycloak:Authority`, `Keycloak:ClientId`, and `Keycloak:ClientSecret` in the standalone host. Enable the worker with `ExpiringTokensRefreshWorker:Enabled=true`. Its polling interval defaults to one minute and `ExpiringTokensRefreshWorker:RefreshBeforeExpirationInMinutes` defaults to five minutes. Set `ExpiringTokensRefreshWorker:AbsoluteExpirationInMinutes` to the same duration as the BFF so both expire legacy sessions. Stored deadlines are enforced by both deployments. Set `ExpiringTokensRefreshWorker__Enabled=false` on YARP when using a separate scheduler with the same session store to avoid redundant sweeps. Enable flags are read at startup.
+Supply the Redis connection string, OIDC authority and client credentials from your host's chosen settings source. The worker extension accepts the same options callback as `AddTokenHandler` and registers its own refresh infrastructure. Its polling interval defaults to one minute and refresh window defaults to five minutes. Set the absolute expiration duration to the same value as the BFF so both expire legacy sessions. Stored deadlines are enforced by both deployments. Set `ExpiringTokensRefreshWorker__Enabled=false` on YARP when using a separate scheduler with the same session store to avoid redundant sweeps. Enable flags apply at startup.
 
 ## Token service and session storage
 
