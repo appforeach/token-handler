@@ -31,11 +31,11 @@ public class LoginEndpointTests
     public async Task Authorize_WithoutReturnUrl_ChallengesOidcAndReturnsToRoot(string? returnUrl)
     {
         _httpContext.Request.QueryString = returnUrl is null ? QueryString.Empty : QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Empty(result.AuthenticationSchemes);
-        Assert.False(result.Properties?.IsPersistent ?? false);
-        Assert.Equal("/", result.Properties?.RedirectUri);
+        result.AuthenticationSchemes.ShouldBeEmpty();
+        (result.Properties?.IsPersistent ?? false).ShouldBeFalse();
+        (result.Properties?.RedirectUri).ShouldBe("/");
     }
 
     [Theory]
@@ -45,10 +45,10 @@ public class LoginEndpointTests
     public async Task Authorize_WithLocalReturnUrl_ChallengesOidcAndReturnsToIt(string returnUrl)
     {
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Empty(result.AuthenticationSchemes);
-        Assert.Equal(returnUrl, result.Properties?.RedirectUri);
+        result.AuthenticationSchemes.ShouldBeEmpty();
+        (result.Properties?.RedirectUri).ShouldBe(returnUrl);
     }
 
     [Theory]
@@ -61,9 +61,9 @@ public class LoginEndpointTests
     public async Task Authorize_WithNonLocalReturnUrl_ReturnsToRoot(string returnUrl)
     {
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Equal("/", result.Properties?.RedirectUri);
+        (result.Properties?.RedirectUri).ShouldBe("/");
     }
 
     [Theory]
@@ -96,10 +96,10 @@ public class LoginEndpointTests
             AllowedRedirectUrls = ["https://frontend.example/app/", "http://other.example:3000"]
         });
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Equal(allowed ? returnUrl : "/", result.Properties?.RedirectUri);
+        (result.Properties?.RedirectUri).ShouldBe(allowed ? returnUrl : "/");
     }
 
     [Theory]
@@ -109,10 +109,10 @@ public class LoginEndpointTests
     {
         UseOptions(new TokenHandlerOptions { AllowedRedirectUrls = null! });
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", returnUrl);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Equal(expected, result.Properties?.RedirectUri);
+        (result.Properties?.RedirectUri).ShouldBe(expected);
     }
 
     [Fact]
@@ -122,22 +122,22 @@ public class LoginEndpointTests
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", "https://frontend.example/app/orders");
         var service = new LoginEndpoint(_httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>());
 
-        var allowed = Assert.IsType<ChallengeHttpResult>(await service.LoginAsync(_httpContext));
-        Assert.Equal("https://frontend.example/app/orders", allowed.Properties?.RedirectUri);
+        var allowed = (await service.LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
+        (allowed.Properties?.RedirectUri).ShouldBe("https://frontend.example/app/orders");
 
         _httpContext.Request.QueryString = QueryString.Create("returnUrl", "https://evil.example/orders");
-        var rejected = Assert.IsType<ChallengeHttpResult>(await service.LoginAsync(_httpContext));
-        Assert.Equal("/", rejected.Properties?.RedirectUri);
+        var rejected = (await service.LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
+        (rejected.Properties?.RedirectUri).ShouldBe("/");
     }
 
     [Fact]
     public async Task Authorize_WithRepeatedReturnUrl_ReturnsToRoot()
     {
         _httpContext.Request.QueryString = new QueryString("?returnUrl=/first&ReturnUrl=/second");
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Equal("/", result.Properties?.RedirectUri);
+        (result.Properties?.RedirectUri).ShouldBe("/");
     }
 
     [Theory]
@@ -150,13 +150,13 @@ public class LoginEndpointTests
     {
         UseOptions(new TokenHandlerOptions { AllowedOidcParameters = ["acr_values", "kc_idp_hint"] });
         _httpContext.Request.QueryString = new QueryString(query);
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Equal(acr, result.Properties!.GetParameter<string>("acr_values"));
-        Assert.Equal(provider, result.Properties.GetParameter<string>("kc_idp_hint"));
-        Assert.Equal((acr is null ? 0 : 1) + (provider is null ? 0 : 1), result.Properties.Parameters.Count);
-        Assert.DoesNotContain(result.Properties.Items, item => item.Key != ".redirect");
+        result.Properties!.GetParameter<string>("acr_values").ShouldBe(acr);
+        result.Properties.GetParameter<string>("kc_idp_hint").ShouldBe(provider);
+        result.Properties.Parameters.Count.ShouldBe((acr is null ? 0 : 1) + (provider is null ? 0 : 1));
+        result.Properties.Items.ShouldNotContain(item => item.Key != ".redirect");
     }
 
     [Theory]
@@ -167,10 +167,10 @@ public class LoginEndpointTests
         if (nullAllowList)
             UseOptions(new TokenHandlerOptions { AllowedOidcParameters = null! });
         _httpContext.Request.QueryString = new QueryString("?acr_values=mfa&prompt=login");
-        var result = Assert.IsType<ChallengeHttpResult>(await new LoginEndpoint(
-            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext));
+        var result = (await new LoginEndpoint(
+            _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>()).LoginAsync(_httpContext)).ShouldBeOfType<ChallengeHttpResult>();
 
-        Assert.Empty(result.Properties!.Parameters);
+        result.Properties!.Parameters.ShouldBeEmpty();
     }
 
     private void UseOptions(TokenHandlerOptions options)

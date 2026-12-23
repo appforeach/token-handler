@@ -24,10 +24,10 @@ public class CacheServiceTests
         var distributed = new RecordingDistributedCache();
         var cache = CreateCache(distributed);
 
-        Assert.Equal("fallback", await cache.GetOrDefaultAsync("missing", "fallback"));
+        (await cache.GetOrDefaultAsync("missing", "fallback")).ShouldBe("fallback");
         await cache.SetAsync("value", new Payload("saved"));
-        Assert.Equal(new Payload("saved"), await cache.GetOrDefaultAsync<Payload>("value"));
-        Assert.Equal(TimeSpan.FromMinutes(5), distributed.Options["value"].AbsoluteExpirationRelativeToNow);
+        (await cache.GetOrDefaultAsync<Payload>("value")).ShouldBe(new Payload("saved"));
+        distributed.Options["value"].AbsoluteExpirationRelativeToNow.ShouldBe(TimeSpan.FromMinutes(5));
     }
 
     [Fact]
@@ -36,8 +36,8 @@ public class CacheServiceTests
         var distributed = new RecordingDistributedCache();
         await CreateCache(distributed).SetWithExpirationAsync("value", 42, TimeSpan.FromMinutes(12));
 
-        Assert.Equal(42, await CreateCache(distributed).GetOrDefaultAsync<int>("value"));
-        Assert.Equal(TimeSpan.FromMinutes(12), distributed.Options["value"].AbsoluteExpirationRelativeToNow);
+        (await CreateCache(distributed).GetOrDefaultAsync<int>("value")).ShouldBe(42);
+        distributed.Options["value"].AbsoluteExpirationRelativeToNow.ShouldBe(TimeSpan.FromMinutes(12));
     }
 
     [Fact]
@@ -50,10 +50,10 @@ public class CacheServiceTests
 
         await cache.SetBytesAsync("bytes", bytes, expiry);
 
-        Assert.Equal(bytes, await cache.GetBytesAsync("bytes"));
-        Assert.Equal(expiry, distributed.Options["bytes"].AbsoluteExpiration);
+        (await cache.GetBytesAsync("bytes")).ShouldBe(bytes);
+        distributed.Options["bytes"].AbsoluteExpiration.ShouldBe(expiry);
         await cache.RemoveBytesAsync("bytes");
-        Assert.Null(await cache.GetBytesAsync("bytes"));
+        (await cache.GetBytesAsync("bytes")).ShouldBeNull();
     }
 
     [Fact]
@@ -61,9 +61,9 @@ public class CacheServiceTests
     {
         var distributed = new RecordingDistributedCache { Failure = new IOException("redis down") };
 
-        await Assert.ThrowsAsync<IOException>(async () => await CreateCache(distributed).GetOrDefaultAsync<string>("key"));
-        await Assert.ThrowsAsync<IOException>(async () => await CreateCache(distributed).SetAsync("key", "value"));
-        await Assert.ThrowsAsync<IOException>(() => CreateCache(distributed).RemoveBytesAsync("key"));
+        (await Should.ThrowAsync<IOException>(async () => await CreateCache(distributed).GetOrDefaultAsync<string>("key"))).ShouldBeOfType<IOException>();
+        (await Should.ThrowAsync<IOException>(async () => await CreateCache(distributed).SetAsync("key", "value"))).ShouldBeOfType<IOException>();
+        (await Should.ThrowAsync<IOException>(() => CreateCache(distributed).RemoveBytesAsync("key"))).ShouldBeOfType<IOException>();
     }
 
     private static ICacheService CreateCache(IDistributedCache distributed) => new CacheService(distributed);

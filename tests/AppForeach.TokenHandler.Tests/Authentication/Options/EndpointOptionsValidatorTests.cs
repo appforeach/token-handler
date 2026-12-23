@@ -10,7 +10,7 @@ public class EndpointOptionsValidatorTests
     {
         var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new EndpointOptions());
 
-        Assert.True(result.Succeeded);
+        result.Succeeded.ShouldBeTrue();
     }
 
     [Fact]
@@ -20,7 +20,7 @@ public class EndpointOptionsValidatorTests
 
         var result = new EndpointOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
 
-        Assert.True(result.Failed);
-        Assert.Contains("LoginPath and TokenHandlerOptions.EndpointOptions.LogoutPath", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("LoginPath and TokenHandlerOptions.EndpointOptions.LogoutPath", Case.Sensitive);
     }
 }

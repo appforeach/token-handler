@@ -27,19 +27,19 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
 
         using var provider = services.BuildServiceProvider();
         var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        Assert.Equal("https://idp.example/realms/test", oidcOptions.Authority);
-        Assert.Equal("refresh-worker", oidcOptions.ClientId);
-        Assert.Equal("test-secret", oidcOptions.ClientSecret);
+        oidcOptions.Authority.ShouldBe("https://idp.example/realms/test");
+        oidcOptions.ClientId.ShouldBe("refresh-worker");
+        oidcOptions.ClientSecret.ShouldBe("test-secret");
 
         var infrastructureOptions = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-        Assert.Equal("redis.example:6379", infrastructureOptions.CacheOptions.RedisConnectionString);
-        Assert.Equal(TimeSpan.FromMinutes(8), infrastructureOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
-        Assert.Equal(TimeSpan.FromHours(8), infrastructureOptions.RefreshTokenOptions.AbsoluteExpirationInMinutes);
-        Assert.True(infrastructureOptions.BackgroundRefreshOptions.Enabled);
-        Assert.Equal(TimeSpan.FromSeconds(30), infrastructureOptions.BackgroundRefreshOptions.PollingIntervalInMinutes);
-        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService));
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IDistributedLockProvider));
-        Assert.Null(provider.GetService<IAuthenticationSchemeProvider>());
+        infrastructureOptions.CacheOptions.RedisConnectionString.ShouldBe("redis.example:6379");
+        infrastructureOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes.ShouldBe(TimeSpan.FromMinutes(8));
+        infrastructureOptions.RefreshTokenOptions.AbsoluteExpirationInMinutes.ShouldBe(TimeSpan.FromHours(8));
+        infrastructureOptions.BackgroundRefreshOptions.Enabled.ShouldBeTrue();
+        infrastructureOptions.BackgroundRefreshOptions.PollingIntervalInMinutes.ShouldBe(TimeSpan.FromSeconds(30));
+        services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService)).ShouldHaveSingleItem();
+        services.ShouldContain(descriptor => descriptor.ServiceType == typeof(IDistributedLockProvider));
+        provider.GetService<IAuthenticationSchemeProvider>().ShouldBeNull();
     }
 
     [Fact]
@@ -53,12 +53,12 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         });
         using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<OptionsValidationException>(
-            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
+        var exception = Should.Throw<OptionsValidationException>(
+            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value).ShouldBeOfType<OptionsValidationException>();
 
-        Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
-        Assert.Contains("ConfigureOidcOptions.ClientId", exception.Message);
-        Assert.Contains("ConfigureOidcOptions.ClientSecret", exception.Message);
+        exception.Message.ShouldContain("ConfigureOidcOptions.Authority", Case.Sensitive);
+        exception.Message.ShouldContain("ConfigureOidcOptions.ClientId", Case.Sensitive);
+        exception.Message.ShouldContain("ConfigureOidcOptions.ClientSecret", Case.Sensitive);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         var services = new ServiceCollection();
         services.AddExpiringTokensRefreshWorker(_ => { });
 
-        Assert.Empty(services);
+        services.ShouldBeEmpty();
     }
 
     [Fact]
@@ -78,9 +78,9 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         using var provider = services.BuildServiceProvider();
 
         var options = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-        Assert.True(options.BackgroundRefreshOptions.Enabled);
-        Assert.Equal(TimeSpan.FromMinutes(1), options.BackgroundRefreshOptions.PollingIntervalInMinutes);
-        Assert.Equal(TimeSpan.FromMinutes(5), options.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
+        options.BackgroundRefreshOptions.Enabled.ShouldBeTrue();
+        options.BackgroundRefreshOptions.PollingIntervalInMinutes.ShouldBe(TimeSpan.FromMinutes(1));
+        options.AccessTokenOptions.RefreshBeforeExpirationInMinutes.ShouldBe(TimeSpan.FromMinutes(5));
     }
 
     [Theory]
@@ -121,17 +121,17 @@ public class ExpiringTokensRefreshWorkerExtensionsTests
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
         var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        Assert.Equal("https://idp.example/realms/test", oidcOptions.Authority);
-        Assert.Equal("test-client", oidcOptions.ClientId);
-        Assert.Equal("/gateway/signin-oidc", oidcOptions.CallbackPath.Value);
-        Assert.Equal(TimeSpan.FromSeconds(17), oidcOptions.BackchannelTimeout);
-        Assert.Equal("redis.example:6379", options.CacheOptions.RedisConnectionString);
-        Assert.Equal(TimeSpan.FromMinutes(2), options.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
-        Assert.Equal(TimeSpan.FromHours(4), options.RefreshTokenOptions.AbsoluteExpirationInMinutes);
-        Assert.True(options.BackgroundRefreshOptions.Enabled);
-        Assert.Equal(TimeSpan.FromSeconds(30), options.BackgroundRefreshOptions.PollingIntervalInMinutes);
-        Assert.Single(services, descriptor => descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService));
-        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDistributedCache));
+        oidcOptions.Authority.ShouldBe("https://idp.example/realms/test");
+        oidcOptions.ClientId.ShouldBe("test-client");
+        oidcOptions.CallbackPath.Value.ShouldBe("/gateway/signin-oidc");
+        oidcOptions.BackchannelTimeout.ShouldBe(TimeSpan.FromSeconds(17));
+        options.CacheOptions.RedisConnectionString.ShouldBe("redis.example:6379");
+        options.AccessTokenOptions.RefreshBeforeExpirationInMinutes.ShouldBe(TimeSpan.FromMinutes(2));
+        options.RefreshTokenOptions.AbsoluteExpirationInMinutes.ShouldBe(TimeSpan.FromHours(4));
+        options.BackgroundRefreshOptions.Enabled.ShouldBeTrue();
+        options.BackgroundRefreshOptions.PollingIntervalInMinutes.ShouldBe(TimeSpan.FromSeconds(30));
+        services.Where(descriptor => descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService)).ShouldHaveSingleItem();
+        services.Where(descriptor => descriptor.ServiceType == typeof(IDistributedCache)).ShouldHaveSingleItem();
     }
 
     private static void ConfigureWorker(TokenHandlerOptions options)

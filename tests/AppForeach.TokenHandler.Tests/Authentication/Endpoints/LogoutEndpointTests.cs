@@ -54,7 +54,7 @@ public class LogoutEndpointTests
 
         await Logout();
 
-        Assert.Equal(["revoke", "remove"], calls);
+        calls.ShouldBe(["revoke", "remove"]);
     }
 
     [Fact]
@@ -69,8 +69,8 @@ public class LogoutEndpointTests
 
         var result = await Logout();
 
-        Assert.IsType<EmptyHttpResult>(result);
-        Assert.Equal(IdpEndSession, _httpContext.Response.Headers.Location.ToString());
+        result.ShouldBeOfType<EmptyHttpResult>();
+        _httpContext.Response.Headers.Location.ToString().ShouldBe(IdpEndSession);
         _authenticationServiceMock.Verify(
             service => service.SignOutAsync(_httpContext, "Cookies", null),
             Times.Once);
@@ -89,7 +89,7 @@ public class LogoutEndpointTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
+        result.ShouldBeOfType<RedirectHttpResult>().Url.ShouldBe("https://localhost:3000/");
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class LogoutEndpointTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
+        result.ShouldBeOfType<RedirectHttpResult>().Url.ShouldBe("https://localhost:3000/");
         AssertSessionEnded("session-123");
     }
 
@@ -160,8 +160,8 @@ public class LogoutEndpointTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
-        Assert.Contains(_httpContext.Response.Headers.SetCookie, cookie => cookie!.StartsWith("session-id=;"));
+        result.ShouldBeOfType<RedirectHttpResult>().Url.ShouldBe("https://localhost:3000/");
+        _httpContext.Response.Headers.SetCookie.ShouldContain(cookie => cookie!.StartsWith("session-id=;"));
         AssertIdentityProviderNotCalled();
     }
 
@@ -174,7 +174,7 @@ public class LogoutEndpointTests
         await Logout();
 
         _sessionServiceMock.Verify(service => service.RemoveAsync("custom-session-id", It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Contains(_httpContext.Response.Headers.SetCookie, cookie => cookie!.StartsWith("custom-session=;"));
+        _httpContext.Response.Headers.SetCookie.ShouldContain(cookie => cookie!.StartsWith("custom-session=;"));
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class LogoutEndpointTests
         _tokenStorageServiceMock.Verify(
             storage => storage.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        Assert.Equal(0, _httpContext.Response.Headers.SetCookie.Count);
+        _httpContext.Response.Headers.SetCookie.Count.ShouldBe(0);
     }
 
     [Fact]
@@ -203,9 +203,7 @@ public class LogoutEndpointTests
 
         _sessionServiceMock.Verify(storage => storage.RemoveAsync("cookie-session", It.IsAny<CancellationToken>()), Times.Once);
         _sessionServiceMock.Verify(storage => storage.RemoveAsync("access-token", It.IsAny<CancellationToken>()), Times.Never);
-        Assert.Contains(
-            _httpContext.Response.Headers.SetCookie,
-            cookie => cookie!.StartsWith("session-id=;"));
+        _httpContext.Response.Headers.SetCookie.ShouldContain(cookie => cookie!.StartsWith("session-id=;"));
     }
 
     [Fact]
@@ -215,11 +213,11 @@ public class LogoutEndpointTests
 
         var result = await Logout();
 
-        Assert.Equal("https://localhost:3000/", Assert.IsType<RedirectHttpResult>(result).Url);
+        result.ShouldBeOfType<RedirectHttpResult>().Url.ShouldBe("https://localhost:3000/");
         _sessionServiceMock.Verify(
             storage => storage.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        Assert.Equal(0, _httpContext.Response.Headers.SetCookie.Count);
+        _httpContext.Response.Headers.SetCookie.Count.ShouldBe(0);
         AssertIdentityProviderNotCalled();
     }
     private void UseOptions(TokenHandlerOptions options)
@@ -246,7 +244,7 @@ public class LogoutEndpointTests
     private void AssertSessionEnded(string sessionId)
     {
         _sessionServiceMock.Verify(storage => storage.RemoveAsync(sessionId, It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Contains(_httpContext.Response.Headers.SetCookie, cookie => cookie!.StartsWith("session-id=;"));
+        _httpContext.Response.Headers.SetCookie.ShouldContain(cookie => cookie!.StartsWith("session-id=;"));
     }
 
     private void AssertIdentityProviderNotCalled()

@@ -23,8 +23,8 @@ public class DataProtectionRedisTests
 
         var keyOptions = provider.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
 
-        Assert.IsType<RedisXmlRepository>(keyOptions.XmlRepository);
-        Assert.NotNull(provider.GetRequiredService<IDataProtectionProvider>());
+        keyOptions.XmlRepository.ShouldBeOfType<RedisXmlRepository>();
+        provider.GetRequiredService<IDataProtectionProvider>().ShouldNotBeNull();
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class DataProtectionRedisTests
 
         var protectedValue = firstProtector.Protect("shared-payload");
 
-        Assert.Equal("shared-payload", secondProtector.Unprotect(protectedValue));
+        secondProtector.Unprotect(protectedValue).ShouldBe("shared-payload");
         database.Verify(db => db.ListRightPush("TokenHandler:DataProtectionKeys", It.IsAny<RedisValue>(), It.IsAny<When>(), It.IsAny<CommandFlags>()), Times.AtLeastOnce);
     }
 

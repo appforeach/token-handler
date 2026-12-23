@@ -23,7 +23,7 @@ public class TokenServiceTests
         var service = CreateService();
         var token = new OpenIdConnectMessage { AccessToken = CreateJwtToken(Now.AddMinutes(10)) };
 
-        Assert.False(service.ShouldRefresh(token));
+        service.ShouldRefresh(token).ShouldBeFalse();
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class TokenServiceTests
         var service = CreateService();
         var token = new OpenIdConnectMessage { AccessToken = CreateJwtToken(Now.AddMinutes(2)) };
 
-        Assert.True(service.ShouldRefresh(token));
+        service.ShouldRefresh(token).ShouldBeTrue();
     }
 
     [Fact]
@@ -66,19 +66,19 @@ public class TokenServiceTests
 
         var refreshed = await service.RefreshAsync(token);
 
-        Assert.NotNull(refreshed);
-        Assert.Equal("new-access-token", refreshed.AccessToken);
-        Assert.Equal("old-refresh-token", refreshed.RefreshToken);
-        Assert.Equal("old-id-token", refreshed.IdToken);
-        Assert.Equal("OldType", refreshed.TokenType);
-        Assert.Equal("openid profile", refreshed.Scope);
-        Assert.Equal("3600", refreshed.ExpiresIn);
-        Assert.Equal("https://example.com/realms/poc/protocol/openid-connect/token", requestUri);
+        refreshed.ShouldNotBeNull();
+        refreshed.AccessToken.ShouldBe("new-access-token");
+        refreshed.RefreshToken.ShouldBe("old-refresh-token");
+        refreshed.IdToken.ShouldBe("old-id-token");
+        refreshed.TokenType.ShouldBe("OldType");
+        refreshed.Scope.ShouldBe("openid profile");
+        refreshed.ExpiresIn.ShouldBe("3600");
+        requestUri.ShouldBe("https://example.com/realms/poc/protocol/openid-connect/token");
         var form = System.Web.HttpUtility.ParseQueryString(requestBody!);
-        Assert.Equal("refresh_token", form["grant_type"]);
-        Assert.Equal("old-refresh-token", form["refresh_token"]);
-        Assert.Equal("client-id", form["client_id"]);
-        Assert.Equal("client-secret", form["client_secret"]);
+        form["grant_type"].ShouldBe("refresh_token");
+        form["refresh_token"].ShouldBe("old-refresh-token");
+        form["client_id"].ShouldBe("client-id");
+        form["client_secret"].ShouldBe("client-secret");
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class TokenServiceTests
 
         var result = await service.RefreshAsync(new OpenIdConnectMessage { RefreshToken = "refresh-token" });
 
-        Assert.Null(result);
+        result.ShouldBeNull();
     }
 
     [Theory]
@@ -104,7 +104,7 @@ public class TokenServiceTests
 
         var result = await service.RefreshAsync(new OpenIdConnectMessage { RefreshToken = "refresh-token" });
 
-        Assert.Null(result);
+        result.ShouldBeNull();
     }
 
     [Fact]
@@ -131,13 +131,13 @@ public class TokenServiceTests
 
         var refreshed = await service.RefreshAsync(token);
 
-        Assert.NotNull(refreshed);
-        Assert.Equal("new-access", refreshed.AccessToken);
-        Assert.Equal("new-refresh", refreshed.RefreshToken);
-        Assert.Equal("new-id", refreshed.IdToken);
-        Assert.Equal("Bearer", refreshed.TokenType);
-        Assert.Equal("openid", refreshed.Scope);
-        Assert.Equal("120", refreshed.ExpiresIn);
+        refreshed.ShouldNotBeNull();
+        refreshed.AccessToken.ShouldBe("new-access");
+        refreshed.RefreshToken.ShouldBe("new-refresh");
+        refreshed.IdToken.ShouldBe("new-id");
+        refreshed.TokenType.ShouldBe("Bearer");
+        refreshed.Scope.ShouldBe("openid");
+        refreshed.ExpiresIn.ShouldBe("120");
     }
 
     [Fact]
@@ -154,13 +154,13 @@ public class TokenServiceTests
 
         var result = await service.RevokeRefreshTokenAsync("refresh-token");
 
-        Assert.True(result);
-        Assert.Equal("https://example.com/realms/poc/protocol/openid-connect/revoke", requestUri);
+        result.ShouldBeTrue();
+        requestUri.ShouldBe("https://example.com/realms/poc/protocol/openid-connect/revoke");
         var form = System.Web.HttpUtility.ParseQueryString(requestBody!);
-        Assert.Equal("refresh-token", form["token"]);
-        Assert.Equal("refresh_token", form["token_type_hint"]);
-        Assert.Equal("client-id", form["client_id"]);
-        Assert.Equal("client-secret", form["client_secret"]);
+        form["token"].ShouldBe("refresh-token");
+        form["token_type_hint"].ShouldBe("refresh_token");
+        form["client_id"].ShouldBe("client-id");
+        form["client_secret"].ShouldBe("client-secret");
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class TokenServiceTests
 
         var result = await service.RevokeRefreshTokenAsync("refresh-token");
 
-        Assert.False(result);
+        result.ShouldBeFalse();
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class TokenServiceTests
 
         var result = await service.RevokeRefreshTokenAsync("refresh-token");
 
-        Assert.False(result);
+        result.ShouldBeFalse();
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class TokenServiceTests
         cancellation.Cancel();
         var service = CreateService(sendAsync: (_, token) => Task.FromCanceled<HttpResponseMessage>(token));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.RevokeRefreshTokenAsync("refresh-token", cancellation.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => service.RevokeRefreshTokenAsync("refresh-token", cancellation.Token));
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class TokenServiceTests
 
         var result = await service.GetAccessToken("session-1");
 
-        Assert.Equal(token.AccessToken, result);
+        result.ShouldBe(token.AccessToken);
         storage.Verify(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -216,7 +216,7 @@ public class TokenServiceTests
 
         var result = await service.GetAccessToken("missing");
 
-        Assert.Null(result);
+        result.ShouldBeNull();
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public class TokenServiceTests
 
         var result = await service.GetAccessToken("session-1");
 
-        Assert.Equal(storedToken.AccessToken, result);
+        result.ShouldBe(storedToken.AccessToken);
         storage.Verify(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -242,7 +242,7 @@ public class TokenServiceTests
 
         var result = await service.GetAccessToken("session-1");
 
-        Assert.Null(result);
+        result.ShouldBeNull();
     }
 
     private static TokenService CreateService(

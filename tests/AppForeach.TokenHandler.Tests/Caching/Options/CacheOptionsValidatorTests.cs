@@ -9,7 +9,7 @@ public class CacheOptionsValidatorTests
     {
         var result = new CacheOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new CacheOptions());
 
-        Assert.True(result.Failed);
-        Assert.Contains("Redis:ConnectionString", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("Redis:ConnectionString", Case.Sensitive);
     }
 }

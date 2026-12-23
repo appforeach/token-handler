@@ -18,6 +18,6 @@ public class LibraryApplicationPartTests
         var feature = new ControllerFeature();
         partManager.PopulateFeature(feature);
 
-        Assert.Empty(feature.Controllers);
+        feature.Controllers.ShouldBeEmpty();
     }
 }

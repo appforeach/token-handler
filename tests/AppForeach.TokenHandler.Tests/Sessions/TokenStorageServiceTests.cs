@@ -27,13 +27,13 @@ public class TokenStorageServiceTests
 
         var id = await store.StoreAsync(response);
 
-        Assert.True(Guid.TryParse(id, out _));
+        Guid.TryParse(id, out _).ShouldBeTrue();
         var actual = await store.GetAsync(id);
-        Assert.Equal(response.AccessToken, actual?.AccessToken);
-        Assert.Equal(response.RefreshToken, actual?.RefreshToken);
-        Assert.Equal(response.IdToken, actual?.IdToken);
-        Assert.Contains(id, await store.GetSessionIdsAsync());
-        Assert.NotNull(distributed.Get("token-handler:token:" + id));
+        (actual?.AccessToken).ShouldBe(response.AccessToken);
+        (actual?.RefreshToken).ShouldBe(response.RefreshToken);
+        (actual?.IdToken).ShouldBe(response.IdToken);
+        (await store.GetSessionIdsAsync()).ShouldContain(id);
+        distributed.Get("token-handler:token:" + id).ShouldNotBeNull();
     }
 
     [Fact]
@@ -48,14 +48,14 @@ public class TokenStorageServiceTests
 
         var id = await store.StoreAsync(new OpenIdConnectMessage { AccessToken = "first", RefreshToken = "first-refresh" });
         var deadline = (await store.GetAsync(id))!.GetParameter(SessionLifecycle.ExpirationParameter);
-        Assert.Equal(now.AddHours(8), DateTimeOffset.Parse(deadline!));
+        DateTimeOffset.Parse(deadline!).ShouldBe(now.AddHours(8));
 
         await store.StoreAsync(id, new OpenIdConnectMessage { AccessToken = "next", RefreshToken = "next-refresh" });
         var updated = await store.GetAsync(id);
-        Assert.Equal(deadline, updated!.GetParameter(SessionLifecycle.ExpirationParameter));
-        Assert.Equal("next-refresh", updated.RefreshToken);
-        Assert.Null(distributed.GetOptions("token-handler:token:" + id)!.AbsoluteExpirationRelativeToNow);
-        Assert.Null(distributed.GetOptions("token-handler:token:" + id)!.AbsoluteExpiration);
+        updated!.GetParameter(SessionLifecycle.ExpirationParameter).ShouldBe(deadline);
+        updated.RefreshToken.ShouldBe("next-refresh");
+        distributed.GetOptions("token-handler:token:" + id)!.AbsoluteExpirationRelativeToNow.ShouldBeNull();
+        distributed.GetOptions("token-handler:token:" + id)!.AbsoluteExpiration.ShouldBeNull();
     }
 
     [Fact]
@@ -67,12 +67,12 @@ public class TokenStorageServiceTests
         var token = new OpenIdConnectMessage { AccessToken = jwt.WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddMinutes(10))) };
 
         await store.StoreAsync("provided", token);
-        Assert.InRange(distributed.GetOptions("token-handler:token:provided")!.AbsoluteExpirationRelativeToNow!.Value, TimeSpan.FromMinutes(14.9), TimeSpan.FromMinutes(15));
+        distributed.GetOptions("token-handler:token:provided")!.AbsoluteExpirationRelativeToNow!.Value.ShouldBeInRange(TimeSpan.FromMinutes(14.9), TimeSpan.FromMinutes(15));
 
         var refreshed = new OpenIdConnectMessage { AccessToken = jwt.WriteToken(new JwtSecurityToken(expires: DateTime.UtcNow.AddMinutes(20))) };
         await store.StoreAsync("provided", refreshed);
-        Assert.InRange(distributed.GetOptions("token-handler:token:provided")!.AbsoluteExpirationRelativeToNow!.Value, TimeSpan.FromMinutes(24.9), TimeSpan.FromMinutes(25));
-        Assert.Equal(refreshed.AccessToken, (await store.GetAsync("provided"))?.AccessToken);
+        distributed.GetOptions("token-handler:token:provided")!.AbsoluteExpirationRelativeToNow!.Value.ShouldBeInRange(TimeSpan.FromMinutes(24.9), TimeSpan.FromMinutes(25));
+        ((await store.GetAsync("provided"))?.AccessToken).ShouldBe(refreshed.AccessToken);
     }
 
     [Theory]
@@ -87,7 +87,7 @@ public class TokenStorageServiceTests
 
         await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = "opaque", ExpiresIn = expiresIn });
 
-        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), distributed.GetOptions("token-handler:token:session")?.AbsoluteExpirationRelativeToNow);
+        (distributed.GetOptions("token-handler:token:session")?.AbsoluteExpirationRelativeToNow).ShouldBe(TimeSpan.FromMinutes(expectedMinutes));
     }
 
     [Theory]
@@ -108,8 +108,8 @@ public class TokenStorageServiceTests
 
         await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = accessToken, ExpiresIn = "600" });
 
-        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), distributed.GetOptions("token-handler:token:session")?.AbsoluteExpirationRelativeToNow);
-        Assert.Equal(accessToken, (await store.GetAsync("session"))?.AccessToken);
+        (distributed.GetOptions("token-handler:token:session")?.AbsoluteExpirationRelativeToNow).ShouldBe(TimeSpan.FromMinutes(expectedMinutes));
+        ((await store.GetAsync("session"))?.AccessToken).ShouldBe(accessToken);
     }
 
     [Fact]
@@ -119,10 +119,10 @@ public class TokenStorageServiceTests
         distributed.Set(TokenStorageService.SessionIndexCacheKey, "null"u8.ToArray(), new DistributedCacheEntryOptions());
         var store = CreateStore(distributed);
 
-        Assert.Empty(await store.GetSessionIdsAsync());
+        (await store.GetSessionIdsAsync()).ShouldBeEmpty();
         await store.StoreAsync("session", new OpenIdConnectMessage { AccessToken = "access" });
 
-        Assert.Equal(new[] { "session" }, await store.GetSessionIdsAsync());
+        (await store.GetSessionIdsAsync()).ShouldBe(new[] { "session" });
     }
 
     [Fact]
@@ -133,8 +133,8 @@ public class TokenStorageServiceTests
 
         await store.RemoveAsync("remove-me");
 
-        Assert.Null(await store.GetAsync("remove-me"));
-        Assert.DoesNotContain("remove-me", await store.GetSessionIdsAsync());
+        (await store.GetAsync("remove-me")).ShouldBeNull();
+        (await store.GetSessionIdsAsync()).ShouldNotContain("remove-me");
     }
 
     [Fact]
@@ -148,10 +148,10 @@ public class TokenStorageServiceTests
 
         await ticketStorage.StoreAsync(sessionId, payload, expiry);
 
-        Assert.Equal(payload, await ticketStorage.GetAsync(sessionId));
-        Assert.Equal(expiry, distributed.LastOptions?.AbsoluteExpiration);
+        (await ticketStorage.GetAsync(sessionId)).ShouldBe(payload);
+        (distributed.LastOptions?.AbsoluteExpiration).ShouldBe(expiry);
         await ticketStorage.RemoveAsync(sessionId);
-        Assert.Null(await ticketStorage.GetAsync(sessionId));
+        (await ticketStorage.GetAsync(sessionId)).ShouldBeNull();
     }
 
     [Fact]
@@ -168,9 +168,9 @@ public class TokenStorageServiceTests
         var store = new SessionStore(new TicketStorageService(cache), Mock.Of<ISessionService>(), protection, TestLockProvider.CreateSessionLocks());
 
         await store.StoreAsync(ticket);
-        Assert.Equal(sessionId, (await store.RetrieveAsync(sessionId))?.Principal.FindFirst(SessionExtensions.SessionIdClaimType)?.Value);
+        ((await store.RetrieveAsync(sessionId))?.Principal.FindFirst(SessionExtensions.SessionIdClaimType)?.Value).ShouldBe(sessionId);
         distributed.Set("token-handler:ticket:" + sessionId, [1], new DistributedCacheEntryOptions { AbsoluteExpiration = DateTimeOffset.UtcNow.AddMinutes(-1) });
-        Assert.Null(await store.RetrieveAsync(sessionId));
+        (await store.RetrieveAsync(sessionId)).ShouldBeNull();
     }
 
     private static TokenStorageService CreateStore(IDistributedCache distributed, IOptions<TokenHandlerOptions>? options = null,
