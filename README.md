@@ -9,6 +9,8 @@ This is a proof of concept application that demonstrates the integration of:
 
 New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOKEN-HANDLER-ONBOARDING.md).
 
+For browser acceptance tests against the real services, see the [E2E test README](tests/AppForeach.TokenHandler.Tests.e2e/README.md).
+
 ## Usage in YAPP projects
 
 In Program.CS of your YAPP project, you can add the token handler as follows:
@@ -285,6 +287,18 @@ await builder.Build().RunAsync();
 ```
 
 Supply the Redis connection string, OIDC authority and client credentials from your host's chosen settings source. The worker extension accepts the same options callback as `AddTokenHandler` and registers its own refresh infrastructure. Its polling interval defaults to one minute and refresh window defaults to five minutes. Set the absolute expiration duration to the same value as the BFF so both expire legacy sessions. Stored deadlines are enforced by both deployments. Set `ExpiringTokensRefreshWorker__Enabled=false` on YARP when using a separate scheduler with the same session store to avoid redundant sweeps. Enable flags apply at startup.
+
+#### Controlled time in the sample
+
+`samples/Poc.TimeMachine` provides a clock and polling delay override for Poc.Yarp. Enable it at startup with the environment variable `TimeMachine__Enabled=true`. It is disabled by default. In an enabled sample, the direct BFF origin (`https://localhost:5198` in Compose) accepts these requests:
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/TimeMachine/time` | Read effective UTC time, whether it is overridden, and the next pending delay deadline. |
+| PUT | `/TimeMachine/time` | Fix time at the supplied JSON datetime, for example `{"utcNow":"2026-12-23T12:30:00Z"}`. Advancing past a pending delay wakes the refresh worker. |
+| DELETE | `/TimeMachine/time` | Restore system time and normal polling. |
+
+The clock is shared by the sample host's sessions. Use it for controlled development and [E2E testing](docs/E2E-TESTING.md). Keycloak, Redis retention, authentication and downstream APIs use their actual clocks.
 
 ## Token service and session storage
 

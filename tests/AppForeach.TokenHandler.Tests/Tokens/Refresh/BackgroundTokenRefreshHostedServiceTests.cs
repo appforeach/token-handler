@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Configuration;
+using AppForeach.TokenHandler.Tokens;
 using AppForeach.TokenHandler.Tokens.Refresh;
 using AppForeach.TokenHandler.Tokens.Refresh.Options;
 using System.Diagnostics;
@@ -103,7 +104,7 @@ public class BackgroundTokenRefreshHostedServiceTests
         new(refresh, Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions
         {
             BackgroundRefreshOptions = new BackgroundRefreshOptions { Enabled = true, PollingIntervalInMinutes = interval }
-        }));
+        }), new DateTimeProvider());
 
     [Fact]
     public void Constructor_StoresDependencies_WhenValidParametersProvided()

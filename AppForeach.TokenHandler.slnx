@@ -34,6 +34,7 @@
     <Project Path="samples/Poc.Api/Poc.Api.csproj" />
     <Project Path="samples/Poc.BackgroundWorker/Poc.BackgroundWorker.csproj" />
     <Project Path="samples/Poc.InternalApi/Poc.InternalApi.csproj" />
+    <Project Path="samples/Poc.TimeMachine/Poc.TimeMachine.csproj" />
     <Project Path="samples/Poc.Yarp/Poc.Yarp.csproj" />
   </Folder>
   <Folder Name="/src/">
@@ -41,6 +42,7 @@
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/AppForeach.TokenHandler.Tests.e2e/AppForeach.TokenHandler.Tests.e2e.csproj" />
     <Project Path="tests/AppForeach.TokenHandler.Tests/AppForeach.TokenHandler.Tests.csproj" />
   </Folder>
 </Solution>

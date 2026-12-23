@@ -127,6 +127,7 @@ services:
       - FrontEnd__RedirectAfterLogout=https://localhost:3000
       - ReverseProxy__Clusters__apiCluster__Destinations__destination1__Address=http://api:8080
       - Redis__ConnectionString=redis:6379
+      - TimeMachine__Enabled=${TimeMachine__Enabled:-false}
     depends_on:
       keycloak:
         condition: service_healthy
@@ -146,6 +147,8 @@ services:
     ports:
       - "80:80"
       - "3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - poc-network
 

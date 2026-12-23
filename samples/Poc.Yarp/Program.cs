@@ -1,12 +1,16 @@
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Tokens.Options;
 using AppForeach.TokenHandler.Tokens.Refresh.Options;
+using Poc.TimeMachine;
 
 internal class Program
 {
     private static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        var timeMachineEnabled = builder.Configuration.GetValue<bool>("TimeMachine:Enabled");
+        if (timeMachineEnabled)
+            builder.Services.AddTimeMachine();
 
         // Add services to the container.
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -114,6 +118,9 @@ internal class Program
         // Swaps the session cookie for the access token and maps /TokenHandler/login, /logout, /userinfo;
         // their fixed segments win over the proxy's catch-all route.
         app.UseTokenHandler();
+
+        if (timeMachineEnabled)
+            app.MapTimeMachineEndpoints();
 
         app.MapReverseProxy();
 

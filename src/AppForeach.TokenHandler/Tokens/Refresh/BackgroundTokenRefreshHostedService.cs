@@ -6,7 +6,8 @@ namespace AppForeach.TokenHandler.Tokens.Refresh;
 
 internal sealed class BackgroundTokenRefreshHostedService(
     IBackgroundTokenRefreshService backgroundTokenRefreshService,
-    IOptions<TokenHandlerOptions> options) : BackgroundService
+    IOptions<TokenHandlerOptions> options,
+    IDateTimeProvider dateTimeProvider) : BackgroundService
 {
     private TimeSpan PollingInterval => options.Value.BackgroundRefreshOptions.PollingIntervalInMinutes;
 
@@ -26,7 +27,7 @@ internal sealed class BackgroundTokenRefreshHostedService(
         while (!stoppingToken.IsCancellationRequested)
         {
             await backgroundTokenRefreshService.HandleAsync(stoppingToken);
-            await Task.Delay(PollingInterval, stoppingToken);
+            await dateTimeProvider.DelayAsync(PollingInterval, stoppingToken);
         }
     }
 }
