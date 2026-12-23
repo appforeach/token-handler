@@ -1,6 +1,6 @@
 # E2E tests
 
-These tests run against the sample frontend, YARP BFF, Keycloak, Redis and protected API in the repository's Docker Compose stack.
+The E2E project contains 13 browser cases and 12 direct Redis service cases. The tests run against the repository's Docker Compose stack with the sample frontend, YARP BFF, Keycloak, Redis, protected API and Internal API. Direct storage and locking scenarios require only Redis.
 
 ## 1. Start the local stack
 
@@ -25,6 +25,8 @@ docker compose ps
 Enabling TimeMachine before starting Compose lets the refresh test advance the BFF clock and trigger the background worker immediately. The standard sample polling interval and refresh window apply.
 
 The frontend is available at `https://localhost:3000/`. The seeded Keycloak credentials are `test@example.com` and `test123`.
+
+The role assertion expects the `bff` client to include realm roles in the ID token's `roles` claim. If using a persisted realm created before the mapper was added, see the [realm setup instructions](../../docs/E2E-TESTING.md#prepare-the-environment).
 
 To check that TimeMachine is enabled, query the BFF directly.
 
@@ -62,6 +64,33 @@ Run only the background token refresh test.
 
 ```powershell
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker"
+```
+
+Run the browser persistence checks, including invalid cookies, missing persisted session records and survival across a BFF restart.
+
+```cmd
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~SessionPersistenceTests"
+```
+
+The missing-record scenarios freeze the BFF clock so the background worker cannot remove the test session before the unauthorized requests are checked. They remove only their own ticket or token record and restore system time during cleanup.
+
+Run only the reload and restart scenario on the running repository Compose stack. It briefly interrupts YARP, waits for readiness, and uses the existing browser cookie to verify session persistence.
+
+```cmd
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~Session_SurvivesBrowserReloadAndBffRestart"
+```
+
+Run the authenticated and anonymous Internal API scenarios.
+
+```cmd
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~LifecycleTests.InternalApi_"
+```
+
+Run the direct Redis service integration tests with only Redis running. These tests use database 1 of the standard Compose Redis instance and remove their own test sessions during cleanup. Chromium and YARP are unnecessary for this filter.
+
+```cmd
+docker compose up -d --wait redis
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~AppForeach.TokenHandler.Tests.e2e.Services."
 ```
 
 ## 4. Debug locally

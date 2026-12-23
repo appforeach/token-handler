@@ -104,11 +104,11 @@ The frontend MUST expose unique HTML IDs for Login, Logout, Get User Info, BFF A
 
 ### Requirement: Scenarios are isolated and failures are diagnosable
 
-The six acceptance tests MUST run independently using a fresh browser context per test, without shared authenticated browser state or test-order dependencies. Execution MUST use bounded navigation and response waits. Failures MUST retain browser diagnostics, and the documented procedure MUST allow collection of service logs.
+Acceptance tests MUST run independently using a fresh browser context per test, without shared authenticated browser state or test-order dependencies. Execution MUST use bounded navigation and response waits. Controlled-time scenarios MUST run sequentially with the other scenarios and restore system time after execution. Failures MUST retain browser diagnostics, and the documented procedure MUST allow collection of service logs.
 
 #### Scenario: Run one acceptance test
 
-- **WHEN** a developer selects any one of the six tests
+- **WHEN** a developer selects any acceptance test
 - **THEN** it establishes its own authentication preconditions and runs without earlier tests
 
 #### Scenario: A browser scenario fails
@@ -125,3 +125,39 @@ The E2E project MUST provide a documented command for explicit execution. The or
 - **GIVEN** the E2E stack is stopped and browser binaries are unavailable
 - **WHEN** a developer runs the existing ordinary solution test command
 - **THEN** browser acceptance tests are not executed and do not cause dependency failures
+
+### Requirement: Controlled-time E2E exercises proactive token refresh
+
+The E2E suite MUST exercise the running hosted refresh scheduler using the TimeMachine REST API and real Keycloak and Redis in the standard Compose stack. It MUST establish a fresh browser session, use its actual token expiration to advance time through the configured refresh window, and verify the persisted access token changes for that same session while authenticated API access continues.
+
+#### Scenario: An access token outside the proactive refresh window
+- **GIVEN** a freshly logged-in browser session whose access token is outside the configured refresh window
+- **AND** the TimeMachine clock is fixed and the hosted scheduler is waiting
+- **WHEN** time is advanced to a scheduled poll that remains outside the refresh window and that cycle completes
+- **THEN** the session's stored access token is unchanged
+
+#### Scenario: An access token enters the proactive refresh window
+- **GIVEN** the same logged-in session and its original access token
+- **WHEN** the clock is advanced to a scheduled poll within the refresh window and the hosted scheduler completes the cycle
+- **THEN** a fresh access token issued by Keycloak is persisted under the original session ID within a bounded wait
+- **AND** the logged-in browser can still access the protected downstream API with HTTP 200
+- **AND** the refresh is observed before making the subsequent protected request
+
+### Requirement: Controlled-time execution has explicit clock boundaries and cleanup
+
+The E2E harness MUST document enabling TimeMachine and use the sample's standard refresh window and polling interval. The test MUST keep Keycloak, Redis expiration and framework authentication on their actual clocks, identify its own session, and reset the virtual clock after each controlled-time scenario, including failure paths.
+
+#### Scenario: Run the refresh scenario on a configured stack
+- **WHEN** a developer runs the refresh scenario on the documented standard Compose configuration
+- **THEN** the scenario waits for TimeMachine readiness using a bounded timeout
+- **AND** virtual time advances allow a poll both outside and inside the initial token's refresh window using the sample's standard timing settings
+- **AND** it advances time through the REST API without waiting for the real token lifetime or polling interval to elapse
+
+#### Scenario: TimeMachine is unavailable
+- **WHEN** the controlled-time scenario runs without a reachable enabled clock endpoint
+- **THEN** it reports an actionable configuration or readiness failure within the configured timeout
+
+#### Scenario: Refresh verification fails
+- **WHEN** an assertion, clock operation or refresh verification fails
+- **THEN** the scenario attempts to restore system time in cleanup and reports any cleanup failure
+- **AND** it retains the normal E2E diagnostics without recording raw access or refresh token values

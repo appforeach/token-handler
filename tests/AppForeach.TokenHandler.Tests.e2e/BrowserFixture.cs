@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using AppForeach.TokenHandler.Tests.e2e.Sessions;
 using System.Net;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
@@ -78,16 +79,33 @@ public sealed class BrowserFixture : IAsyncLifetime
         {
             try
             {
-                await context.CloseAsync();
+                if (scenario is not null)
+                    await scenario.DisposeAsync();
             }
-            catch (Exception exception) when (failure is not null)
+            catch (Exception exception)
             {
-                output.WriteLine($"Browser cleanup failed: {exception.Message}");
+                if (failure is null)
+                {
+                    failure = exception;
+                    throw;
+                }
+                output.WriteLine($"Session cleanup failed: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    await context.CloseAsync();
+                }
+                catch (Exception exception) when (failure is not null)
+                {
+                    output.WriteLine($"Browser cleanup failed: {exception.Message}");
+                }
             }
         }
     }
 
-    private async Task WaitForServicesAsync()
+    internal async Task WaitForServicesAsync()
     {
         using var handler = new HttpClientHandler
         {
@@ -102,7 +120,8 @@ public sealed class BrowserFixture : IAsyncLifetime
             (Name: "frontend", Url: BaseUrl, Expected: HttpStatusCode.OK),
             (Name: "BFF gateway", Url: new Uri(BaseUrl, "gateway/TokenHandler/userinfo"), Expected: HttpStatusCode.Unauthorized),
             (Name: "Keycloak discovery", Url: new Uri(Authority, ".well-known/openid-configuration"), Expected: HttpStatusCode.OK),
-            (Name: "protected API", Url: ReadUrl("E2E_API_URL", "http://localhost:5149/weatherforecast"), Expected: HttpStatusCode.Unauthorized)
+            (Name: "protected API", Url: ReadUrl("E2E_API_URL", "http://localhost:5149/weatherforecast"), Expected: HttpStatusCode.Unauthorized),
+            (Name: "protected Internal API", Url: new Uri("http://localhost:7200/InternalData"), Expected: HttpStatusCode.Unauthorized)
         };
         var pending = probes.ToDictionary(probe => probe.Name, _ => "not checked");
         try
@@ -156,7 +175,7 @@ public sealed class BrowserFixture : IAsyncLifetime
     }
 }
 
-internal sealed class BrowserScenario
+internal sealed class BrowserScenario : IAsyncDisposable
 {
     private readonly BrowserFixture _fixture;
     private readonly ConcurrentQueue<string> _events = new();
@@ -179,9 +198,12 @@ internal sealed class BrowserScenario
     internal IBrowserContext Context { get; }
     internal IPage Page { get; }
     internal string FrontendUrl => _fixture.BaseUrl.AbsoluteUri;
+    internal RedisSessionReader Sessions { get; } = new();
+    private string? _sessionId;
 
-    internal async Task LoginAsync()
+    internal async Task<string> LoginAsync()
     {
+        var existingSessions = await Sessions.ReadSessionIdsAsync();
         await Page.Locator("#login-button").ClickAsync();
         await Page.WaitForURLAsync(url =>
         {
@@ -195,6 +217,21 @@ internal sealed class BrowserScenario
         await Page.Locator("#kc-login").ClickAsync();
         await returned;
         await Page.Locator("#login-button").WaitForAsync();
+        _sessionId = await Sessions.IdentifyNewSessionAsync(existingSessions);
+        return _sessionId;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_sessionId is not null)
+                await Sessions.RemoveSessionAsync(_sessionId);
+        }
+        finally
+        {
+            await Sessions.DisposeAsync();
+        }
     }
 
     internal Task<IResponse> ClickForResponseAsync(string selector, string path) =>

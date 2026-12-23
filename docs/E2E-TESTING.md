@@ -1,6 +1,6 @@
-# Browser acceptance tests
+# E2E and service integration tests
 
-`tests/AppForeach.TokenHandler.Tests.e2e` tests the library through the sample frontend and Poc.Yarp using real Keycloak, Redis, and Poc.Api. It uses .NET 10, xUnit, Shouldly, and Playwright Chromium. Run the E2E project against the standard sample stack.
+`tests/AppForeach.TokenHandler.Tests.e2e` tests the library through the sample frontend and Poc.Yarp using real Keycloak, Redis, Poc.Api and Poc.InternalApi. It also exercises the production Redis storage and locking services directly. It uses .NET 10, xUnit, Shouldly, and Playwright Chromium. Run the full E2E project against the standard sample stack.
 
 ## Prepare the environment
 
@@ -16,9 +16,11 @@ docker compose ps
 
 The realm is imported from `.keycloak/realms` when Postgres is fresh. Its seeded credentials are `test@example.com` / `test123` (username `test`). Browser tests share the development realm and Redis data, and use fresh browser contexts. Keep the seeded account available and avoid using it in concurrent manual sessions.
 
+The role assertion requires the seeded user's `user` realm role and the BFF's `realm-roles-mapper` from `poc-realm.json`. For an existing realm imported before this mapper was added, use the Keycloak admin console under Clients > bff > Client scopes > bff-dedicated > Mappers. Add a User Realm Role mapper named `realm-roles-mapper` with claim name `roles`, multivalued String, and ID token inclusion enabled. Then retry with a fresh login.
+
 The browser reaches `https://localhost:3000/`, then nginx forwards `/gateway` through `https://host.docker.internal:5198`. The standard Compose file uses bridge networking, host-published ports and the `host-gateway` mapping. Keycloak advertises `http://localhost:8080/realms/poc`; backchannels use service addresses. The login and logout callbacks remain `/gateway/signin-oidc` and `/gateway/signout-callback-oidc`. Browser contexts accept the repository's development TLS certificate.
 
-Compose waits for infrastructure healthchecks. The browser fixture waits up to 60 seconds for the frontend, gateway, API and Keycloak discovery from the host, with three-second request timeouts and a target-specific error if a dependency is unavailable. A 401 is the expected readiness response for a protected route; successful authentication is checked by the tests. Background refresh remains enabled. The refresh scenario also checks the enabled TimeMachine endpoint and reads the real Redis session index before logging in.
+Compose waits for infrastructure healthchecks. The browser fixture waits up to 60 seconds for the frontend, gateway, API, Internal API (`http://localhost:7200/InternalData`) and Keycloak discovery from the host, with three-second request timeouts and a target-specific error if a dependency is unavailable. A 401 is the expected readiness response for a protected route. Background refresh remains enabled. The refresh and missing-record scenarios also check the enabled TimeMachine endpoint, and the browser login helper reads the real Redis session index before logging in.
 
 ## Build and run
 
@@ -43,19 +45,26 @@ Run a single independent scenario:
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~Login_ReturnsToFrontendWithSession"
 ```
 
-All seven tests use a fresh browser context and establish their own login preconditions through the UI. They run sequentially because same-user logout can affect identity-provider sessions and the TimeMachine clock is shared by the sample BFF. The browser process is shared and disposed with the fixture; no authenticated browser state is shared.
+The E2E project contains 13 browser cases and 12 direct Redis service cases. Browser tests use fresh contexts and establish their own login preconditions through the UI. All cases run sequentially because same-user logout can affect identity-provider sessions, TimeMachine is shared by the sample BFF, and the restart scenario temporarily interrupts YARP. Each browser scenario removes its own identified session records in cleanup.
 
 | Test | Contract |
 | --- | --- |
-| `Login_ReturnsToFrontendWithSession` | Login button, Keycloak credentials, redirect back, secure HttpOnly cookie, profile access. |
+| `Login_ReturnsToFrontendWithSession` | Login, session cookie attributes, profile access, persisted ticket, complete token response and session index, with tokens absent from browser storage. |
 | `UserInfo_WithoutLogin_ReturnsUnauthorized` | Exact 401, no redirect, visible no-session message. |
-| `UserInfo_WithLogin_ReturnsProfile` | 200, username/email JSON and displayed profile. |
+| `UserInfo_WithLogin_ReturnsProfile` | 200, username/email and realm roles in JSON and displayed profile. |
 | `BffApi_WithoutLogin_ReturnsUnauthorized` | Exact 401 and displayed failure. |
 | `BffApi_WithLogin_ReturnsWeather` | 200, nonempty weather array with expected field types and displayed response. |
-| `Logout_AfterLogin_RemovesAccessToBothEndpoints` | Login, logout POST, redirect back, cookie removal, then both protected endpoints return 401. |
-| `AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker` | Login, virtual polling outside and inside the refresh window, token replacement in Redis for the original session, and successful protected API access. |
+| `InternalApi_WithoutLogin_ReturnsUnauthorized` | Exact 401, no redirect and displayed failure from the Internal API control. |
+| `InternalApi_WithLogin_ReturnsInternalData` | 200, nonempty internal data array with expected field types and displayed response. |
+| `Logout_AfterLogin_RemovesAccessToBothEndpoints` | Logout, removal of browser cookie and Redis session records, and HTTP 401 even when the previous cookie is replayed. |
+| `AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker` | Virtual polling outside and inside the refresh window, updated token response under the original session ID, and protected API access. |
+| `InvalidCookie_RejectsBothProtectedEndpoints` | Browser presents an invalid session cookie and both protected endpoints return HTTP 401. |
+| `MissingSessionRecord_RejectsBothProtectedEndpoints` | Two cases remove either the authenticated session's Redis ticket or token response and verify both protected endpoints return HTTP 401. |
+| `Session_SurvivesBrowserReloadAndBffRestart` | Browser reload and a restart of YARP preserve the original session and its access to userinfo and the protected API. |
 
-Each interaction registers its HTTP response wait before clicking. UI results are polled within the configured timeout. The refresh scenario derives its virtual time from the actual access token expiration and verifies token replacement without logging token values. Userinfo is `/gateway/TokenHandler/userinfo` and the API route is `/gateway/weatherforecast`.
+The restart scenario runs `docker compose restart yarp` from the repository checkout and waits for service readiness. It briefly interrupts the BFF while Keycloak and Redis continue running. Execute this scenario on the dedicated local development stack. Select it with `--filter "FullyQualifiedName~Session_SurvivesBrowserReloadAndBffRestart"`.
+
+Each interaction registers its HTTP response wait before clicking. UI results are polled within the configured timeout. The refresh scenario derives its virtual time from the actual access token expiration and verifies token replacement without logging token values. Userinfo is `/gateway/TokenHandler/userinfo`, the weather API route is `/gateway/weatherforecast`, and the Internal API chain uses `/gateway/InternalDataProxy`.
 
 For anonymous access, no redirect means HTTP 401 with no request redirect chain and no browser navigation. Cookie authentication can still include a `Location` header on that 401; its presence alone is not a redirect.
 
@@ -67,12 +76,27 @@ The sample exposes these stable HTML IDs:
 | `logout-button` | Logout control |
 | `userinfo-button` | Profile request control |
 | `bff-api-button` | Weather API request control |
+| `internal-api-button` | Internal API request control |
 | `userinfo-result` | Always-present profile result panel |
 | `bff-api-result` | Always-present weather result panel |
+| `internal-api-result` | Always-present Internal API result panel |
 
 Tests use those IDs; Keycloak interaction uses its existing `username`, `password`, and `kc-login` IDs. Layout and button wording are not selectors.
 
 ## Configuration and diagnostics
+
+The E2E project also has real Redis service integration tests under `Services`. They use independent production service providers, test token and ticket storage, TTLs, session removal, and distributed locks, and connect to `localhost:6379` with logical database 1. They need only the Redis service and do not initialize Playwright. Each test tracks and removes its own sessions.
+
+```powershell
+docker compose up -d --wait redis
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --filter "FullyQualifiedName~AppForeach.TokenHandler.Tests.e2e.Services."
+```
+
+| Test class | Cases | Coverage |
+| --- | ---: | --- |
+| `TokenStorageTests` | 4 | Complete token round trip, cross-provider index and update, removal, JWT and response lifetime TTLs. |
+| `TicketStorageTests` | 3 | Ticket storage and renewal, independent expiry, full session removal. |
+| `SessionLockTests` | 5 | Session and index lock contention, cancellation and reacquisition, concurrent index mutations. |
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
@@ -123,7 +147,7 @@ The scenario freezes the BFF clock at its current UTC time, logs in, identifies 
 
 The sample's `IDateTimeProvider` controls token-handler time comparisons and the scheduler's delays. Keycloak token issuance, Redis TTLs, framework authentication clocks, downstream JWT validation, and browser cookies continue to follow real time. Clock commands use the direct BFF origin and require `TimeMachine__Enabled=true`. The clock is shared by all sessions in that BFF. For manual investigation, use `GET /TimeMachine/time` to read `utcNow`, `isOverridden` and `nextDelayDueUtc`, `PUT /TimeMachine/time` with a JSON datetime including the UTC offset, and `DELETE /TimeMachine/time` to reset. The repository's development TLS certificate applies to the direct BFF origin as well.
 
-To run only the original six lifecycle scenarios on the default sample configuration, disable TimeMachine and recreate YARP:
+To run the eight lifecycle scenarios on the default sample configuration, disable TimeMachine and recreate YARP:
 
 ```powershell
 $env:TimeMachine__Enabled = 'false'
