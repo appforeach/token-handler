@@ -14,6 +14,14 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) rest
 
 Domain terms (session ID, session index, audience, refresh window, etc.) are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md); keep it updated when introducing or renaming a concept.
 
+## Test conventions
+
+- Use the Context pattern when multiple tests repeat substantial setup (service providers, mocks, options, clocks, storage or HTTP handlers). Start with a focused context class that supplies sensible defaults, then customize only the dependencies or configuration relevant to each scenario.
+- Create a fresh context for each test. The context owns and disposes resources it creates, including service providers, scopes and HTTP clients. Keep mutable state isolated between tests.
+- Keep scenario-specific inputs, actions, assertions and mock verifications visible in the test. Expose relevant dependencies and configuration through the context so tests can express their own behavior directly.
+- Keep a context private to its test class when it has a single consumer. Reuse an existing context or helper when appropriate, and use direct setup for simple tests that do not benefit from a context.
+- See `SharedSessionContext` in `SharedSessionStorageTests` and `OidcEventsContext` in `TokenHandlerOpenIdConnectEventsTests` for examples.
+
 ## Commands
 
 ```powershell
