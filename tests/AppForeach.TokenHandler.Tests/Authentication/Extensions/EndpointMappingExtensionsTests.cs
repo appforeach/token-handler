@@ -23,8 +23,8 @@ public class EndpointMappingExtensionsTests
     {
         var endpoint = FindEndpoint(MapEndpoints(), name);
 
-        Assert.Equal(expectedRoute, endpoint.RoutePattern.RawText);
-        Assert.Equal(expectedMethods, endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods);
+        endpoint.RoutePattern.RawText.ShouldBe(expectedRoute);
+        (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods).ShouldBe(expectedMethods);
     }
 
     [Fact]
@@ -38,9 +38,9 @@ public class EndpointMappingExtensionsTests
             options.UserInfoPath = "me";
         });
 
-        Assert.Equal("/bff/sign-in", FindEndpoint(endpoints, "bff.sign-in").RoutePattern.RawText);
-        Assert.Equal("/bff/signout", FindEndpoint(endpoints, "bff.signout").RoutePattern.RawText);
-        Assert.Equal("/bff/me", FindEndpoint(endpoints, "bff.me").RoutePattern.RawText);
+        FindEndpoint(endpoints, "bff.sign-in").RoutePattern.RawText.ShouldBe("/bff/sign-in");
+        FindEndpoint(endpoints, "bff.signout").RoutePattern.RawText.ShouldBe("/bff/signout");
+        FindEndpoint(endpoints, "bff.me").RoutePattern.RawText.ShouldBe("/bff/me");
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class EndpointMappingExtensionsTests
     {
         var endpoints = MapEndpoints(options => options.LogoutPath = "/signed-out/");
 
-        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.signed-out"));
+        FindEndpoint(endpoints, "TokenHandler.signed-out").ShouldNotBeNull();
     }
 
     [Fact]
@@ -56,14 +56,12 @@ public class EndpointMappingExtensionsTests
     {
         var endpoints = MapEndpoints();
 
-        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.login").Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.NotNull(FindEndpoint(endpoints, "TokenHandler.logout").Metadata.GetMetadata<IAllowAnonymous>());
+        FindEndpoint(endpoints, "TokenHandler.login").Metadata.GetMetadata<IAllowAnonymous>().ShouldNotBeNull();
+        FindEndpoint(endpoints, "TokenHandler.logout").Metadata.GetMetadata<IAllowAnonymous>().ShouldNotBeNull();
 
         var userInfo = FindEndpoint(endpoints, "TokenHandler.userinfo");
-        Assert.Null(userInfo.Metadata.GetMetadata<IAllowAnonymous>());
-        Assert.Contains(
-            userInfo.Metadata.GetOrderedMetadata<AuthorizationPolicy>(),
-            policy => policy.AuthenticationSchemes.SequenceEqual([Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme]));
+        userInfo.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull();
+        userInfo.Metadata.GetOrderedMetadata<AuthorizationPolicy>().ShouldContain(policy => policy.AuthenticationSchemes.SequenceEqual(new[] { Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme }));
     }
 
     [Fact]
@@ -111,7 +109,7 @@ public class EndpointMappingExtensionsTests
     {
         var endpoints = MapEndpoints(options => options.RoutePrefix = routePrefix);
 
-        Assert.NotNull(FindEndpoint(endpoints, expectedName));
+        FindEndpoint(endpoints, expectedName).ShouldNotBeNull();
     }
 
     [Theory]
@@ -120,12 +118,10 @@ public class EndpointMappingExtensionsTests
     [InlineData("/TokenHandler/userinfo", new[] { "POST", "PUT", "PATCH", "DELETE", "HEAD" })]
     public void UseTokenHandler_MapsTheOtherMethodsToAnUnnamedAnonymousEndpoint(string route, string[] otherMethods)
     {
-        var notAllowed = Assert.Single(
-            MapEndpoints(),
-            endpoint => endpoint.RoutePattern.RawText == route && endpoint.Metadata.GetMetadata<IEndpointNameMetadata>() is null);
+        var notAllowed = MapEndpoints().Where(endpoint => endpoint.RoutePattern.RawText == route && endpoint.Metadata.GetMetadata<IEndpointNameMetadata>() is null).ShouldHaveSingleItem();
 
-        Assert.Equal(otherMethods, notAllowed.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods);
-        Assert.NotNull(notAllowed.Metadata.GetMetadata<IAllowAnonymous>());
+        (notAllowed.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods).ShouldBe(otherMethods);
+        notAllowed.Metadata.GetMetadata<IAllowAnonymous>().ShouldNotBeNull();
     }
 
     [Theory]
@@ -135,22 +131,22 @@ public class EndpointMappingExtensionsTests
     [InlineData("login", "logout", " ", "TokenHandlerOptions.EndpointOptions.UserInfoPath")]
     public void UseTokenHandler_WithEmptyOrClashingPaths_Throws(string loginPath, string logoutPath, string userInfoPath, string expectedSettings)
     {
-        var exception = Assert.Throws<OptionsValidationException>(() => MapEndpoints(options =>
+        var exception = Should.Throw<OptionsValidationException>(() => MapEndpoints(options =>
         {
             options.LoginPath = loginPath;
             options.LogoutPath = logoutPath;
             options.UserInfoPath = userInfoPath;
-        }));
+        })).ShouldBeOfType<OptionsValidationException>();
 
-        Assert.Contains(expectedSettings, exception.Message);
+        exception.Message.ShouldContain(expectedSettings, Case.Sensitive);
     }
 
     [Fact]
     public void UseTokenHandler_WithNullPrefix_Throws()
     {
-        var exception = Assert.Throws<OptionsValidationException>(() => MapEndpoints(options => options.RoutePrefix = null!));
+        var exception = Should.Throw<OptionsValidationException>(() => MapEndpoints(options => options.RoutePrefix = null!)).ShouldBeOfType<OptionsValidationException>();
 
-        Assert.Contains("TokenHandlerOptions.EndpointOptions.RoutePrefix", exception.Message);
+        exception.Message.ShouldContain("TokenHandlerOptions.EndpointOptions.RoutePrefix", Case.Sensitive);
     }
 
     [Fact]
@@ -168,13 +164,13 @@ public class EndpointMappingExtensionsTests
         });
         using var app = builder.Build();
 
-        var exception = Assert.Throws<OptionsValidationException>(() => app.UseTokenHandler());
+        var exception = Should.Throw<OptionsValidationException>(() => app.UseTokenHandler()).ShouldBeOfType<OptionsValidationException>();
 
-        Assert.Contains("Redis:ConnectionString", exception.Message);
+        exception.Message.ShouldContain("Redis:ConnectionString", Case.Sensitive);
     }
 
     private static RouteEndpoint FindEndpoint(IReadOnlyList<RouteEndpoint> endpoints, string name) =>
-        Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
+        endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name).ShouldHaveSingleItem();
 
     private static List<RouteEndpoint> MapEndpoints(Action<EndpointOptions>? configure = null)
     {

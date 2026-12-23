@@ -30,9 +30,9 @@ public class BackgroundTokenRefreshHostedServiceTests
         var refresh = new Mock<IBackgroundTokenRefreshService>();
         using var scheduler = CreateScheduler(refresh.Object, TimeSpan.FromSeconds(seconds));
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => scheduler.StartAsync(CancellationToken.None));
+        var exception = (await Should.ThrowAsync<InvalidOperationException>(() => scheduler.StartAsync(CancellationToken.None))).ShouldBeOfType<InvalidOperationException>();
 
-        Assert.Contains("PollingInterval", exception.Message);
+        exception.Message.ShouldContain("PollingInterval", Case.Sensitive);
         refresh.Verify(service => service.HandleAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -66,11 +66,11 @@ public class BackgroundTokenRefreshHostedServiceTests
         {
             await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await Task.Delay(interval + interval);
-            Assert.Equal(1, Volatile.Read(ref calls));
+            Volatile.Read(ref calls).ShouldBe(1);
             elapsed.Restart();
             firstFinished.TrySetResult();
             await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.True(elapsed.Elapsed >= interval - TimeSpan.FromMilliseconds(15));
+            elapsed.Elapsed.ShouldBeGreaterThanOrEqualTo(interval - TimeSpan.FromMilliseconds(15));
         }
         finally
         {
@@ -95,7 +95,7 @@ public class BackgroundTokenRefreshHostedServiceTests
         var receivedToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await scheduler.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.True(receivedToken.IsCancellationRequested);
+        receivedToken.IsCancellationRequested.ShouldBeTrue();
         refresh.Verify(service => service.HandleAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -113,7 +113,7 @@ public class BackgroundTokenRefreshHostedServiceTests
         using var worker = CreateScheduler(mockService.Object, TimeSpan.FromMinutes(1));
 
         // Assert
-        Assert.NotNull(worker);
+        worker.ShouldNotBeNull();
     }
 
     [Fact]
@@ -125,9 +125,9 @@ public class BackgroundTokenRefreshHostedServiceTests
         using var cts = new CancellationTokenSource();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await worker.StartAsync(cts.Token));
-        Assert.Equal($"{nameof(BackgroundTokenRefreshHostedService)}:PollingInterval must be greater than zero.", exception.Message);
+        var exception = (await Should.ThrowAsync<InvalidOperationException>(
+            async () => await worker.StartAsync(cts.Token))).ShouldBeOfType<InvalidOperationException>();
+        exception.Message.ShouldBe($"{nameof(BackgroundTokenRefreshHostedService)}:PollingInterval must be greater than zero.");
     }
 
     [Fact]
@@ -139,9 +139,9 @@ public class BackgroundTokenRefreshHostedServiceTests
         using var cts = new CancellationTokenSource();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await worker.StartAsync(cts.Token));
-        Assert.Equal($"{nameof(BackgroundTokenRefreshHostedService)}:PollingInterval must be greater than zero.", exception.Message);
+        var exception = (await Should.ThrowAsync<InvalidOperationException>(
+            async () => await worker.StartAsync(cts.Token))).ShouldBeOfType<InvalidOperationException>();
+        exception.Message.ShouldBe($"{nameof(BackgroundTokenRefreshHostedService)}:PollingInterval must be greater than zero.");
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class BackgroundTokenRefreshHostedServiceTests
         await worker.StopAsync(CancellationToken.None);
 
         // Assert
-        Assert.True(callCount >= 3, $"Expected at least 3 calls, but got {callCount}");
+        callCount.ShouldBeGreaterThanOrEqualTo(3, $"Expected at least 3 calls, but got {callCount}");
         mockService.Verify(s => s.HandleAsync(It.IsAny<CancellationToken>()), Times.AtLeast(3));
     }
 
@@ -250,7 +250,7 @@ public class BackgroundTokenRefreshHostedServiceTests
         }
 
         // Assert
-        Assert.NotNull(receivedToken);
+        receivedToken.ShouldNotBeNull();
         mockService.Verify(s => s.HandleAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce());
     }
 
@@ -282,12 +282,11 @@ public class BackgroundTokenRefreshHostedServiceTests
         await worker.StopAsync(CancellationToken.None);
 
         // Assert
-        Assert.True(callTimes.Count >= 2, $"Expected at least 2 calls, but got {callTimes.Count}");
+        callTimes.Count.ShouldBeGreaterThanOrEqualTo(2, $"Expected at least 2 calls, but got {callTimes.Count}");
         if (callTimes.Count >= 2)
         {
             var timeBetweenCalls = callTimes[1] - callTimes[0];
-            Assert.True(timeBetweenCalls >= pollingInterval,
-                $"Time between calls ({timeBetweenCalls.TotalMilliseconds}ms) should be >= polling interval ({pollingInterval.TotalMilliseconds}ms)");
+            timeBetweenCalls.ShouldBeGreaterThanOrEqualTo(pollingInterval, $"Time between calls ({timeBetweenCalls.TotalMilliseconds}ms) should be >= polling interval ({pollingInterval.TotalMilliseconds}ms)");
         }
     }
 }

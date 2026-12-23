@@ -9,11 +9,11 @@ public class TokenHandlerOptionsTests
     {
         var options = new TokenHandlerOptions();
 
-        Assert.Equal(TimeSpan.FromMinutes(5), options.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
-        Assert.NotNull(options.CacheOptions);
-        Assert.NotNull(options.AccessTokenOptions);
-        Assert.NotNull(options.RefreshTokenOptions);
-        Assert.Equal(TimeSpan.Zero, options.RefreshTokenOptions.AbsoluteExpirationInMinutes);
+        options.AccessTokenOptions.RefreshBeforeExpirationInMinutes.ShouldBe(TimeSpan.FromMinutes(5));
+        options.CacheOptions.ShouldNotBeNull();
+        options.AccessTokenOptions.ShouldNotBeNull();
+        options.RefreshTokenOptions.ShouldNotBeNull();
+        options.RefreshTokenOptions.AbsoluteExpirationInMinutes.ShouldBe(TimeSpan.Zero);
     }
 
     [Theory]
@@ -27,15 +27,15 @@ public class TokenHandlerOptionsTests
 
         var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
 
-        Assert.Equal(valid, result.Succeeded);
+        result.Succeeded.ShouldBe(valid);
         if (!valid)
-            Assert.Contains("RefreshTokenOptions.AbsoluteExpirationInMinutes", result.FailureMessage);
+            result.FailureMessage.ShouldNotBeNull().ShouldContain("RefreshTokenOptions.AbsoluteExpirationInMinutes", Case.Sensitive);
     }
 
     [Fact]
     public void PostLogoutRedirectUri_DefaultsToRoot()
     {
-        Assert.Equal("/", new TokenHandlerOptions().PostLogoutRedirectUri);
+        new TokenHandlerOptions().PostLogoutRedirectUri.ShouldBe("/");
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public class TokenHandlerOptionsTests
 
         var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
 
-        Assert.True(result.Failed);
-        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("TokenHandlerOptions.PostLogoutRedirectUri", Case.Sensitive);
     }
 
     [Fact]
@@ -57,13 +57,13 @@ public class TokenHandlerOptionsTests
         options.AllowedRedirectUrls = null!;
         options.AllowedOidcParameters = null!;
 
-        Assert.True(new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded);
+        new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded.ShouldBeTrue();
     }
 
     [Fact]
     public void LoginFailureRedirectUri_DefaultsToNull()
     {
-        Assert.Null(new TokenHandlerOptions().LoginFailureRedirectUri);
+        new TokenHandlerOptions().LoginFailureRedirectUri.ShouldBeNull();
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public class TokenHandlerOptionsTests
 
         var result = validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
 
-        Assert.True(result.Succeeded);
+        result.Succeeded.ShouldBeTrue();
     }
 
     [Theory]
@@ -100,13 +100,13 @@ public class TokenHandlerOptionsTests
 
         var result = validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
 
-        Assert.True(result.Failed);
-        Assert.Contains("TokenHandlerOptions.LoginFailureRedirectUri", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("TokenHandlerOptions.LoginFailureRedirectUri", Case.Sensitive);
     }
 
     [Fact]
     public void AllowedRedirectUrls_DefaultsToEmpty() =>
-        Assert.Empty(new TokenHandlerOptions().AllowedRedirectUrls);
+        new TokenHandlerOptions().AllowedRedirectUrls.ShouldBeEmpty();
 
     [Theory]
     [InlineData("https://frontend.example/app")]
@@ -116,7 +116,7 @@ public class TokenHandlerOptionsTests
     {
         var options = CreateValidOptions();
         options.AllowedRedirectUrls = [prefix];
-        Assert.True(new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded);
+        new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded.ShouldBeTrue();
     }
 
     [Theory]
@@ -137,20 +137,20 @@ public class TokenHandlerOptionsTests
         var options = CreateValidOptions();
         options.AllowedRedirectUrls = [prefix!];
         var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
-        Assert.True(result.Failed);
-        Assert.Contains("AllowedRedirectUrls[0]", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("AllowedRedirectUrls[0]", Case.Sensitive);
     }
 
     [Fact]
     public void AllowedOidcParameters_DefaultsToEmpty() =>
-        Assert.Empty(new TokenHandlerOptions().AllowedOidcParameters);
+        new TokenHandlerOptions().AllowedOidcParameters.ShouldBeEmpty();
 
     [Fact]
     public void AllowedOidcParameters_AcceptsAuthenticationHints()
     {
         var options = CreateValidOptions();
         options.AllowedOidcParameters = ["acr_values", "prompt", "kc_idp_hint", "custom.param-1"];
-        Assert.True(new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded);
+        new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options).Succeeded.ShouldBeTrue();
     }
 
     [Theory]
@@ -172,8 +172,8 @@ public class TokenHandlerOptionsTests
         var options = CreateValidOptions();
         options.AllowedOidcParameters = [name!];
         var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
-        Assert.True(result.Failed);
-        Assert.Contains("AllowedOidcParameters[0]", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("AllowedOidcParameters[0]", Case.Sensitive);
     }
 
     [Fact]
@@ -182,8 +182,8 @@ public class TokenHandlerOptionsTests
         var options = CreateValidOptions();
         options.AllowedOidcParameters = ["acr_values", "ACR_VALUES"];
         var result = new TokenHandlerOptionsValidator(new(), new(), new(), new()).Validate(null, options);
-        Assert.True(result.Failed);
-        Assert.Contains("AllowedOidcParameters[1]", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("AllowedOidcParameters[1]", Case.Sensitive);
     }
 
     private static TokenHandlerOptions CreateValidOptions() => new()

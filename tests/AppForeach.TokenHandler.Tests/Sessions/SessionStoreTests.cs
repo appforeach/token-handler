@@ -20,7 +20,7 @@ public class SessionStoreTests
 
         var key = await store.StoreAsync(ticket);
 
-        Assert.Equal("session-1", key);
+        key.ShouldBe("session-1");
         context.Tickets.Verify(service => service.StoreAsync("session-1", It.Is<byte[]>(bytes => !bytes.SequenceEqual(TicketSerializer.Default.Serialize(ticket))), ticket.Properties.ExpiresUtc, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -35,9 +35,9 @@ public class SessionStoreTests
 
         var restored = await store.RetrieveAsync("session-1");
 
-        Assert.NotNull(restored);
-        Assert.Equal("session-1", restored.Principal.FindFirst(SessionIdClaimType)?.Value);
-        Assert.Equal(ticket.Properties.ExpiresUtc, restored.Properties.ExpiresUtc);
+        restored.ShouldNotBeNull();
+        (restored.Principal.FindFirst(SessionIdClaimType)?.Value).ShouldBe("session-1");
+        restored.Properties.ExpiresUtc.ShouldBe(ticket.Properties.ExpiresUtc);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class SessionStoreTests
         var context = new SessionStoreContext();
         var store = context.CreateStore();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.RenewAsync("session-1", CreateTicket("session-2")));
+        (await Should.ThrowAsync<InvalidOperationException>(() => store.RenewAsync("session-1", CreateTicket("session-2")))).ShouldBeOfType<InvalidOperationException>();
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class SessionStoreTests
         var context = new SessionStoreContext();
         var store = context.CreateStore();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.StoreAsync(CreateTicket(null)));
+        (await Should.ThrowAsync<InvalidOperationException>(() => store.StoreAsync(CreateTicket(null)))).ShouldBeOfType<InvalidOperationException>();
     }
 
     [Fact]
@@ -91,22 +91,22 @@ public class SessionStoreTests
         var otherKeyReader = context.CreateStore();
         await reader.StoreAsync(CreateTicket(sessionId));
 
-        Assert.Null(await otherKeyReader.RetrieveAsync(sessionId));
+        (await otherKeyReader.RetrieveAsync(sessionId)).ShouldBeNull();
 
         var protectedBytes = context.Cache[sessionId];
         context.Cache["session-2"] = protectedBytes;
-        Assert.Null(await reader.RetrieveAsync("session-2"));
+        (await reader.RetrieveAsync("session-2")).ShouldBeNull();
 
         var tampered = protectedBytes.ToArray();
         tampered[^1] ^= 1;
         context.Cache[sessionId] = tampered;
-        Assert.Null(await reader.RetrieveAsync(sessionId));
+        (await reader.RetrieveAsync(sessionId)).ShouldBeNull();
 
         context.Cache[sessionId] = TicketSerializer.Default.Serialize(CreateTicket(sessionId))[..4];
-        Assert.Null(await reader.RetrieveAsync(sessionId));
+        (await reader.RetrieveAsync(sessionId)).ShouldBeNull();
 
         context.Cache[sessionId] = TicketSerializer.Default.Serialize(CreateTicket(sessionId));
-        Assert.Null(await reader.RetrieveAsync(sessionId));
+        (await reader.RetrieveAsync(sessionId)).ShouldBeNull();
     }
 
     private sealed class SessionStoreContext

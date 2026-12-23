@@ -36,18 +36,18 @@ public class UserInfoEndpointTests
                 new("unrelated", "value")
             ], "custom_roles");
 
-        var result = Assert.IsType<Ok<UserInfoResponse>>(await service.GetUserInfoAsync(context));
-        var profile = Assert.IsType<UserInfoResponse>(result.Value);
+        var result = (await service.GetUserInfoAsync(context)).ShouldBeOfType<Ok<UserInfoResponse>>();
+        var profile = result.Value.ShouldBeOfType<UserInfoResponse>();
 
-        Assert.Equal("user-123", profile.Subject);
-        Assert.Equal("jdoe", profile.PreferredUsername);
-        Assert.Equal("John Doe", profile.Name);
-        Assert.Equal("John", profile.GivenName);
-        Assert.Equal("Doe", profile.FamilyName);
-        Assert.Equal("john@example.com", profile.Email);
-        Assert.True(profile.EmailVerified);
-        Assert.Equal(new[] { "admin", "user" }, profile.Roles);
-        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+        profile.Subject.ShouldBe("user-123");
+        profile.PreferredUsername.ShouldBe("jdoe");
+        profile.Name.ShouldBe("John Doe");
+        profile.GivenName.ShouldBe("John");
+        profile.FamilyName.ShouldBe("Doe");
+        profile.Email.ShouldBe("john@example.com");
+        profile.EmailVerified.ShouldBe(true);
+        profile.Roles.ShouldBe(new[] { "admin", "user" });
+        context.Response.Headers.CacheControl.ToString().ShouldBe("no-store");
     }
 
     [Theory]
@@ -63,17 +63,17 @@ public class UserInfoEndpointTests
         }
 
         var (context, service) = CreateContext(claims, "roles");
-        var result = Assert.IsType<Ok<UserInfoResponse>>(await service.GetUserInfoAsync(context));
-        var profile = Assert.IsType<UserInfoResponse>(result.Value);
+        var result = (await service.GetUserInfoAsync(context)).ShouldBeOfType<Ok<UserInfoResponse>>();
+        var profile = result.Value.ShouldBeOfType<UserInfoResponse>();
 
-        Assert.Equal("user-123", profile.Subject);
-        Assert.Null(profile.PreferredUsername);
-        Assert.Null(profile.Name);
-        Assert.Null(profile.GivenName);
-        Assert.Null(profile.FamilyName);
-        Assert.Null(profile.Email);
-        Assert.Equal(expected, profile.EmailVerified);
-        Assert.Empty(profile.Roles);
+        profile.Subject.ShouldBe("user-123");
+        profile.PreferredUsername.ShouldBeNull();
+        profile.Name.ShouldBeNull();
+        profile.GivenName.ShouldBeNull();
+        profile.FamilyName.ShouldBeNull();
+        profile.Email.ShouldBeNull();
+        profile.EmailVerified.ShouldBe(expected);
+        profile.Roles.ShouldBeEmpty();
     }
 
     [Theory]
@@ -83,7 +83,7 @@ public class UserInfoEndpointTests
     public async Task GetUserInfoAsync_WithoutUsableSession_ReturnsUnauthorized(bool authenticated, string? sessionId)
     {
         var (context, service) = CreateContext([], "roles", authenticated, sessionId, hasTokens: false);
-        Assert.IsType<UnauthorizedHttpResult>(await service.GetUserInfoAsync(context));
+        (await service.GetUserInfoAsync(context)).ShouldBeOfType<UnauthorizedHttpResult>();
     }
 
     [Theory]
@@ -92,10 +92,10 @@ public class UserInfoEndpointTests
     public async Task GetUserInfoAsync_WithoutReadableIdToken_ReturnsEmptyProfile(string? idToken)
     {
         var (context, service) = CreateContext([], "roles", idToken: idToken, useExplicitIdToken: true);
-        var result = Assert.IsType<Ok<UserInfoResponse>>(await service.GetUserInfoAsync(context));
-        Assert.Null(result.Value!.Subject);
-        Assert.Empty(result.Value.Roles);
-        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+        var result = (await service.GetUserInfoAsync(context)).ShouldBeOfType<Ok<UserInfoResponse>>();
+        result.Value!.Subject.ShouldBeNull();
+        result.Value.Roles.ShouldBeEmpty();
+        context.Response.Headers.CacheControl.ToString().ShouldBe("no-store");
     }
 
     private static (DefaultHttpContext, UserInfoEndpoint) CreateContext(

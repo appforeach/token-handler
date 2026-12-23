@@ -10,9 +10,9 @@ public class OidcOptionsValidatorTests
     {
         var result = new OidcOptionsValidator().Validate(Microsoft.Extensions.Options.Options.DefaultName, new OpenIdConnectOptions());
 
-        Assert.True(result.Failed);
-        Assert.Contains("ConfigureOidcOptions.Authority", result.FailureMessage);
-        Assert.Contains("ConfigureOidcOptions.ClientId", result.FailureMessage);
-        Assert.Contains("ConfigureOidcOptions.ClientSecret", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("ConfigureOidcOptions.Authority", Case.Sensitive);
+        result.FailureMessage.ShouldContain("ConfigureOidcOptions.ClientId", Case.Sensitive);
+        result.FailureMessage.ShouldContain("ConfigureOidcOptions.ClientSecret", Case.Sensitive);
     }
 }

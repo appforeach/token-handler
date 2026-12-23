@@ -9,12 +9,12 @@ public class CookieOptionsTests
     {
         var options = new TokenHandlerOptions();
 
-        Assert.Equal("session-id", options.CookieOptions.Name);
-        Assert.True(options.CookieOptions.Cookie.HttpOnly);
-        Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, options.CookieOptions.Cookie.SecurePolicy);
-        Assert.Equal(Microsoft.AspNetCore.Http.SameSiteMode.Lax, options.CookieOptions.Cookie.SameSite);
-        Assert.Equal(TimeSpan.FromDays(14), options.CookieOptions.ExpireTimeSpan);
-        Assert.Null(options.CookieOptions.Cookie.MaxAge);
-        Assert.True(options.CookieOptions.SlidingExpiration);
+        options.CookieOptions.Name.ShouldBe("session-id");
+        options.CookieOptions.Cookie.HttpOnly.ShouldBeTrue();
+        options.CookieOptions.Cookie.SecurePolicy.ShouldBe(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+        options.CookieOptions.Cookie.SameSite.ShouldBe(Microsoft.AspNetCore.Http.SameSiteMode.Lax);
+        options.CookieOptions.ExpireTimeSpan.ShouldBe(TimeSpan.FromDays(14));
+        options.CookieOptions.Cookie.MaxAge.ShouldBeNull();
+        options.CookieOptions.SlidingExpiration.ShouldBeTrue();
     }
 }

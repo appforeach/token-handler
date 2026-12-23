@@ -28,26 +28,26 @@ public sealed class SharedSessionStorageTests
         using var context = new SharedSessionContext(firstLifetime: TimeSpan.FromHours(8));
         var sessionId = await context.StoreSessionAsync(ticket: [1, 2, 3]);
         var deadline = (await context.Tokens.GetAsync(sessionId))!.GetParameter(SessionLifecycle.ExpirationParameter);
-        Assert.NotNull(deadline);
+        deadline.ShouldNotBeNull();
 
         context.Clock.Advance(TimeSpan.FromHours(3));
         await context.SweepAsync();
-        Assert.NotNull(await context.TokenService.GetAccessToken(sessionId));
+        (await context.TokenService.GetAccessToken(sessionId)).ShouldNotBeNull();
         context.Clock.Advance(TimeSpan.FromHours(4));
         await context.SweepAsync();
-        Assert.Equal(2, context.Rotations);
-        Assert.Equal(deadline, (await context.Tokens.GetAsync(sessionId))!.GetParameter(SessionLifecycle.ExpirationParameter));
-        Assert.Empty(context.Revoked);
+        context.Rotations.ShouldBe(2);
+        (await context.Tokens.GetAsync(sessionId))!.GetParameter(SessionLifecycle.ExpirationParameter).ShouldBe(deadline);
+        context.Revoked.ShouldBeEmpty();
 
         context.Clock.Advance(TimeSpan.FromHours(1));
         await context.SweepAsync();
 
-        Assert.Equal(2, context.Rotations);
-        Assert.Contains("token=rotation-2", Assert.Single(context.Revoked));
-        Assert.Null(await context.TokenService.GetAccessToken(sessionId));
-        Assert.Null(await context.Tokens.GetAsync(sessionId));
-        Assert.Null(await context.Tickets.GetAsync(sessionId));
-        Assert.DoesNotContain(sessionId, await context.Tokens.GetSessionIdsAsync());
+        context.Rotations.ShouldBe(2);
+        context.Revoked.ShouldHaveSingleItem().ShouldContain("token=rotation-2", Case.Sensitive);
+        (await context.TokenService.GetAccessToken(sessionId)).ShouldBeNull();
+        (await context.Tokens.GetAsync(sessionId)).ShouldBeNull();
+        (await context.Tickets.GetAsync(sessionId)).ShouldBeNull();
+        (await context.Tokens.GetSessionIdsAsync()).ShouldNotContain(sessionId);
 
         var lateRenewal = new AuthenticationTicket(
             new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionExtensions.SessionIdClaimType, sessionId)], "Cookies")),
@@ -55,7 +55,7 @@ public sealed class SharedSessionStorageTests
         var sessionStore = new SessionStore(context.Tickets, context.First.GetRequiredService<ISessionService>(),
             new EphemeralDataProtectionProvider(), context.First.GetRequiredService<ISessionLockService>(), context.Tokens);
         await sessionStore.RenewAsync(sessionId, lateRenewal);
-        Assert.Null(await context.Tickets.GetAsync(sessionId));
+        (await context.Tickets.GetAsync(sessionId)).ShouldBeNull();
     }
 
     [Fact]
@@ -82,12 +82,12 @@ public sealed class SharedSessionStorageTests
         var request = context.TokenService.GetAccessToken(sessionId);
         finishRefresh.TrySetResult();
 
-        Assert.Null(await request);
+        (await request).ShouldBeNull();
         await sweep;
-        Assert.Contains("token=latest", Assert.Single(context.Revoked));
-        Assert.Null(await context.Tokens.GetAsync(sessionId));
-        Assert.Null(await context.Tickets.GetAsync(sessionId));
-        Assert.DoesNotContain(sessionId, await context.Tokens.GetSessionIdsAsync());
+        context.Revoked.ShouldHaveSingleItem().ShouldContain("token=latest", Case.Sensitive);
+        (await context.Tokens.GetAsync(sessionId)).ShouldBeNull();
+        (await context.Tickets.GetAsync(sessionId)).ShouldBeNull();
+        (await context.Tokens.GetSessionIdsAsync()).ShouldNotContain(sessionId);
     }
 
     [Fact]
@@ -100,12 +100,12 @@ public sealed class SharedSessionStorageTests
         var accessToken = context.CreateAccessToken(TimeSpan.FromHours(1));
         var sessionId = await context.StoreSessionAsync(accessToken, "legacy");
 
-        Assert.Equal(accessToken, await context.TokenService.GetAccessToken(sessionId));
-        Assert.Null(await context.Second.GetRequiredService<ITokenService>().GetAccessToken(sessionId));
-        Assert.Contains("token=legacy", Assert.Single(context.Revoked));
-        Assert.Null(await context.Tokens.GetAsync(sessionId));
-        Assert.Null(await context.Tickets.GetAsync(sessionId));
-        Assert.DoesNotContain(sessionId, await context.Tokens.GetSessionIdsAsync());
+        (await context.TokenService.GetAccessToken(sessionId)).ShouldBe(accessToken);
+        (await context.Second.GetRequiredService<ITokenService>().GetAccessToken(sessionId)).ShouldBeNull();
+        context.Revoked.ShouldHaveSingleItem().ShouldContain("token=legacy", Case.Sensitive);
+        (await context.Tokens.GetAsync(sessionId)).ShouldBeNull();
+        (await context.Tickets.GetAsync(sessionId)).ShouldBeNull();
+        (await context.Tokens.GetSessionIdsAsync()).ShouldNotContain(sessionId);
     }
 
     [Fact]
@@ -120,19 +120,19 @@ public sealed class SharedSessionStorageTests
 
         await bffTokens.StoreAsync(sessionId, new OpenIdConnectMessage { AccessToken = "first-access", RefreshToken = "refresh" });
         await bffTickets.StoreAsync(sessionId, [1, 2, 3], DateTimeOffset.UtcNow.AddMinutes(10));
-        Assert.Equal("first-access", (await workerTokens.GetAsync(sessionId))?.AccessToken);
-        Assert.Equal([1, 2, 3], await workerTickets.GetAsync(sessionId));
-        Assert.Contains(sessionId, await workerTokens.GetSessionIdsAsync());
+        ((await workerTokens.GetAsync(sessionId))?.AccessToken).ShouldBe("first-access");
+        (await workerTickets.GetAsync(sessionId)).ShouldBe([1, 2, 3]);
+        (await workerTokens.GetSessionIdsAsync()).ShouldContain(sessionId);
 
         await workerTokens.StoreAsync(sessionId, new OpenIdConnectMessage { AccessToken = "refreshed-access", RefreshToken = "new-refresh" });
         await workerTickets.StoreAsync(sessionId, [4, 5, 6], DateTimeOffset.UtcNow.AddMinutes(20));
-        Assert.Equal("refreshed-access", (await bffTokens.GetAsync(sessionId))?.AccessToken);
-        Assert.Equal([4, 5, 6], await bffTickets.GetAsync(sessionId));
+        ((await bffTokens.GetAsync(sessionId))?.AccessToken).ShouldBe("refreshed-access");
+        (await bffTickets.GetAsync(sessionId)).ShouldBe([4, 5, 6]);
 
         await context.Second.GetRequiredService<ISessionService>().RemoveAsync(sessionId);
-        Assert.Null(await bffTokens.GetAsync(sessionId));
-        Assert.Null(await bffTickets.GetAsync(sessionId));
-        Assert.DoesNotContain(sessionId, await bffTokens.GetSessionIdsAsync());
+        (await bffTokens.GetAsync(sessionId)).ShouldBeNull();
+        (await bffTickets.GetAsync(sessionId)).ShouldBeNull();
+        (await bffTokens.GetSessionIdsAsync()).ShouldNotContain(sessionId);
     }
 
     [Fact]
@@ -154,8 +154,8 @@ public sealed class SharedSessionStorageTests
                 .Concat(existing.Select((id, index) => (index % 2 == 0 ? secondTokens : firstTokens).RemoveAsync(id))));
 
         var index = await firstTokens.GetSessionIdsAsync();
-        Assert.All(added, id => Assert.Contains(id, index));
-        Assert.All(existing, id => Assert.DoesNotContain(id, index));
+        added.ShouldAllBe(id => index.Contains(id));
+        existing.ShouldAllBe(id => !index.Contains(id));
         await Task.WhenAll(added.Select(id => firstTokens.RemoveAsync(id)));
     }
 
@@ -171,19 +171,19 @@ public sealed class SharedSessionStorageTests
             await using var independentSession = await secondLocks.AcquireLockAsync("another-session");
             await using var indexLock = await firstLocks.AcquireIndexLockAsync();
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondLocks.AcquireLockAsync(sessionId, cancellation.Token));
+            await Should.ThrowAsync<OperationCanceledException>(() => secondLocks.AcquireLockAsync(sessionId, cancellation.Token));
             using var indexCancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondLocks.AcquireIndexLockAsync(indexCancellation.Token));
+            await Should.ThrowAsync<OperationCanceledException>(() => secondLocks.AcquireIndexLockAsync(indexCancellation.Token));
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        (await Should.ThrowAsync<InvalidOperationException>(async () =>
         {
             await using var held = await secondLocks.AcquireLockAsync(sessionId);
             throw new InvalidOperationException("protected operation failed");
-        });
+        })).ShouldBeOfType<InvalidOperationException>();
 
         await using var reacquired = await firstLocks.AcquireLockAsync(sessionId);
-        Assert.False(reacquired.CancellationToken.IsCancellationRequested);
+        reacquired.CancellationToken.IsCancellationRequested.ShouldBeFalse();
     }
 
     private static ServiceProvider CreateProvider(SharedStorage backing, TimeSpan absoluteLifetime,

@@ -14,7 +14,7 @@ public class RedirectUriValidatorTests
     {
         var result = new RedirectUriValidator().Validate(uri, nameof(TokenHandlerOptions.PostLogoutRedirectUri));
 
-        Assert.True(result.Succeeded);
+        result.Succeeded.ShouldBeTrue();
     }
 
     [Theory]
@@ -28,7 +28,7 @@ public class RedirectUriValidatorTests
     public void PostLogoutRedirectUriValidator_RejectsAnInvalidUri(string uri)
     {
         var result = new RedirectUriValidator().Validate(uri, nameof(TokenHandlerOptions.PostLogoutRedirectUri));
-        Assert.True(result.Failed);
-        Assert.Contains("TokenHandlerOptions.PostLogoutRedirectUri", result.FailureMessage);
+        result.Failed.ShouldBeTrue();
+        result.FailureMessage.ShouldContain("TokenHandlerOptions.PostLogoutRedirectUri", Case.Sensitive);
     }
 }

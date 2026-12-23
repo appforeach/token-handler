@@ -43,9 +43,9 @@ public class TokenHandlerExtensionsTests
         });
         using var provider = services.BuildServiceProvider();
         var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        Assert.Equal(name, oidc.TokenValidationParameters.NameClaimType);
-        Assert.Equal(role, oidc.TokenValidationParameters.RoleClaimType);
-        Assert.Equal(mapInboundClaims, oidc.MapInboundClaims);
+        oidc.TokenValidationParameters.NameClaimType.ShouldBe(name);
+        oidc.TokenValidationParameters.RoleClaimType.ShouldBe(role);
+        oidc.MapInboundClaims.ShouldBe(mapInboundClaims);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class TokenHandlerExtensionsTests
         RegisterTokenHandler(services);
         using var provider = services.BuildServiceProvider();
         var schemes = await provider.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync();
-        Assert.Equal(new[] { "Cookies", "oidc" }, schemes.Select(scheme => scheme.Name).Order().ToArray());
+        schemes.Select(scheme => scheme.Name).Order().ToArray().ShouldBe(new[] { "Cookies", "oidc" });
     }
 
     [Fact]
@@ -75,10 +75,10 @@ public class TokenHandlerExtensionsTests
         var oidcOptions = services.BuildServiceProvider()
             .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
             .Get("oidc");
-        Assert.Contains("openid", oidcOptions.Scope);
-        Assert.Contains("profile", oidcOptions.Scope);
-        Assert.Contains("api-audience", oidcOptions.Scope);
-        Assert.Contains("internalapi-audience", oidcOptions.Scope);
+        oidcOptions.Scope.ShouldContain("openid");
+        oidcOptions.Scope.ShouldContain("profile");
+        oidcOptions.Scope.ShouldContain("api-audience");
+        oidcOptions.Scope.ShouldContain("internalapi-audience");
     }
 
     [Fact]
@@ -89,13 +89,13 @@ public class TokenHandlerExtensionsTests
             options => options.CacheOptions.RedisConnectionString = "redis.example:6379");
         using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<OptionsValidationException>(
-            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
+        var exception = Should.Throw<OptionsValidationException>(
+            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value).ShouldBeOfType<OptionsValidationException>();
 
-        Assert.Contains("ConfigureOidcOptions.Authority", exception.Message);
-        Assert.Contains("ConfigureOidcOptions.ClientId", exception.Message);
-        Assert.Contains("ConfigureOidcOptions.ClientSecret", exception.Message);
-        Assert.Throws<OptionsValidationException>(() => serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc"));
+        exception.Message.ShouldContain("ConfigureOidcOptions.Authority", Case.Sensitive);
+        exception.Message.ShouldContain("ConfigureOidcOptions.ClientId", Case.Sensitive);
+        exception.Message.ShouldContain("ConfigureOidcOptions.ClientSecret", Case.Sensitive);
+        Should.Throw<OptionsValidationException>(() => serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc")).ShouldBeOfType<OptionsValidationException>();
     }
 
     [Fact]
@@ -116,10 +116,10 @@ public class TokenHandlerExtensionsTests
 
         var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
 
-        Assert.Equal("https://idp.example/realms/host", oidcOptions.Authority);
-        Assert.Equal("host-client", oidcOptions.ClientId);
-        Assert.Equal("host-secret", oidcOptions.ClientSecret);
-        Assert.Equal(typeof(TokenHandlerOpenIdConnectEvents), oidcOptions.EventsType);
+        oidcOptions.Authority.ShouldBe("https://idp.example/realms/host");
+        oidcOptions.ClientId.ShouldBe("host-client");
+        oidcOptions.ClientSecret.ShouldBe("host-secret");
+        oidcOptions.EventsType.ShouldBe(typeof(TokenHandlerOpenIdConnectEvents));
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class TokenHandlerExtensionsTests
     {
         var services = new ServiceCollection();
 
-        Assert.Throws<ArgumentNullException>(() => services.AddTokenHandler(null!));
+        Should.Throw<ArgumentNullException>(() => services.AddTokenHandler(null!)).ShouldBeOfType<ArgumentNullException>();
     }
 
     [Fact]
@@ -164,26 +164,24 @@ public class TokenHandlerExtensionsTests
             });
 
         // Assert
-        Assert.Same(services, result);
+        result.ShouldBeSameAs(services);
         var serviceProvider = services.BuildServiceProvider();
 
         var configuredOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-        Assert.Equal(expectedAuthority, configuredOptions.Authority);
-        Assert.Equal(expectedClientId, configuredOptions.ClientId);
-        Assert.Equal(expectedClientSecret, configuredOptions.ClientSecret);
-        Assert.Equal("/gateway/signin-oidc", configuredOptions.CallbackPath);
-        Assert.Equal("/gateway/signout-callback-oidc", configuredOptions.SignedOutCallbackPath);
-        Assert.False(configuredOptions.RequireHttpsMetadata);
-        Assert.Equal(typeof(TokenHandlerOpenIdConnectEvents), configuredOptions.EventsType);
+        configuredOptions.Authority.ShouldBe(expectedAuthority);
+        configuredOptions.ClientId.ShouldBe(expectedClientId);
+        configuredOptions.ClientSecret.ShouldBe(expectedClientSecret);
+        configuredOptions.CallbackPath.ShouldBe(new PathString("/gateway/signin-oidc"));
+        configuredOptions.SignedOutCallbackPath.ShouldBe(new PathString("/gateway/signout-callback-oidc"));
+        configuredOptions.RequireHttpsMetadata.ShouldBeFalse();
+        configuredOptions.EventsType.ShouldBe(typeof(TokenHandlerOpenIdConnectEvents));
         using var scope = serviceProvider.CreateScope();
-        Assert.IsType<TokenHandlerOpenIdConnectEvents>(scope.ServiceProvider.GetRequiredService(configuredOptions.EventsType!));
+        scope.ServiceProvider.GetRequiredService(configuredOptions.EventsType!).ShouldBeOfType<TokenHandlerOpenIdConnectEvents>();
 
         var infrastructureOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
-        Assert.Equal("redis.example:6379", infrastructureOptions.CacheOptions.RedisConnectionString);
-        Assert.Equal(
-            "redis.example:6379",
-            serviceProvider.GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>().Value.Configuration);
-        Assert.Equal(2, configureCalls); // Once during TokenHandlerOptions validation and once for the named OIDC options.
+        infrastructureOptions.CacheOptions.RedisConnectionString.ShouldBe("redis.example:6379");
+        serviceProvider.GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>().Value.Configuration.ShouldBe("redis.example:6379");
+        configureCalls.ShouldBe(2); // Once during TokenHandlerOptions validation and once for the named OIDC options.
     }
 
     [Theory]
@@ -206,10 +204,10 @@ public class TokenHandlerExtensionsTests
             });
         using var serviceProvider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<OptionsValidationException>(
-            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value);
+        var exception = Should.Throw<OptionsValidationException>(
+            () => serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value).ShouldBeOfType<OptionsValidationException>();
 
-        Assert.Contains("Redis:ConnectionString", exception.Message);
+        exception.Message.ShouldContain("Redis:ConnectionString", Case.Sensitive);
     }
 
     [Fact]
@@ -233,7 +231,7 @@ public class TokenHandlerExtensionsTests
             .GetRequiredService<IOptions<Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions>>()
             .Value;
 
-        Assert.Equal("redis.example:6379", redisOptions.Configuration);
+        redisOptions.Configuration.ShouldBe("redis.example:6379");
     }
 
     [Fact]
@@ -247,10 +245,10 @@ public class TokenHandlerExtensionsTests
 
         // Assert
         var serviceProvider = services.BuildServiceProvider();
-        Assert.NotNull(serviceProvider.GetService<IDistributedCache>());
-        Assert.NotNull(serviceProvider.GetService<IDistributedLockProvider>());
-        Assert.IsType<CacheService>(serviceProvider.GetService<ICacheService>());
-        Assert.Equal(ServiceLifetime.Singleton, services.Single(descriptor => descriptor.ServiceType == typeof(ICacheService)).Lifetime);
+        serviceProvider.GetService<IDistributedCache>().ShouldNotBeNull();
+        serviceProvider.GetService<IDistributedLockProvider>().ShouldNotBeNull();
+        serviceProvider.GetService<ICacheService>().ShouldBeOfType<CacheService>();
+        services.Single(descriptor => descriptor.ServiceType == typeof(ICacheService)).Lifetime.ShouldBe(ServiceLifetime.Singleton);
     }
 
     [Fact]
@@ -265,7 +263,7 @@ public class TokenHandlerExtensionsTests
         // Assert
         var serviceProvider = services.BuildServiceProvider();
         var httpContextAccessor = serviceProvider.GetService<IHttpContextAccessor>();
-        Assert.NotNull(httpContextAccessor);
+        httpContextAccessor.ShouldNotBeNull();
     }
 
     [Fact]
@@ -280,9 +278,9 @@ public class TokenHandlerExtensionsTests
         // Assert
         var serviceProvider = services.BuildServiceProvider();
         var httpClientFactory = serviceProvider.GetService<IHttpClientFactory>();
-        Assert.NotNull(httpClientFactory);
+        httpClientFactory.ShouldNotBeNull();
         var client = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
-        Assert.NotNull(client);
+        client.ShouldNotBeNull();
     }
 
     [Fact]
@@ -293,13 +291,13 @@ public class TokenHandlerExtensionsTests
         RegisterTokenHandler(services);
 
         var serviceProvider = services.BuildServiceProvider();
-        Assert.NotNull(serviceProvider.GetService<ITokenStorageService>());
-        Assert.NotNull(serviceProvider.GetService<ICacheService>());
-        Assert.NotNull(serviceProvider.GetService<ITicketStorageService>());
-        Assert.NotNull(serviceProvider.GetService<ISessionService>());
-        Assert.IsType<SessionLockService>(serviceProvider.GetService<ISessionLockService>());
-        Assert.IsType<TokenService>(serviceProvider.GetService<ITokenService>());
-        Assert.NotNull(serviceProvider.GetService<AppForeach.TokenHandler.Tokens.Refresh.IBackgroundTokenRefreshService>());
+        serviceProvider.GetService<ITokenStorageService>().ShouldNotBeNull();
+        serviceProvider.GetService<ICacheService>().ShouldNotBeNull();
+        serviceProvider.GetService<ITicketStorageService>().ShouldNotBeNull();
+        serviceProvider.GetService<ISessionService>().ShouldNotBeNull();
+        serviceProvider.GetService<ISessionLockService>().ShouldBeOfType<SessionLockService>();
+        serviceProvider.GetService<ITokenService>().ShouldBeOfType<TokenService>();
+        serviceProvider.GetService<AppForeach.TokenHandler.Tokens.Refresh.IBackgroundTokenRefreshService>().ShouldNotBeNull();
     }
 
     [Fact]
@@ -312,7 +310,7 @@ public class TokenHandlerExtensionsTests
 
         using var serviceProvider = services.BuildServiceProvider();
 
-        Assert.Same(sessionLocks, serviceProvider.GetRequiredService<ISessionLockService>());
+        serviceProvider.GetRequiredService<ISessionLockService>().ShouldBeSameAs(sessionLocks);
     }
 
     [Fact]
@@ -324,7 +322,7 @@ public class TokenHandlerExtensionsTests
         using var serviceProvider = services.BuildServiceProvider();
         var oidcOptions = serviceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
 
-        Assert.False(oidcOptions.SaveTokens);
+        oidcOptions.SaveTokens.ShouldBeFalse();
     }
 
     [Theory]
@@ -345,7 +343,7 @@ public class TokenHandlerExtensionsTests
 
         var oidcOptions = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
 
-        Assert.Equal(new[] { "custom", "openid", "profile" }, oidcOptions.Scope.Order());
+        oidcOptions.Scope.Order().ShouldBe(new[] { "custom", "openid", "profile" });
     }
 
     [Fact]
@@ -355,7 +353,7 @@ public class TokenHandlerExtensionsTests
 
         RegisterTokenHandler(services);
 
-        Assert.IsType<TokenService>(services.BuildServiceProvider().GetService<ITokenService>());
+        services.BuildServiceProvider().GetService<ITokenService>().ShouldBeOfType<TokenService>();
     }
 
     [Fact]
@@ -376,8 +374,8 @@ public class TokenHandlerExtensionsTests
         });
 
         using var provider = services.BuildServiceProvider();
-        Assert.IsType<TokenService>(provider.GetService<ITokenService>());
-        Assert.NotNull(provider.GetService<AppForeach.TokenHandler.Tokens.Refresh.IBackgroundTokenRefreshService>());
+        provider.GetService<ITokenService>().ShouldBeOfType<TokenService>();
+        provider.GetService<AppForeach.TokenHandler.Tokens.Refresh.IBackgroundTokenRefreshService>().ShouldNotBeNull();
     }
 
     [Fact]
@@ -392,7 +390,7 @@ public class TokenHandlerExtensionsTests
         // Assert
         var serviceProvider = services.BuildServiceProvider();
         var authenticationSchemeProvider = serviceProvider.GetService<IAuthenticationSchemeProvider>();
-        Assert.NotNull(authenticationSchemeProvider);
+        authenticationSchemeProvider.ShouldNotBeNull();
     }
 
     [Fact]
@@ -405,15 +403,15 @@ public class TokenHandlerExtensionsTests
         var schemes = serviceProvider.GetRequiredService<IAuthenticationSchemeProvider>();
         var cookieOptions = serviceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
 
-        Assert.Equal("Cookies", serviceProvider.GetRequiredService<IOptions<AuthenticationOptions>>().Value.DefaultScheme);
-        Assert.Equal("oidc", (await schemes.GetDefaultChallengeSchemeAsync())?.Name);
-        Assert.True(cookieOptions.SlidingExpiration);
-        Assert.True(cookieOptions.Cookie.HttpOnly);
-        Assert.Equal(CookieSecurePolicy.Always, cookieOptions.Cookie.SecurePolicy);
-        Assert.Equal(SameSiteMode.Lax, cookieOptions.Cookie.SameSite);
-        Assert.Equal("session-id", cookieOptions.Cookie.Name);
-        Assert.Equal(TimeSpan.FromDays(14), cookieOptions.Cookie.MaxAge);
-        Assert.Equal(TimeSpan.FromDays(14), cookieOptions.ExpireTimeSpan);
+        serviceProvider.GetRequiredService<IOptions<AuthenticationOptions>>().Value.DefaultScheme.ShouldBe("Cookies");
+        ((await schemes.GetDefaultChallengeSchemeAsync())?.Name).ShouldBe("oidc");
+        cookieOptions.SlidingExpiration.ShouldBeTrue();
+        cookieOptions.Cookie.HttpOnly.ShouldBeTrue();
+        cookieOptions.Cookie.SecurePolicy.ShouldBe(CookieSecurePolicy.Always);
+        cookieOptions.Cookie.SameSite.ShouldBe(SameSiteMode.Lax);
+        cookieOptions.Cookie.Name.ShouldBe("session-id");
+        cookieOptions.Cookie.MaxAge.ShouldBe(TimeSpan.FromDays(14));
+        cookieOptions.ExpireTimeSpan.ShouldBe(TimeSpan.FromDays(14));
     }
 
     [Theory]
@@ -436,12 +434,12 @@ public class TokenHandlerExtensionsTests
 
         var cookieOptions = serviceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
 
-        Assert.False(cookieOptions.SlidingExpiration);
-        Assert.False(cookieOptions.Cookie.HttpOnly);
-        Assert.Equal(CookieSecurePolicy.None, cookieOptions.Cookie.SecurePolicy);
-        Assert.Equal(SameSiteMode.Strict, cookieOptions.Cookie.SameSite);
-        Assert.Equal(TimeSpan.FromHours(2), cookieOptions.ExpireTimeSpan);
-        Assert.Equal(explicitMaxAge ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(2), cookieOptions.Cookie.MaxAge);
+        cookieOptions.SlidingExpiration.ShouldBeFalse();
+        cookieOptions.Cookie.HttpOnly.ShouldBeFalse();
+        cookieOptions.Cookie.SecurePolicy.ShouldBe(CookieSecurePolicy.None);
+        cookieOptions.Cookie.SameSite.ShouldBe(SameSiteMode.Strict);
+        cookieOptions.ExpireTimeSpan.ShouldBe(TimeSpan.FromHours(2));
+        cookieOptions.Cookie.MaxAge.ShouldBe(explicitMaxAge ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(2));
     }
 
     [Fact]
@@ -454,8 +452,8 @@ public class TokenHandlerExtensionsTests
         RegisterTokenHandler(services);
 
         // Assert: UseTokenHandler maps the token handler endpoints with minimal APIs instead.
-        Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartManager));
-        Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.Extensions.Options.IConfigureOptions<Microsoft.AspNetCore.Mvc.MvcOptions>));
+        services.ShouldNotContain(s => s.ServiceType == typeof(Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartManager));
+        services.ShouldNotContain(s => s.ServiceType == typeof(Microsoft.Extensions.Options.IConfigureOptions<Microsoft.AspNetCore.Mvc.MvcOptions>));
     }
 
     [Fact]
@@ -466,8 +464,8 @@ public class TokenHandlerExtensionsTests
         RegisterTokenHandler(services);
 
         // WebApplication adds UseAuthorization only when this service is registered.
-        Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.IAuthorizationHandlerProvider));
-        Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.Policy.IPolicyEvaluator));
+        services.ShouldContain(s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.IAuthorizationHandlerProvider));
+        services.ShouldContain(s => s.ServiceType == typeof(Microsoft.AspNetCore.Authorization.Policy.IPolicyEvaluator));
     }
 
     [Fact]
@@ -482,15 +480,13 @@ public class TokenHandlerExtensionsTests
         var result = app.UseTokenHandler();
 
         // Assert
-        Assert.Same(app, result);
+        result.ShouldBeSameAs(app);
         var names = ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints)
             .Select(endpoint => endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName)
             .OfType<string>()
             .ToList();
-        Assert.Equal(
-            ["TokenHandler.login", "TokenHandler.logout", "TokenHandler.userinfo"],
-            names);
+        names.ShouldBe(["TokenHandler.login", "TokenHandler.logout", "TokenHandler.userinfo"]);
     }
 
     [Fact]
@@ -503,7 +499,7 @@ public class TokenHandlerExtensionsTests
         RegisterTokenHandler(services);
 
         // Assert
-        Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.Extensions.Caching.Distributed.IDistributedCache));
+        services.ShouldContain(s => s.ServiceType == typeof(Microsoft.Extensions.Caching.Distributed.IDistributedCache));
     }
 
     [Fact]
@@ -526,8 +522,8 @@ public class TokenHandlerExtensionsTests
         var serviceProvider = services.BuildServiceProvider();
         var configuredOptions = serviceProvider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
 
-        Assert.Equal(TimeSpan.FromMinutes(2), configuredOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
-        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IHostedService));
+        configuredOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes.ShouldBe(TimeSpan.FromMinutes(2));
+        services.ShouldNotContain(descriptor => descriptor.ServiceType == typeof(IHostedService));
     }
 
     [Theory]
@@ -547,7 +543,7 @@ public class TokenHandlerExtensionsTests
 
         var schedulers = services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
             && descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService));
-        Assert.Equal(enabled == true ? 1 : 0, schedulers.Count());
+        schedulers.Count().ShouldBe(enabled == true ? 1 : 0);
     }
 
     [Theory]
@@ -579,10 +575,10 @@ public class TokenHandlerExtensionsTests
             using var provider = services.BuildServiceProvider();
             var configured = provider.GetRequiredService<IOptions<TokenHandlerOptions>>().Value;
 
-            Assert.Equal(!overrideSettings, configured.BackgroundRefreshOptions.Enabled);
-            Assert.Equal(overrideSettings ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(1), configured.BackgroundRefreshOptions.PollingIntervalInMinutes);
-            Assert.Equal(TimeSpan.FromMinutes(overrideSettings ? 8 : 5), configured.AccessTokenOptions.RefreshBeforeExpirationInMinutes);
-            Assert.Equal(overrideSettings ? 0 : 1, services.Count(descriptor => descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService)));
+            configured.BackgroundRefreshOptions.Enabled.ShouldBe(!overrideSettings);
+            configured.BackgroundRefreshOptions.PollingIntervalInMinutes.ShouldBe(overrideSettings ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(1));
+            configured.AccessTokenOptions.RefreshBeforeExpirationInMinutes.ShouldBe(TimeSpan.FromMinutes(overrideSettings ? 8 : 5));
+            services.Count(descriptor => descriptor.ImplementationType == typeof(BackgroundTokenRefreshHostedService)).ShouldBe(overrideSettings ? 0 : 1);
         }
         finally
         {
@@ -613,9 +609,9 @@ public class TokenHandlerExtensionsTests
         RegisterTokenHandler(builder.Services, options => options.BackgroundRefreshOptions.Enabled = true);
         using var host = builder.Build();
 
-        Assert.Same(tokens.Object, host.Services.GetRequiredService<ITokenService>());
-        Assert.Same(storage.Object, host.Services.GetRequiredService<ITokenStorageService>());
-        Assert.IsType<BackgroundTokenRefreshService>(host.Services.GetRequiredService<IBackgroundTokenRefreshService>());
+        host.Services.GetRequiredService<ITokenService>().ShouldBeSameAs(tokens.Object);
+        host.Services.GetRequiredService<ITokenStorageService>().ShouldBeSameAs(storage.Object);
+        host.Services.GetRequiredService<IBackgroundTokenRefreshService>().ShouldBeOfType<BackgroundTokenRefreshService>();
 
         await host.StartAsync();
         try

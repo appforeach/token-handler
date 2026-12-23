@@ -41,9 +41,9 @@ public class TokenHandlerOpenIdConnectEventsTests
             TokenEndpointResponse = missingResponse ? null : new OpenIdConnectMessage { AccessToken = "access" }
         };
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => events.TokenValidated(context));
+        var exception = (await Should.ThrowAsync<InvalidOperationException>(() => events.TokenValidated(context))).ShouldBeOfType<InvalidOperationException>();
 
-        Assert.Contains(expectedMessage, exception.Message);
+        exception.Message.ShouldContain(expectedMessage, Case.Sensitive);
         storage.VerifyNoOtherCalls();
     }
 
@@ -89,23 +89,23 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         if (storageFails)
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => test.Events.TokenValidated(context));
-            Assert.Null(context.Principal!.FindFirst(SessionIdClaimType));
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            (await Should.ThrowAsync<InvalidOperationException>(() => test.Events.TokenValidated(context))).ShouldBeOfType<InvalidOperationException>();
+            context.Principal!.FindFirst(SessionIdClaimType).ShouldBeNull();
+            (await Should.ThrowAsync<InvalidOperationException>(() =>
                 new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks())
-                    .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")));
+                    .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")))).ShouldBeOfType<InvalidOperationException>();
             return;
         }
 
         await test.Events.TokenValidated(context);
 
-        Assert.Equal(sessionId, context.Principal!.FindFirst(SessionIdClaimType)?.Value);
+        (context.Principal!.FindFirst(SessionIdClaimType)?.Value).ShouldBe(sessionId);
         storage.Verify(service => service.StoreAsync(context.TokenEndpointResponse, httpContext.RequestAborted), Times.Once);
-        Assert.False(configuredEventInvoked);
-        Assert.False(httpContext.Response.Headers.ContainsKey("Set-Cookie"));
-        Assert.False(context.Properties?.IsPersistent ?? false);
-        Assert.Null(context.Properties?.ExpiresUtc);
-        Assert.Null(context.Properties?.RedirectUri);
+        configuredEventInvoked.ShouldBeFalse();
+        httpContext.Response.Headers.ContainsKey("Set-Cookie").ShouldBeFalse();
+        (context.Properties?.IsPersistent ?? false).ShouldBeFalse();
+        (context.Properties?.ExpiresUtc).ShouldBeNull();
+        (context.Properties?.RedirectUri).ShouldBeNull();
     }
 
     [Theory]
@@ -121,10 +121,10 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await test.Events.RemoteFailure(context);
 
-        Assert.True(context.Result?.Handled);
-        Assert.Equal(expectedStatus, context.Response.StatusCode);
-        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
-        Assert.Equal(redirectUri ?? string.Empty, context.Response.Headers.Location.ToString());
+        (context.Result?.Handled).ShouldBe(true);
+        context.Response.StatusCode.ShouldBe(expectedStatus);
+        context.Response.Headers.CacheControl.ToString().ShouldBe("no-store");
+        context.Response.Headers.Location.ToString().ShouldBe(redirectUri ?? string.Empty);
     }
 
     [Fact]
@@ -138,8 +138,8 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await test.Events.RemoteFailure(context);
 
-        Assert.Null(context.Result);
-        Assert.False(context.Response.Headers.ContainsKey("Location"));
+        context.Result.ShouldBeNull();
+        context.Response.Headers.ContainsKey("Location").ShouldBeFalse();
     }
 
     [Fact]
@@ -161,10 +161,10 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await test.Events.RedirectToIdentityProvider(context);
 
-        Assert.Equal("mfa", context.ProtocolMessage.GetParameter("acr_values"));
-        Assert.Equal("protected", context.ProtocolMessage.State);
-        Assert.Equal("login", context.ProtocolMessage.Prompt);
-        Assert.Null(context.ProtocolMessage.GetParameter("unused"));
+        context.ProtocolMessage.GetParameter("acr_values").ShouldBe("mfa");
+        context.ProtocolMessage.State.ShouldBe("protected");
+        context.ProtocolMessage.Prompt.ShouldBe("login");
+        context.ProtocolMessage.GetParameter("unused").ShouldBeNull();
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await test.Events.RedirectToIdentityProvider(context);
 
-        Assert.Equal("login", context.ProtocolMessage.Prompt);
+        context.ProtocolMessage.Prompt.ShouldBe("login");
     }
 
     [Fact]
@@ -210,9 +210,9 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await test.Events.RedirectToIdentityProviderForSignOut(context);
 
-        Assert.Equal("stored-id-token", context.ProtocolMessage.IdTokenHint);
-        Assert.False(configuredEventInvoked);
-        Assert.DoesNotContain(LogoutEndpoint.IdTokenHintParameter, properties.Items.Keys);
+        context.ProtocolMessage.IdTokenHint.ShouldBe("stored-id-token");
+        configuredEventInvoked.ShouldBeFalse();
+        properties.Items.Keys.ShouldNotContain(LogoutEndpoint.IdTokenHintParameter);
     }
 
     [Theory]
@@ -235,8 +235,8 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await test.Events.RedirectToIdentityProviderForSignOut(context);
 
-        Assert.NotNull(context.Properties);
-        Assert.Equal("host-id-token", context.ProtocolMessage.IdTokenHint);
+        context.Properties.ShouldNotBeNull();
+        context.ProtocolMessage.IdTokenHint.ShouldBe("host-id-token");
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class TokenHandlerOpenIdConnectEventsTests
 
         await events.RedirectToIdentityProviderForSignOut(context);
 
-        Assert.Equal("host-id-token", context.ProtocolMessage.IdTokenHint);
+        context.ProtocolMessage.IdTokenHint.ShouldBe("host-id-token");
     }
 
     private sealed class OidcEventsContext : IDisposable
@@ -273,7 +273,7 @@ public class TokenHandlerOpenIdConnectEventsTests
             _provider = services.BuildServiceProvider();
             Options = _provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
             _scope = _provider.CreateScope();
-            Events = Assert.IsType<TokenHandlerOpenIdConnectEvents>(_scope.ServiceProvider.GetRequiredService(Options.EventsType!));
+            Events = _scope.ServiceProvider.GetRequiredService(Options.EventsType!).ShouldBeOfType<TokenHandlerOpenIdConnectEvents>();
             HttpContext = new DefaultHttpContext { RequestServices = _scope.ServiceProvider };
         }
 

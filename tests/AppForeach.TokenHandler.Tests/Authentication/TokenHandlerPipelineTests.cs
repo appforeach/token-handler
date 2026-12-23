@@ -59,7 +59,7 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.GetAsync("/TokenHandler/userinfo");
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class TokenHandlerPipelineTests
     {
         await using var host = await StartHostAsync();
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", "session-id=invalid")));
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
     }
 
@@ -90,7 +90,7 @@ public class TokenHandlerPipelineTests
         }
 
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Never);
     }
 
@@ -112,7 +112,7 @@ public class TokenHandlerPipelineTests
         var cookie = await host.CreateSessionCookieAsync("session-1");
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Never);
     }
 
@@ -129,12 +129,12 @@ public class TokenHandlerPipelineTests
         await host.App.Services.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("carol", profile.RootElement.GetProperty("preferred_username").GetString());
-        Assert.Equal("carol-id", profile.RootElement.GetProperty("sub").GetString());
-        Assert.Empty(profile.RootElement.GetProperty("roles").EnumerateArray());
-        Assert.Single(host.Idp.Requests, request => request.Uri == IdpTokenEndpoint);
+        profile.RootElement.GetProperty("preferred_username").GetString().ShouldBe("carol");
+        profile.RootElement.GetProperty("sub").GetString().ShouldBe("carol-id");
+        profile.RootElement.GetProperty("roles").EnumerateArray().ShouldBeEmpty();
+        host.Idp.Requests.Where(request => request.Uri == IdpTokenEndpoint).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -145,15 +145,15 @@ public class TokenHandlerPipelineTests
         var cookie = await host.CreateSessionCookieAsync("session-1");
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoStore);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (response.Content.Headers.ContentType?.MediaType).ShouldBe("application/json");
+        (response.Headers.CacheControl?.NoStore).ShouldBe(true);
         using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("alice", profile.RootElement.GetProperty("preferred_username").GetString());
-        Assert.Equal("alice-id", profile.RootElement.GetProperty("sub").GetString());
-        Assert.Equal("user", Assert.Single(profile.RootElement.GetProperty("roles").EnumerateArray()).GetString());
-        Assert.Equal(JsonValueKind.Null, profile.RootElement.GetProperty("email_verified").ValueKind);
-        Assert.Equal(8, profile.RootElement.EnumerateObject().Count());
+        profile.RootElement.GetProperty("preferred_username").GetString().ShouldBe("alice");
+        profile.RootElement.GetProperty("sub").GetString().ShouldBe("alice-id");
+        profile.RootElement.GetProperty("roles").EnumerateArray().ShouldHaveSingleItem().GetString().ShouldBe("user");
+        profile.RootElement.GetProperty("email_verified").ValueKind.ShouldBe(JsonValueKind.Null);
+        profile.RootElement.EnumerateObject().Count().ShouldBe(8);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Get(
             "/TokenHandler/userinfo", ("Authorization", "Bearer " + bearer)));
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -205,9 +205,9 @@ public class TokenHandlerPipelineTests
         var cookie = await host.CreateSessionCookieAsync("session-1");
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", cookie)));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("alice", profile.RootElement.GetProperty("preferred_username").GetString());
+        profile.RootElement.GetProperty("preferred_username").GetString().ShouldBe("alice");
     }
 
     [Fact]
@@ -219,8 +219,8 @@ public class TokenHandlerPipelineTests
         var withoutSession = await host.Client.GetAsync("/TokenHandler/userinfo");
 
         // userinfo's own policy replaces the fallback, so no ASP.NET auth cookie is needed, and there is no redirect.
-        Assert.Equal(HttpStatusCode.OK, withSession.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, withoutSession.StatusCode);
+        withSession.StatusCode.ShouldBe(HttpStatusCode.OK);
+        withoutSession.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     // Host policies use the claims of the authenticated cookie ticket.
@@ -234,7 +234,7 @@ public class TokenHandlerPipelineTests
         var sessionId = cookie.Split('=')[1];
         var response = await host.Client.SendAsync(Get(WhoAmIPath, ("Cookie", await host.CreateSessionCookieAsync(sessionId))));
 
-        Assert.Equal($"{expectedName}|{expectedAdmin}", await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadAsStringAsync()).ShouldBe($"{expectedName}|{expectedAdmin}");
     }
 
     [Fact]
@@ -244,10 +244,10 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", await host.CreateSessionCookieAsync("unreadable-id-token"))));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var profile = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(JsonValueKind.Null, profile.RootElement.GetProperty("sub").ValueKind);
-        Assert.Empty(profile.RootElement.GetProperty("roles").EnumerateArray());
+        profile.RootElement.GetProperty("sub").ValueKind.ShouldBe(JsonValueKind.Null);
+        profile.RootElement.GetProperty("roles").EnumerateArray().ShouldBeEmpty();
     }
 
     [Fact]
@@ -278,10 +278,10 @@ public class TokenHandlerPipelineTests
         var userInfoResponse = await host.Client.SendAsync(userInfoRequest);
         var unauthorized = await host.Client.GetAsync("/TokenHandler/userinfo");
 
-        Assert.Equal("custom login", await loginResponse.Content.ReadAsStringAsync());
-        Assert.Equal("custom logout", await logoutResponse.Content.ReadAsStringAsync());
-        Assert.Equal("custom profile", await userInfoResponse.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        (await loginResponse.Content.ReadAsStringAsync()).ShouldBe("custom login");
+        (await logoutResponse.Content.ReadAsStringAsync()).ShouldBe("custom logout");
+        (await userInfoResponse.Content.ReadAsStringAsync()).ShouldBe("custom profile");
+        unauthorized.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         login.Verify(service => service.LoginAsync(It.IsAny<HttpContext>()), Times.Once);
         logout.Verify(service => service.LogoutAsync(It.IsAny<HttpContext>()), Times.Once);
         userInfo.Verify(service => service.GetUserInfoAsync(It.IsAny<HttpContext>()), Times.Once);
@@ -300,9 +300,9 @@ public class TokenHandlerPipelineTests
         // With a session, as the catch-all route (the proxy) needs one.
         var defaultRoute = await host.Client.SendAsync(Get("/TokenHandler/login", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
-        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-        Assert.StartsWith(IdpAuthorizationEndpoint, login.Headers.Location?.ToString());
-        Assert.Equal(Proxied, await defaultRoute.Content.ReadAsStringAsync());
+        login.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (login.Headers.Location?.ToString()).ShouldStartWith(IdpAuthorizationEndpoint, Case.Sensitive);
+        (await defaultRoute.Content.ReadAsStringAsync()).ShouldBe(Proxied);
     }
 
     [Fact]
@@ -312,8 +312,8 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.GetAsync("/TokenHandler/login");
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.StartsWith(IdpAuthorizationEndpoint, response.Headers.Location?.ToString());
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.ToString()).ShouldStartWith(IdpAuthorizationEndpoint, Case.Sensitive);
     }
 
     [Fact]
@@ -324,8 +324,8 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.GetAsync("/TokenHandler/something-else");
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Account/Login", response.Headers.Location?.AbsolutePath);
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.AbsolutePath).ShouldBe("/Account/Login");
     }
 
     [Fact]
@@ -336,14 +336,14 @@ public class TokenHandlerPipelineTests
         await using var issuer = await StartHostAsync(sharedStorage: storage, sharedRedis: redis);
         await using var receiver = await StartHostAsync(sharedStorage: storage, sharedRedis: redis);
         var issueCookiesResponse = await issuer.Client.GetAsync("/_tests/create-sliding-cookie");
-        Assert.Equal(HttpStatusCode.OK, issueCookiesResponse.StatusCode);
+        issueCookiesResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var initialCookies = issueCookiesResponse.Headers.GetValues("Set-Cookie")
             .Select(cookie => SetCookieHeaderValue.Parse(cookie))
             .ToArray();
-        var sessionCookie = Assert.Single(initialCookies, cookie => cookie.Name.ToString() == "session-id");
-        Assert.Null(sessionCookie.Expires);
-        Assert.Equal(TimeSpan.FromDays(14), sessionCookie.MaxAge);
+        var sessionCookie = initialCookies.Where(cookie => cookie.Name.ToString() == "session-id").ShouldHaveSingleItem();
+        sessionCookie.Expires.ShouldBeNull();
+        sessionCookie.MaxAge.ShouldBe(TimeSpan.FromDays(14));
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/_tests/protected");
         request.Headers.TryAddWithoutValidation(
@@ -351,27 +351,27 @@ public class TokenHandlerPipelineTests
             $"{sessionCookie.Name}={sessionCookie.Value}");
         var response = await receiver.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Bearer access-token-1", await response.Content.ReadAsStringAsync());
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("Bearer access-token-1");
 
         var renewedCookies = response.Headers.GetValues("Set-Cookie")
             .Select(cookie => SetCookieHeaderValue.Parse(cookie))
             .ToArray();
-        var renewedSessionCookie = Assert.Single(renewedCookies, cookie => cookie.Name.ToString() == "session-id");
-        Assert.Null(renewedSessionCookie.Expires);
-        Assert.Equal(TimeSpan.FromDays(14), renewedSessionCookie.MaxAge);
+        var renewedSessionCookie = renewedCookies.Where(cookie => cookie.Name.ToString() == "session-id").ShouldHaveSingleItem();
+        renewedSessionCookie.Expires.ShouldBeNull();
+        renewedSessionCookie.MaxAge.ShouldBe(TimeSpan.FromDays(14));
 
         var renewedCookie = ("Cookie", $"{renewedSessionCookie.Name}={renewedSessionCookie.Value}");
         var afterRenewal = await issuer.Client.SendAsync(Get("/_tests/protected", renewedCookie));
-        Assert.Equal(HttpStatusCode.OK, afterRenewal.StatusCode);
+        afterRenewal.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var ticket = await issuer.App.Services.GetRequiredService<ITicketStorageService>().GetAsync("session-1");
-        Assert.NotNull(ticket);
+        ticket.ShouldNotBeNull();
         var unreadableTicket = ticket.ToArray();
         unreadableTicket[^1] ^= 1;
         await issuer.App.Services.GetRequiredService<ITicketStorageService>().StoreAsync("session-1", unreadableTicket, expiresAt: null);
         var afterTampering = await receiver.Client.SendAsync(Get("/TokenHandler/userinfo", renewedCookie));
-        Assert.Equal(HttpStatusCode.Unauthorized, afterTampering.StatusCode);
+        afterTampering.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -381,11 +381,11 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.StartsWith(IdpEndSessionEndpoint, response.Headers.Location?.ToString());
-        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("session-id=;"));
-        Assert.DoesNotContain(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith(".AspNetCore.Cookies=;"));
-        Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.ToString()).ShouldStartWith(IdpEndSessionEndpoint, Case.Sensitive);
+        response.Headers.GetValues("Set-Cookie").ShouldContain(cookie => cookie.StartsWith("session-id=;"));
+        response.Headers.GetValues("Set-Cookie").ShouldNotContain(cookie => cookie.StartsWith(".AspNetCore.Cookies=;"));
+        host.Storage.Sessions.ContainsKey("session-1").ShouldBeFalse();
     }
 
     [Fact]
@@ -397,7 +397,7 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
         var query = System.Web.HttpUtility.ParseQueryString(response.Headers.Location!.Query);
-        Assert.Equal(storedIdToken, query["id_token_hint"]);
+        query["id_token_hint"].ShouldBe(storedIdToken);
     }
 
     [Fact]
@@ -407,10 +407,10 @@ public class TokenHandlerPipelineTests
 
         await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
-        var revocation = Assert.Single(host.Idp.Requests, request => request.Uri == IdpRevocationEndpoint);
-        Assert.Equal("refresh-token-1", revocation.Form["token"]);
-        Assert.Equal("refresh_token", revocation.Form["token_type_hint"]);
-        Assert.Equal("bff", revocation.Form["client_id"]);
+        var revocation = host.Idp.Requests.Where(request => request.Uri == IdpRevocationEndpoint).ShouldHaveSingleItem();
+        revocation.Form["token"].ShouldBe("refresh-token-1");
+        revocation.Form["token_type_hint"].ShouldBe("refresh_token");
+        revocation.Form["client_id"].ShouldBe("bff");
     }
 
     [Fact]
@@ -421,8 +421,8 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
-        Assert.StartsWith(IdpEndSessionEndpoint, response.Headers.Location?.ToString());
-        Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
+        (response.Headers.Location?.ToString()).ShouldStartWith(IdpEndSessionEndpoint, Case.Sensitive);
+        host.Storage.Sessions.ContainsKey("session-1").ShouldBeFalse();
     }
 
     [Fact]
@@ -440,9 +440,9 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("https://localhost:3000/", response.Headers.Location?.ToString());
-        Assert.Empty(host.Idp.Requests);
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.ToString()).ShouldBe("https://localhost:3000/");
+        host.Idp.Requests.ShouldBeEmpty();
     }
 
     [Theory]
@@ -455,9 +455,9 @@ public class TokenHandlerPipelineTests
         var existingSessionCookie = hasExistingSession ? await host.CreateSessionCookieAsync("session-1") : null;
         var originalSessionIds = host.Storage.Sessions.Keys.Order().ToArray();
         var challenge = await host.Client.GetAsync("/TokenHandler/login?returnUrl=/home");
-        Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+        challenge.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
-        Assert.False(string.IsNullOrEmpty(authorizeQuery["state"]));
+        authorizeQuery["state"].ShouldNotBeNullOrEmpty();
 
         // Simulate a callback after the browser dropped the correlation cookie.
         using var callback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc?returnUrl=https%3A%2F%2Fevil.test")
@@ -473,27 +473,27 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(callback);
 
-        Assert.Equal(redirectUri is null ? HttpStatusCode.BadRequest : HttpStatusCode.Redirect, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal(redirectUri, response.Headers.Location?.OriginalString);
+        response.StatusCode.ShouldBe(redirectUri is null ? HttpStatusCode.BadRequest : HttpStatusCode.Redirect);
+        (response.Headers.CacheControl?.NoStore).ShouldBe(true);
+        (response.Headers.Location?.OriginalString).ShouldBe(redirectUri);
         if (redirectUri is null)
-            Assert.Contains("sign in again", await response.Content.ReadAsStringAsync());
-        Assert.False(response.Headers.Contains("Set-Cookie"));
-        Assert.Equal(originalSessionIds, host.Storage.Sessions.Keys.Order().ToArray());
-        Assert.Empty(host.Idp.Requests);
+            (await response.Content.ReadAsStringAsync()).ShouldContain("sign in again", Case.Sensitive);
+        response.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        host.Storage.Sessions.Keys.Order().ToArray().ShouldBe(originalSessionIds);
+        host.Idp.Requests.ShouldBeEmpty();
 
         if (existingSessionCookie is not null)
         {
             var userInfo = await host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", existingSessionCookie)));
-            Assert.Equal(HttpStatusCode.OK, userInfo.StatusCode);
+            userInfo.StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
         // The user explicitly starts a new login and returns with the fresh cookies and state.
         var retry = await host.Client.GetAsync("/TokenHandler/login");
-        Assert.Equal(HttpStatusCode.Redirect, retry.StatusCode);
+        retry.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         var retryQuery = System.Web.HttpUtility.ParseQueryString(retry.Headers.Location!.Query);
-        Assert.NotEqual(authorizeQuery["state"], retryQuery["state"]);
-        Assert.NotEqual(CookieHeader(challenge), CookieHeader(retry));
+        retryQuery["state"].ShouldNotBe(authorizeQuery["state"]);
+        CookieHeader(retry).ShouldNotBe(CookieHeader(challenge));
         host.Idp.Nonce = retryQuery["nonce"];
         using var retryCallback = new HttpRequestMessage(HttpMethod.Post, "/signin-oidc")
         {
@@ -506,11 +506,11 @@ public class TokenHandlerPipelineTests
         retryCallback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(retry));
         var retryResponse = await host.Client.SendAsync(retryCallback);
 
-        Assert.Equal(HttpStatusCode.Redirect, retryResponse.StatusCode);
-        Assert.Equal("/", retryResponse.Headers.Location?.OriginalString);
-        var newSession = Assert.Single(host.Storage.Sessions, session => session.Value.AccessToken == StubIdentityProvider.AccessToken);
-        Assert.NotNull(CookieValue(retryResponse.Headers.GetValues("Set-Cookie"), "session-id"));
-        Assert.NotNull(await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(newSession.Key));
+        retryResponse.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (retryResponse.Headers.Location?.OriginalString).ShouldBe("/");
+        var newSession = host.Storage.Sessions.Where(session => session.Value.AccessToken == StubIdentityProvider.AccessToken).ShouldHaveSingleItem();
+        CookieValue(retryResponse.Headers.GetValues("Set-Cookie"), "session-id").ShouldNotBeNull();
+        (await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(newSession.Key)).ShouldNotBeNull();
     }
 
     [Theory]
@@ -544,19 +544,19 @@ public class TokenHandlerPipelineTests
         };
         callback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(challenge));
         using var response = await host.Client.SendAsync(callback);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         var session = CookieValue(response.Headers.GetValues("Set-Cookie"), "session-id");
-        Assert.NotNull(session);
+        session.ShouldNotBeNull();
         var cookie = ("Cookie", $"session-id={session}");
         using var identity = await host.Client.SendAsync(Get(WhoAmIPath, cookie));
-        Assert.Equal(HttpStatusCode.OK, identity.StatusCode);
-        Assert.Equal($"{expectedName}|False", await identity.Content.ReadAsStringAsync());
+        identity.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await identity.Content.ReadAsStringAsync()).ShouldBe($"{expectedName}|False");
         using var role = await host.Client.SendAsync(Get("/_tests/user-role", cookie));
-        Assert.Equal(HttpStatusCode.OK, role.StatusCode);
+        role.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var userInfo = await host.Client.SendAsync(Get("/TokenHandler/userinfo", cookie));
-        Assert.Equal(HttpStatusCode.OK, userInfo.StatusCode);
+        userInfo.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var profile = JsonDocument.Parse(await userInfo.Content.ReadAsStringAsync());
-        Assert.Equal(new[] { "user", "reader" }, profile.RootElement.GetProperty("roles").EnumerateArray().Select(value => value.GetString()).ToArray());
+        profile.RootElement.GetProperty("roles").EnumerateArray().Select(value => value.GetString()).ToArray().ShouldBe(new[] { "user", "reader" });
     }
 
     [Fact]
@@ -575,10 +575,10 @@ public class TokenHandlerPipelineTests
         };
         callback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(challenge));
 
-        var exception = await Assert.ThrowsAsync<AuthenticationFailureException>(() => host.Client.SendAsync(callback));
+        var exception = (await Should.ThrowAsync<AuthenticationFailureException>(() => host.Client.SendAsync(callback))).ShouldBeOfType<AuthenticationFailureException>();
 
-        Assert.IsType<OpenIdConnectProtocolException>(exception.InnerException);
-        Assert.Empty(host.Idp.Requests);
+        exception.InnerException.ShouldBeOfType<OpenIdConnectProtocolException>();
+        host.Idp.Requests.ShouldBeEmpty();
     }
 
     [Theory]
@@ -600,7 +600,7 @@ public class TokenHandlerPipelineTests
         async Task<System.Collections.Specialized.NameValueCollection> Challenge(string query)
         {
             using var response = await host.Client.GetAsync("/TokenHandler/login" + query);
-            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
             return System.Web.HttpUtility.ParseQueryString(response.Headers.Location!.Query);
         }
 
@@ -611,29 +611,29 @@ public class TokenHandlerPipelineTests
             ? host.Idp.Requests.Where(request => request.Uri == IdpParEndpoint).Select(request => request.Form).ToArray()
             : new[] { first, second, concurrent[0], concurrent[1] };
 
-        Assert.Equal(4, messages.Length);
-        Assert.Equal("example mfa", messages[0]["acr_values"]);
-        Assert.Equal("partner", messages[0]["kc_idp_hint"]);
-        Assert.Equal("default", messages[1]["acr_values"]);
-        Assert.Null(messages[1]["kc_idp_hint"]);
-        Assert.Equal(new[] { "one", "two" }, messages.Skip(2).Select(message => message["acr_values"]).Order().ToArray());
+        messages.Length.ShouldBe(4);
+        messages[0]["acr_values"].ShouldBe("example mfa");
+        messages[0]["kc_idp_hint"].ShouldBe("partner");
+        messages[1]["acr_values"].ShouldBe("default");
+        messages[1]["kc_idp_hint"].ShouldBeNull();
+        messages.Skip(2).Select(message => message["acr_values"]).Order().ToArray().ShouldBe(new[] { "one", "two" });
         foreach (var message in messages)
         {
-            Assert.Equal("bff", message["client_id"]);
-            Assert.Equal("code", message["response_type"]);
-            Assert.EndsWith("/signin-oidc", message["redirect_uri"]);
-            Assert.NotNull(message["state"]);
-            Assert.NotEqual("spoof", message["state"]);
-            Assert.NotNull(message["nonce"]);
-            Assert.NotEqual("spoof", message["nonce"]);
-            Assert.NotNull(message["code_challenge"]);
-            Assert.NotEqual("spoof", message["code_challenge"]);
-            Assert.Null(message["unused"]);
-            Assert.Null(message["returnUrl"]);
+            message["client_id"].ShouldBe("bff");
+            message["response_type"].ShouldBe("code");
+            message["redirect_uri"].ShouldEndWith("/signin-oidc", Case.Sensitive);
+            message["state"].ShouldNotBeNull();
+            message["state"].ShouldNotBe("spoof");
+            message["nonce"].ShouldNotBeNull();
+            message["nonce"].ShouldNotBe("spoof");
+            message["code_challenge"].ShouldNotBeNull();
+            message["code_challenge"].ShouldNotBe("spoof");
+            message["unused"].ShouldBeNull();
+            message["returnUrl"].ShouldBeNull();
         }
 
         if (enablePar)
-            Assert.Equal("urn:example:request", first["request_uri"]);
+            first["request_uri"].ShouldBe("urn:example:request");
     }
 
     [Theory]
@@ -655,7 +655,7 @@ public class TokenHandlerPipelineTests
         var challenge = await host.Client.GetAsync("/TokenHandler/login?acr_values=partner%20mfa"
             + (returnUrl is null ? "" : "&returnUrl=" + Uri.EscapeDataString(returnUrl)));
         var authorizeQuery = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
-        Assert.Equal("partner mfa", authorizeQuery["acr_values"]);
+        authorizeQuery["acr_values"].ShouldBe("partner mfa");
         host.Idp.Nonce = authorizeQuery["nonce"];
 
         // The IdP posts the code back (form_post); the BFF redeems it at the stub token endpoint.
@@ -670,25 +670,25 @@ public class TokenHandlerPipelineTests
         callback.Headers.TryAddWithoutValidation("Cookie", CookieHeader(challenge));
         var response = await host.Client.SendAsync(callback);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(expected, response.Headers.Location?.OriginalString);
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.OriginalString).ShouldBe(expected);
         var setCookies = response.Headers.GetValues("Set-Cookie").ToList();
         var storedSession = host.Storage.Sessions.Single(session => session.Value.AccessToken == StubIdentityProvider.AccessToken);
         var sessionId = storedSession.Key;
         var stored = storedSession.Value;
-        Assert.Equal(StubIdentityProvider.AccessToken, stored.AccessToken);
-        Assert.Equal(StubIdentityProvider.RefreshToken, stored.RefreshToken);
+        stored.AccessToken.ShouldBe(StubIdentityProvider.AccessToken);
+        stored.RefreshToken.ShouldBe(StubIdentityProvider.RefreshToken);
         var ticketBytes = await host.App.Services.GetRequiredService<ITicketStorageService>().GetAsync(sessionId);
-        Assert.NotNull(ticketBytes);
-        Assert.Null(TicketSerializer.Default.Deserialize(ticketBytes));
+        ticketBytes.ShouldNotBeNull();
+        TicketSerializer.Default.Deserialize(ticketBytes).ShouldBeNull();
         var ticket = await host.App.Services.GetRequiredService<SessionStore>().RetrieveAsync(sessionId);
-        Assert.Equal(sessionId, ticket?.Principal.FindFirst(SessionIdClaimType)?.Value);
+        (ticket?.Principal.FindFirst(SessionIdClaimType)?.Value).ShouldBe(sessionId);
 
-        Assert.DoesNotContain(setCookies, cookie =>
+        setCookies.ShouldNotContain(cookie =>
             cookie.Contains(StubIdentityProvider.AccessToken) || cookie.Contains(StubIdentityProvider.RefreshToken));
         var sessionCookie = CookieValue(setCookies, "session-id");
-        Assert.NotNull(sessionCookie);
-        Assert.DoesNotContain(setCookies, cookie => cookie.StartsWith(".AspNetCore.Cookies="));
+        sessionCookie.ShouldNotBeNull();
+        setCookies.ShouldNotContain(cookie => cookie.StartsWith(".AspNetCore.Cookies="));
     }
 
     [Fact]
@@ -698,7 +698,7 @@ public class TokenHandlerPipelineTests
 
         await host.Client.SendAsync(Post("/TokenHandler/logout", ("Authorization", JwtBearerDefaults.AuthenticationScheme + " access-token")));
 
-        Assert.True(host.Storage.Sessions.ContainsKey("session-1"));
+        host.Storage.Sessions.ContainsKey("session-1").ShouldBeTrue();
     }
 
     [Fact]
@@ -710,10 +710,10 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("https://localhost:3000/", response.Headers.Location?.ToString());
-        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("session-id=;"));
-        Assert.False(host.Storage.Sessions.ContainsKey("session-1"));
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.ToString()).ShouldBe("https://localhost:3000/");
+        response.Headers.GetValues("Set-Cookie").ShouldContain(cookie => cookie.StartsWith("session-id=;"));
+        host.Storage.Sessions.ContainsKey("session-1").ShouldBeFalse();
     }
 
     [Theory]
@@ -729,8 +729,8 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
 
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
-        Assert.Equal(allow, string.Join(", ", response.Content.Headers.Allow));
+        response.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
+        string.Join(", ", response.Content.Headers.Allow).ShouldBe(allow);
     }
 
     [Fact]
@@ -740,7 +740,7 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Get("/TokenHandler/something-else", ("Cookie", await host.CreateSessionCookieAsync("session-1"))));
 
-        Assert.Equal(Proxied, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadAsStringAsync()).ShouldBe(Proxied);
     }
 
     // Why the docs tell hosts that call UseRouting themselves to call UseAuthorization after it: WebApplication's
@@ -751,10 +751,10 @@ public class TokenHandlerPipelineTests
         await using var host = await StartHostAsync(useAuthorizationAfterRouting: false);
         var sessionCookie = await host.CreateSessionCookieAsync("session-1");
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", sessionCookie))));
+        var exception = (await Should.ThrowAsync<InvalidOperationException>(() =>
+            host.Client.SendAsync(Get("/TokenHandler/userinfo", ("Cookie", sessionCookie))))).ShouldBeOfType<InvalidOperationException>();
 
-        Assert.Contains("authorization", exception.Message);
+        exception.Message.ShouldContain("authorization", Case.Sensitive);
     }
 
     [Fact]
@@ -767,8 +767,8 @@ public class TokenHandlerPipelineTests
         var response = await host.Client.GetAsync("/TokenHandler/login");
 
         // The fallback policy is applied before routing has found the endpoint and its AllowAnonymous.
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("/Account/Login", response.Headers.Location?.ToString());
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (response.Headers.Location?.ToString()).ShouldNotBeNull().ShouldContain("/Account/Login", Case.Sensitive);
     }
 
     // An unsigned ID token as stored after login, with the name and role claims the oidc scheme is configured for.
@@ -795,8 +795,8 @@ public class TokenHandlerPipelineTests
 
         var response = await host.Client.SendAsync(Get("/_tests/protected", ("Cookie", cookie)));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Bearer host-access-token", await response.Content.ReadAsStringAsync());
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("Bearer host-access-token");
         tokenService.Verify(service => service.GetAccessToken("session-1", It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -819,20 +819,20 @@ public class TokenHandlerPipelineTests
 
         var sessionStore = host.App.Services.GetRequiredService<SessionStore>();
         var existingTicket = await sessionStore.RetrieveAsync(sessionId);
-        Assert.NotNull(existingTicket);
+        existingTicket.ShouldNotBeNull();
 
         var response = await host.Client.SendAsync(Get("/_tests/protected", ("Cookie", CookieHeader(issueResponse))));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Bearer existing-access-token", await response.Content.ReadAsStringAsync());
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("Bearer existing-access-token");
         var renewedBytes = await cache.GetAsync(ticketKey);
-        Assert.NotNull(renewedBytes);
-        Assert.Null(TicketSerializer.Default.Deserialize(renewedBytes));
+        renewedBytes.ShouldNotBeNull();
+        TicketSerializer.Default.Deserialize(renewedBytes).ShouldBeNull();
         var renewedTicket = await sessionStore.RetrieveAsync(sessionId);
-        Assert.NotNull(renewedTicket);
-        Assert.Equal(sessionId, renewedTicket.Principal.FindFirst(SessionIdClaimType)?.Value);
-        Assert.True(renewedTicket.Properties.ExpiresUtc > existingTicket.Properties.ExpiresUtc);
-        Assert.Equal(new[] { sessionId }, await storage.GetSessionIdsAsync());
+        renewedTicket.ShouldNotBeNull();
+        (renewedTicket.Principal.FindFirst(SessionIdClaimType)?.Value).ShouldBe(sessionId);
+        (renewedTicket.Properties.ExpiresUtc > existingTicket.Properties.ExpiresUtc).ShouldBeTrue();
+        (await storage.GetSessionIdsAsync()).ShouldBe(new[] { sessionId });
 
         var sessionPresentDuringRevocation = false;
         host.Idp.OnRevocation = async () =>
@@ -843,13 +843,13 @@ public class TokenHandlerPipelineTests
         };
         var logout = await host.Client.SendAsync(Post("/TokenHandler/logout", ("Cookie", CookieHeader(response))));
 
-        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
-        var revocation = Assert.Single(host.Idp.Requests, request => request.Uri == IdpRevocationEndpoint);
-        Assert.Equal(refreshToken, revocation.Form["token"]);
-        Assert.True(sessionPresentDuringRevocation);
-        Assert.Null(await cache.GetAsync(ticketKey));
-        Assert.Null(await storage.GetAsync(sessionId));
-        Assert.Empty(await storage.GetSessionIdsAsync());
+        logout.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        var revocation = host.Idp.Requests.Where(request => request.Uri == IdpRevocationEndpoint).ShouldHaveSingleItem();
+        revocation.Form["token"].ShouldBe(refreshToken);
+        sessionPresentDuringRevocation.ShouldBeTrue();
+        (await cache.GetAsync(ticketKey)).ShouldBeNull();
+        (await storage.GetAsync(sessionId)).ShouldBeNull();
+        (await storage.GetSessionIdsAsync()).ShouldBeEmpty();
     }
 
     private static async Task<TestHost> StartHostAsync(

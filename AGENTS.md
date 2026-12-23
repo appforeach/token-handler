@@ -6,9 +6,9 @@
 
 - `src/AppForeach.TokenHandler` — the token handler library (capability folders Authentication (including Endpoints), Sessions, Tokens, and Caching, with Options and Extensions subfolders as needed; namespaces follow folders; shared entry points and options live in Configuration).
 - `samples/` — Poc.Yarp (BFF/YARP proxy), Poc.Api, Poc.InternalApi, Poc.BackgroundWorker (client credentials calling Poc.Api directly), `poc-frontend` (React)
-- `tests/` — xUnit + Moq, one project for the library, including the refresh worker tests
+- `tests/` — xUnit + Shouldly + Moq, one project for the library, including the refresh worker tests
 
-Shared MSBuild properties (`TargetFramework`, `Nullable`, `ImplicitUsings`) live in the root `Directory.Build.props`; `tests/Directory.Build.props` adds the common test packages and `using Xunit`. Package versions are managed centrally in `Directory.Packages.props`, so `PackageReference` items in a `.csproj` must not carry a `Version`. The Dockerfiles build from the repo root so these files are in the build context.
+Shared MSBuild properties (`TargetFramework`, `Nullable`, `ImplicitUsings`) live in the root `Directory.Build.props`; `tests/Directory.Build.props` adds the common test packages and global usings for `Xunit` and `Shouldly`. Package versions are managed centrally in `Directory.Packages.props`, so `PackageReference` items in a `.csproj` must not carry a `Version`. The Dockerfiles build from the repo root so these files are in the build context.
 
 There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) restores, builds in Release and runs all tests on every branch push and on pull requests into `master`.
 
@@ -16,6 +16,7 @@ Domain terms (session ID, session index, audience, refresh window, etc.) are def
 
 ## Test conventions
 
+- Use Shouldly for all test assertions (for example, `actual.ShouldBe(expected)`, `result.ShouldNotBeNull()`, and `items.ShouldBeEmpty()`). Prefer specific assertion methods when available. Specify `Case.Sensitive` for case-sensitive string containment, prefix, and suffix checks, and use `ShouldBeOfType<T>()` on the exception returned by `Should.Throw<T>()` or `Should.ThrowAsync<T>()` when an exact exception type is required.
 - Use the Context pattern when multiple tests repeat substantial setup (service providers, mocks, options, clocks, storage or HTTP handlers). Start with a focused context class that supplies sensible defaults, then customize only the dependencies or configuration relevant to each scenario.
 - Create a fresh context for each test. The context owns and disposes resources it creates, including service providers, scopes and HTTP clients. Keep mutable state isolated between tests.
 - Keep scenario-specific inputs, actions, assertions and mock verifications visible in the test. Expose relevant dependencies and configuration through the context so tests can express their own behavior directly.

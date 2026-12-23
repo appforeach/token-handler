@@ -9,10 +9,10 @@ public class EndpointOptionsTests
     {
         var options = new TokenHandlerOptions();
 
-        Assert.NotNull(options.EndpointOptions);
-        Assert.Equal("/TokenHandler", options.EndpointOptions.RoutePrefix);
-        Assert.Equal("login", options.EndpointOptions.LoginPath);
-        Assert.Equal("logout", options.EndpointOptions.LogoutPath);
-        Assert.Equal("userinfo", options.EndpointOptions.UserInfoPath);
+        options.EndpointOptions.ShouldNotBeNull();
+        options.EndpointOptions.RoutePrefix.ShouldBe("/TokenHandler");
+        options.EndpointOptions.LoginPath.ShouldBe("login");
+        options.EndpointOptions.LogoutPath.ShouldBe("logout");
+        options.EndpointOptions.UserInfoPath.ShouldBe("userinfo");
     }
 }

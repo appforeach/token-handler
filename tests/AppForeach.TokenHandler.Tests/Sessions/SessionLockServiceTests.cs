@@ -43,14 +43,14 @@ public class SessionLockServiceTests
         provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
         var service = new SessionLockService(provider.Object);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        (await Should.ThrowAsync<InvalidOperationException>(async () =>
         {
             await using var sessionLock = await service.AcquireIndexLockAsync();
-            Assert.False(released);
+            released.ShouldBeFalse();
             throw new InvalidOperationException("failed mutation");
-        });
+        })).ShouldBeOfType<InvalidOperationException>();
 
-        Assert.True(released);
+        released.ShouldBeTrue();
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class SessionLockServiceTests
         var provider = new Mock<IDistributedLockProvider>();
         provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
 
-        await Assert.ThrowsAsync<TimeoutException>(() => new SessionLockService(provider.Object).AcquireLockAsync("session-1"));
+        (await Should.ThrowAsync<TimeoutException>(() => new SessionLockService(provider.Object).AcquireLockAsync("session-1"))).ShouldBeOfType<TimeoutException>();
     }
 
     [Theory]
@@ -83,10 +83,10 @@ public class SessionLockServiceTests
         provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
         var service = new SessionLockService(provider.Object);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        await Should.ThrowAsync<OperationCanceledException>(async () =>
         {
             await using var sessionLock = await service.AcquireLockAsync("session-1", cancellation.Token);
-            Assert.False(sessionLock.CancellationToken.IsCancellationRequested);
+            sessionLock.CancellationToken.IsCancellationRequested.ShouldBeFalse();
             if (loseOwnership)
                 lost.Cancel();
             else
@@ -95,6 +95,6 @@ public class SessionLockServiceTests
             sessionLock.CancellationToken.ThrowIfCancellationRequested();
         });
 
-        Assert.True(released);
+        released.ShouldBeTrue();
     }
 }

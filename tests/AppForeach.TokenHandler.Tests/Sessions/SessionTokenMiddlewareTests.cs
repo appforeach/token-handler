@@ -38,7 +38,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Never);
     }
@@ -50,7 +50,7 @@ public class SessionTokenMiddlewareTests
             Mock.Of<RequestDelegate>(),
             Mock.Of<ITokenService>());
 
-        Assert.NotNull(middleware);
+        middleware.ShouldNotBeNull();
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Never);
     }
@@ -73,7 +73,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Never);
     }
@@ -87,8 +87,8 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
-        Assert.False(context.Items.Any());
+        context.Request.Headers.Authorization.ToString().ShouldBe(JwtBearerDefaults.AuthenticationScheme + " valid-access-token");
+        context.Items.ShouldBeEmpty();
         _nextMock.Verify(next => next(context), Times.Once);
     }
 
@@ -100,7 +100,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         _nextMock.Verify(next => next(context), Times.Never);
     }
 
@@ -115,7 +115,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal($"{JwtBearerDefaults.AuthenticationScheme} caller-token", context.Request.Headers.Authorization.ToString());
+        context.Request.Headers.Authorization.ToString().ShouldBe($"{JwtBearerDefaults.AuthenticationScheme} caller-token");
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Never);
     }
@@ -140,8 +140,8 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
-        Assert.False(context.Items.Any());
+        context.Request.Headers.Authorization.ToString().ShouldBe(JwtBearerDefaults.AuthenticationScheme + " valid-access-token");
+        context.Items.ShouldBeEmpty();
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class SessionTokenMiddlewareTests
 
         await middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " custom-access-token", context.Request.Headers.Authorization.ToString());
+        context.Request.Headers.Authorization.ToString().ShouldBe(JwtBearerDefaults.AuthenticationScheme + " custom-access-token");
         _tokenServiceMock.Verify(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -168,7 +168,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " valid-access-token", context.Request.Headers.Authorization.ToString());
+        context.Request.Headers.Authorization.ToString().ShouldBe(JwtBearerDefaults.AuthenticationScheme + " valid-access-token");
         _tokenServiceMock.Verify(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -182,7 +182,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " expiring-access-token", context.Request.Headers.Authorization.ToString());
+        context.Request.Headers.Authorization.ToString().ShouldBe(JwtBearerDefaults.AuthenticationScheme + " expiring-access-token");
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class SessionTokenMiddlewareTests
 
         await _middleware.InvokeAsync(context);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         _tokenServiceMock.Verify(service => service.GetAccessToken(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _nextMock.Verify(next => next(context), Times.Never);
     }

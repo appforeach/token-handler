@@ -12,6 +12,6 @@ public class HttpContextExtensionsTests
 
         context.SetBearerToken("access-token");
 
-        Assert.Equal(JwtBearerDefaults.AuthenticationScheme + " access-token", context.Request.Headers.Authorization.ToString());
+        context.Request.Headers.Authorization.ToString().ShouldBe(JwtBearerDefaults.AuthenticationScheme + " access-token");
     }
 }
