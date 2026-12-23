@@ -41,6 +41,7 @@
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/AppForeach.TokenHandler.Tests.e2e/AppForeach.TokenHandler.Tests.e2e.csproj" />
     <Project Path="tests/AppForeach.TokenHandler.Tests/AppForeach.TokenHandler.Tests.csproj" />
   </Folder>
 </Solution>

@@ -16,8 +16,7 @@ public sealed class SessionLifecycleTests(BrowserFixture browser, ITestOutputHel
         cookie.Value.ShouldNotBeNullOrWhiteSpace();
         cookie.Secure.ShouldBeTrue();
         cookie.HttpOnly.ShouldBeTrue();
-        foreach (var id in new[] { "login-button", "logout-button", "userinfo-button", "bff-api-button", "userinfo-result", "bff-api-result" })
-            (await context.Page.Locator($"#{id}").CountAsync()).ShouldBe(1);
+        await WaitForFrontendControlsAsync(context.Page);
 
         var response = await context.ClickForResponseAsync("#userinfo-button", "gateway/TokenHandler/userinfo");
         response.Status.ShouldBe(200);
@@ -134,8 +133,17 @@ public sealed class SessionLifecycleTests(BrowserFixture browser, ITestOutputHel
 
     private Task RunAsync(string name, Func<BrowserScenario, Task> test) => browser.RunAsync(name, output, async context =>
     {
-        foreach (var id in new[] { "login-button", "logout-button", "userinfo-button", "bff-api-button", "userinfo-result", "bff-api-result" })
-            (await context.Page.Locator($"#{id}").CountAsync()).ShouldBe(1);
+        await WaitForFrontendControlsAsync(context.Page);
         await test(context);
     });
+
+    private static async Task WaitForFrontendControlsAsync(IPage page)
+    {
+        foreach (var id in new[] { "login-button", "logout-button", "userinfo-button", "bff-api-button", "userinfo-result", "bff-api-result" })
+        {
+            var locator = page.Locator($"#{id}");
+            await locator.WaitForAsync(new() { State = WaitForSelectorState.Attached });
+            (await locator.CountAsync()).ShouldBe(1, $"Expected a unique #{id} on {page.Url}");
+        }
+    }
 }
