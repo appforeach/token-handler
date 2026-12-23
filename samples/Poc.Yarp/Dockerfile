@@ -1,11 +1,13 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props ./
-COPY samples/Poc.Yarp/Poc.Yarp.csproj Poc.Yarp/
-COPY src/AppForeach.TokenHandler ./AppForeach.TokenHandler
-RUN dotnet restore "Poc.Yarp/Poc.Yarp.csproj"
-COPY samples/Poc.Yarp/. Poc.Yarp/
-WORKDIR "/src/Poc.Yarp"
+COPY samples/Poc.Yarp/Poc.Yarp.csproj samples/Poc.Yarp/
+COPY samples/Poc.TimeMachine/Poc.TimeMachine.csproj samples/Poc.TimeMachine/
+COPY src/AppForeach.TokenHandler src/AppForeach.TokenHandler/
+RUN dotnet restore "samples/Poc.Yarp/Poc.Yarp.csproj"
+COPY samples/Poc.Yarp/. samples/Poc.Yarp/
+COPY samples/Poc.TimeMachine/. samples/Poc.TimeMachine/
+WORKDIR "/src/samples/Poc.Yarp"
 RUN dotnet build "Poc.Yarp.csproj" -c Release -o /app/build
 
 FROM build AS publish

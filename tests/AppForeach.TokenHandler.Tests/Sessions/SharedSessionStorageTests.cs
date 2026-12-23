@@ -295,6 +295,7 @@ public sealed class SharedSessionStorageTests
     {
         private long _ticks = DateTimeOffset.UtcNow.UtcTicks;
         public DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+        public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken) => Task.Delay(delay, cancellationToken);
         public void Advance(TimeSpan duration) => Interlocked.Add(ref _ticks, duration.Ticks);
     }
 

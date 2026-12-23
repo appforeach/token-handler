@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AppForeach.TokenHandler\AppForeach.TokenHandler.csproj" />
+    <ProjectReference Include="..\Poc.TimeMachine\Poc.TimeMachine.csproj" />
   </ItemGroup>
 
 </Project>

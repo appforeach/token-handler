@@ -127,6 +127,9 @@ services:
       - FrontEnd__RedirectAfterLogout=https://localhost:3000
       - ReverseProxy__Clusters__apiCluster__Destinations__destination1__Address=http://api:8080
       - Redis__ConnectionString=redis:6379
+      - TimeMachine__Enabled=${TimeMachine__Enabled:-false}
+      - TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes=${TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes:-00:05:00}
+      - ExpiringTokensRefreshWorker__PollingIntervalInMinutes=${ExpiringTokensRefreshWorker__PollingIntervalInMinutes:-00:01:00}
     depends_on:
       keycloak:
         condition: service_healthy

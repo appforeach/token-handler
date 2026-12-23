@@ -6,9 +6,12 @@
 
 Run commands from the repository root. Install Docker with Compose, the .NET SDK, and PowerShell (`pwsh`; Windows PowerShell also works for the generated Playwright script).
 
-Development and browser tests share `docker-compose.yml`. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
+Development and browser tests share `docker-compose.yml`. For the full suite, enable TimeMachine on Poc.Yarp and configure a one-minute refresh window with a ten-second polling interval. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
 
 ```powershell
+$env:TimeMachine__Enabled = 'true'
+$env:TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes = '00:01:00'
+$env:ExpiringTokensRefreshWorker__PollingIntervalInMinutes = '00:00:10'
 docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
@@ -17,7 +20,7 @@ The realm is imported from `.keycloak/realms` when Postgres is fresh. Its seeded
 
 The browser reaches `https://localhost:3000/`, then nginx forwards `/gateway` through `https://host.docker.internal:5198`. The standard Compose file uses bridge networking, host-published ports and the `host-gateway` mapping. Keycloak advertises `http://localhost:8080/realms/poc`; backchannels use service addresses. The login and logout callbacks remain `/gateway/signin-oidc` and `/gateway/signout-callback-oidc`. Browser contexts accept the repository's development TLS certificate.
 
-Compose waits for infrastructure healthchecks. The browser fixture waits up to 60 seconds for the frontend, gateway, API and Keycloak discovery from the host, with three-second request timeouts and a target-specific error if a dependency is unavailable. A 401 is the expected readiness response for a protected route; successful authentication is checked by the tests. Background refresh remains enabled.
+Compose waits for infrastructure healthchecks. The browser fixture waits up to 60 seconds for the frontend, gateway, API and Keycloak discovery from the host, with three-second request timeouts and a target-specific error if a dependency is unavailable. A 401 is the expected readiness response for a protected route; successful authentication is checked by the tests. Background refresh remains enabled. The refresh scenario also checks the enabled TimeMachine endpoint and reads the real Redis session index before logging in.
 
 ## Build and run
 
@@ -42,7 +45,7 @@ Run a single independent scenario:
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~Login_ReturnsToFrontendWithSession"
 ```
 
-All six tests use a fresh browser context and establish their own login preconditions through the UI. They run sequentially because same-user logout can affect identity-provider sessions. The browser process is shared and disposed with the fixture; no authenticated browser state is shared.
+All seven tests use a fresh browser context and establish their own login preconditions through the UI. They run sequentially because same-user logout can affect identity-provider sessions and the TimeMachine clock is shared by the sample BFF. The browser process is shared and disposed with the fixture; no authenticated browser state is shared.
 
 | Test | Contract |
 | --- | --- |
@@ -52,8 +55,9 @@ All six tests use a fresh browser context and establish their own login precondi
 | `BffApi_WithoutLogin_ReturnsUnauthorized` | Exact 401 and displayed failure. |
 | `BffApi_WithLogin_ReturnsWeather` | 200, nonempty weather array with expected field types and displayed response. |
 | `Logout_AfterLogin_RemovesAccessToBothEndpoints` | Login, logout POST, redirect back, cookie removal, then both protected endpoints return 401. |
+| `AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker` | Login, virtual polling outside and inside the refresh window, token replacement in Redis for the original session, and successful protected API access. |
 
-Each interaction registers its HTTP response wait before clicking. UI results are polled within the configured timeout; tests do not depend on random weather values, token bytes, or wall-clock dates. Userinfo is `/gateway/TokenHandler/userinfo` and the API route is `/gateway/weatherforecast`.
+Each interaction registers its HTTP response wait before clicking. UI results are polled within the configured timeout. The refresh scenario derives its virtual time from the actual access token expiration and verifies token replacement without logging token values. Userinfo is `/gateway/TokenHandler/userinfo` and the API route is `/gateway/weatherforecast`.
 
 For anonymous access, no redirect means HTTP 401 with no request redirect chain and no browser navigation. Cookie authentication can still include a `Location` header on that 401; its presence alone is not a redirect.
 
@@ -77,6 +81,8 @@ Tests use those IDs; Keycloak interaction uses its existing `username`, `passwor
 | `E2E_BASE_URL` | `https://localhost:3000/` | Frontend origin, with a trailing slash. |
 | `E2E_AUTHORITY` | `http://localhost:8080/realms/poc/` | Realm URL, with a trailing slash. |
 | `E2E_API_URL` | `http://localhost:5149/weatherforecast` | Direct protected API readiness URL. |
+| `E2E_BFF_URL` | `https://localhost:5198/` | Direct BFF origin for TimeMachine control. |
+| `TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes` | `00:01:00` for the refresh test | Refresh window used by the scenario. Match the value configured on Poc.Yarp. |
 | `E2E_READY_TIMEOUT_SECONDS` | `60` | Overall host readiness timeout, 1-600 seconds. |
 | `E2E_TIMEOUT_SECONDS` | `15` | Browser action/navigation/response/result timeout, 1-600 seconds. |
 | `E2E_HEADED` | unset | Set to `1` for a visible Chromium window. |
@@ -108,10 +114,24 @@ To run only the ordinary library tests without Docker or Playwright:
 dotnet test tests/AppForeach.TokenHandler.Tests -c Release
 ```
 
-## Future controlled-time tests
+## Controlled-time refresh test
 
-The library is the test target; the samples provide its running host. This phase covers browser-visible session behavior. It makes no acceptance claim about roles, internal API chaining, client credentials, server-side revocation internals, token expiration, or refresh timing.
+Run the refresh scenario individually against the enabled stack prepared above:
 
-A future time-machine implementation can be integrated into Poc.Yarp on the standard stack. An environment variable can select an `IDateTimeProvider` adapter before the library's `TryAddSingleton` registrations. Normal operation uses current UTC time, and controlled-time scenarios can use a preset time. The clock adapter and configuration will be implemented with the future refresh tests.
+```powershell
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker"
+```
 
-That future change must also replace the refresh scheduler's real `Task.Delay` with a suitable controllable mechanism. Advancing `IDateTimeProvider` alone does not advance polling, Redis TTLs, Keycloak token issuance, framework authentication clocks, or browser cookie expiry. Define the clock boundaries with the future refresh scenarios; the initial suite runs with real time and background refresh enabled.
+The scenario freezes the BFF clock at its current UTC time, logs in, identifies the newly indexed session in Redis, and reads the access token expiration. It advances the clock to an early polling deadline and confirms the existing token is retained. It then advances into the proactive refresh window, waits for the actual hosted scheduler to persist a different access token, and verifies that the protected API responds with HTTP 200. The test restores system time in cleanup, including after a failed assertion. Keep this development stack free of concurrent manual sessions or other refresh workers during the controlled-time scenario.
+
+The sample's `IDateTimeProvider` controls token-handler time comparisons and the scheduler's delays. Keycloak token issuance, Redis TTLs, framework authentication clocks, downstream JWT validation, and browser cookies continue to follow real time. Clock commands use the direct BFF origin and require `TimeMachine__Enabled=true`. The clock is shared by all sessions in that BFF. For manual investigation, use `GET /TimeMachine/time` to read `utcNow`, `isOverridden` and `nextDelayDueUtc`, `PUT /TimeMachine/time` with a JSON datetime including the UTC offset, and `DELETE /TimeMachine/time` to reset. The repository's development TLS certificate applies to the direct BFF origin as well.
+
+To run only the original six lifecycle scenarios on the default sample configuration, restore the standard polling settings and recreate YARP:
+
+```powershell
+$env:TimeMachine__Enabled = 'false'
+$env:TokenHandler__AccessTokenOptions__RefreshBeforeExpirationInMinutes = '00:05:00'
+$env:ExpiringTokensRefreshWorker__PollingIntervalInMinutes = '00:01:00'
+docker compose up -d --build --wait --wait-timeout 180
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~LifecycleTests"
+```

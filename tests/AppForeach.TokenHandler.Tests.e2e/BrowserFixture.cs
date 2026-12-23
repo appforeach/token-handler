@@ -137,7 +137,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
     }
 
-    private static Uri ReadUrl(string name, string fallback)
+    internal static Uri ReadUrl(string name, string fallback)
     {
         var value = Environment.GetEnvironmentVariable(name) ?? fallback;
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
@@ -145,7 +145,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         return uri;
     }
 
-    private static int ReadSeconds(string name, int fallback)
+    internal static int ReadSeconds(string name, int fallback)
     {
         var value = Environment.GetEnvironmentVariable(name);
         if (value is null)
