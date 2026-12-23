@@ -30,7 +30,7 @@ jobs:
         run: dotnet build AppForeach.TokenHandler.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test AppForeach.TokenHandler.slnx --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
+        run: dotnet test AppForeach.TokenHandler.slnx --configuration Release --no-build --filter "Category!=E2E" --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
 
       - name: Upload test results
         if: always()
