@@ -90,7 +90,7 @@ Run the direct Redis service integration tests with only Redis running. These te
 
 ```cmd
 docker compose up -d --wait redis
-dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~AppForeach.TokenHandler.Tests.e2e.Services."
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "Category=RedisIntegration"
 ```
 
 ## 4. Debug locally

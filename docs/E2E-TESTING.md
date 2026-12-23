@@ -85,11 +85,11 @@ Tests use those IDs; Keycloak interaction uses its existing `username`, `passwor
 
 ## Configuration and diagnostics
 
-The E2E project also has real Redis service integration tests under `Services`. They use independent production service providers, test token and ticket storage, TTLs, session removal, and distributed locks, and connect to `localhost:6379` with logical database 1. They need only the Redis service and do not initialize Playwright. Each test tracks and removes its own sessions.
+The E2E project also has real Redis service integration tests under `Sessions`, marked with the `RedisIntegration` category. They use independent production service providers, test token and ticket storage, TTLs, session removal, and distributed locks, and connect to `localhost:6379` with logical database 1. They need only the Redis service and do not initialize Playwright. Each test tracks and removes its own sessions.
 
 ```powershell
 docker compose up -d --wait redis
-dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --filter "FullyQualifiedName~AppForeach.TokenHandler.Tests.e2e.Services."
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --filter "Category=RedisIntegration"
 ```
 
 | Test class | Cases | Coverage |

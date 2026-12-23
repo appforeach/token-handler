@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using StackExchange.Redis;
 
-namespace AppForeach.TokenHandler.Tests.e2e.Services;
+namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
 internal sealed class RedisServiceContext : IAsyncLifetime
 {

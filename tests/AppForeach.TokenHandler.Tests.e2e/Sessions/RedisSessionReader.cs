@@ -1,6 +1,5 @@
 using System.Text.Json;
 using AppForeach.TokenHandler.Sessions;
-using AppForeach.TokenHandler.Tests.e2e.Services;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;

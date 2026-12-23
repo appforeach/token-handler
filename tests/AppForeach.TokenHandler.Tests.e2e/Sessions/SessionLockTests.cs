@@ -2,9 +2,10 @@ using AppForeach.TokenHandler.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
-namespace AppForeach.TokenHandler.Tests.e2e.Services;
+namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
 [Trait("Category", "E2E")]
+[Trait("Category", "RedisIntegration")]
 public sealed class SessionLockTests : IAsyncLifetime
 {
     private readonly RedisServiceContext _context = new();

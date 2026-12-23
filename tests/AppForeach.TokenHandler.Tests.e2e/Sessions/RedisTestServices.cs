@@ -2,7 +2,7 @@ using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
-namespace AppForeach.TokenHandler.Tests.e2e.Services;
+namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
 internal static class RedisTestServices
 {
