@@ -15,31 +15,30 @@ public class BackgroundTokenRefreshServiceTests
     public async Task HandleAsync_WhenTokenDoesNotNeedRefresh_LeavesSessionUntouched()
     {
         var token = new OpenIdConnectMessage { AccessToken = "valid-access-token" };
-        var tokens = new Mock<ITokenStorageService>();
-        tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "session" });
-        tokens.Setup(storage => storage.GetAsync("session", It.IsAny<CancellationToken>())).ReturnsAsync(token);
-        var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.ShouldRefresh(token)).Returns(false);
+        var context = new RefreshContext();
+        context.Tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "session" });
+        context.Tokens.Setup(storage => storage.GetAsync("session", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        context.TokenService.Setup(service => service.ShouldRefresh(token)).Returns(false);
         var sessions = new Mock<ISessionService>(MockBehavior.Strict);
-        var service = new BackgroundTokenRefreshService(tokens.Object, sessions.Object, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
+        var service = context.CreateService(sessions: sessions.Object);
 
         await service.HandleAsync(CancellationToken.None);
 
-        tokenService.Verify(service => service.ShouldRefresh(token), Times.Once);
-        tokenService.Verify(service => service.RefreshAsync(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
-        tokens.Verify(storage => storage.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        context.TokenService.Verify(service => service.ShouldRefresh(token), Times.Once);
+        context.TokenService.Verify(service => service.RefreshAsync(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        context.Tokens.Verify(storage => storage.StoreAsync(It.IsAny<string>(), It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
         sessions.VerifyNoOtherCalls();
     }
 
     [Fact]
     public async Task HandleAsync_LogsEmptyCycleAtInformationLevel()
     {
-        var storage = new Mock<ITokenStorageService>();
-        storage.Setup(service => service.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<string>());
+        var context = new RefreshContext();
+        context.Tokens.Setup(service => service.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<string>());
         var logger = new Mock<ILogger>();
         var loggerFactory = new Mock<ILoggerFactory>();
         loggerFactory.Setup(factory => factory.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
-        var service = new BackgroundTokenRefreshService(storage.Object, Mock.Of<ISessionService>(), Mock.Of<ITokenService>(), new Logger<BackgroundTokenRefreshService>(loggerFactory.Object), TestLockProvider.CreateSessionLocks());
+        var service = context.CreateService(sessions: Mock.Of<ISessionService>(), logger: new Logger<BackgroundTokenRefreshService>(loggerFactory.Object));
 
         await service.HandleAsync(CancellationToken.None);
 
@@ -51,20 +50,17 @@ public class BackgroundTokenRefreshServiceTests
     [Fact]
     public async Task HandleAsync_WhenIndexedTokenIsMissing_RemovesTicketTokenAndIndex()
     {
-        var tokens = new Mock<ITokenStorageService>();
-        tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>()))
+        var context = new RefreshContext();
+        context.Tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { "session-1" });
-        tokens.Setup(storage => storage.GetAsync("session-1", It.IsAny<CancellationToken>()))
+        context.Tokens.Setup(storage => storage.GetAsync("session-1", It.IsAny<CancellationToken>()))
             .Returns(ValueTask.FromResult<OpenIdConnectMessage?>(null));
-        var tickets = new Mock<ITicketStorageService>();
-        var removal = new SessionService(tokens.Object, tickets.Object);
-        var tokenService = new Mock<ITokenService>();
-        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
+        var service = context.CreateService();
 
         await service.HandleAsync(CancellationToken.None);
 
-        tickets.Verify(storage => storage.RemoveAsync("session-1", It.IsAny<CancellationToken>()), Times.Once);
-        tokens.Verify(storage => storage.RemoveAsync("session-1", It.IsAny<CancellationToken>()), Times.Once);
+        context.Tickets.Verify(storage => storage.RemoveAsync("session-1", It.IsAny<CancellationToken>()), Times.Once);
+        context.Tokens.Verify(storage => storage.RemoveAsync("session-1", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -72,19 +68,16 @@ public class BackgroundTokenRefreshServiceTests
     {
         var storedToken = new OpenIdConnectMessage { AccessToken = "old-access-token", RefreshToken = "refresh-token" };
         var refreshedToken = new OpenIdConnectMessage { AccessToken = "new-access-token", RefreshToken = "new-refresh-token" };
-        var tokens = new Mock<ITokenStorageService>();
-        tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "session-1" });
-        tokens.Setup(storage => storage.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
-        var tickets = new Mock<ITicketStorageService>();
-        var removal = new SessionService(tokens.Object, tickets.Object);
-        var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
-        tokenService.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
-        var service = new BackgroundTokenRefreshService(tokens.Object, removal, tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
+        var context = new RefreshContext();
+        context.Tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "session-1" });
+        context.Tokens.Setup(storage => storage.GetAsync("session-1", It.IsAny<CancellationToken>())).ReturnsAsync(storedToken);
+        context.TokenService.Setup(service => service.ShouldRefresh(storedToken)).Returns(true);
+        context.TokenService.Setup(service => service.RefreshAsync(storedToken, It.IsAny<CancellationToken>())).ReturnsAsync(refreshedToken);
+        var service = context.CreateService();
 
         await service.HandleAsync(CancellationToken.None);
 
-        tokens.Verify(storage => storage.StoreAsync("session-1", refreshedToken, It.IsAny<CancellationToken>()), Times.Once);
+        context.Tokens.Verify(storage => storage.StoreAsync("session-1", refreshedToken, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -95,13 +88,12 @@ public class BackgroundTokenRefreshServiceTests
         var first = new OpenIdConnectMessage { AccessToken = "first" };
         var second = new OpenIdConnectMessage { AccessToken = "second" };
         var refreshed = new OpenIdConnectMessage { AccessToken = "refreshed" };
-        var tokens = new Mock<ITokenStorageService>();
-        tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "first", "second" });
-        tokens.Setup(storage => storage.GetAsync("first", It.IsAny<CancellationToken>())).ReturnsAsync(first);
-        tokens.Setup(storage => storage.GetAsync("second", It.IsAny<CancellationToken>())).ReturnsAsync(second);
-        var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.ShouldRefresh(It.IsAny<OpenIdConnectMessage>())).Returns(true);
-        var failedRefresh = tokenService.Setup(service => service.RefreshAsync(first, It.IsAny<CancellationToken>()));
+        var context = new RefreshContext();
+        context.Tokens.Setup(storage => storage.GetSessionIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "first", "second" });
+        context.Tokens.Setup(storage => storage.GetAsync("first", It.IsAny<CancellationToken>())).ReturnsAsync(first);
+        context.Tokens.Setup(storage => storage.GetAsync("second", It.IsAny<CancellationToken>())).ReturnsAsync(second);
+        context.TokenService.Setup(service => service.ShouldRefresh(It.IsAny<OpenIdConnectMessage>())).Returns(true);
+        var failedRefresh = context.TokenService.Setup(service => service.RefreshAsync(first, It.IsAny<CancellationToken>()));
         if (throws)
         {
             failedRefresh.ThrowsAsync(new HttpRequestException());
@@ -110,12 +102,25 @@ public class BackgroundTokenRefreshServiceTests
         {
             failedRefresh.ReturnsAsync((OpenIdConnectMessage?)null);
         }
-        tokenService.Setup(service => service.RefreshAsync(second, It.IsAny<CancellationToken>())).ReturnsAsync(refreshed);
-        var service = new BackgroundTokenRefreshService(tokens.Object, Mock.Of<ISessionService>(), tokenService.Object, NullLogger<BackgroundTokenRefreshService>.Instance, TestLockProvider.CreateSessionLocks());
+        context.TokenService.Setup(service => service.RefreshAsync(second, It.IsAny<CancellationToken>())).ReturnsAsync(refreshed);
+        var service = context.CreateService(sessions: Mock.Of<ISessionService>());
 
         await service.HandleAsync(CancellationToken.None);
 
-        tokens.Verify(storage => storage.StoreAsync("first", It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
-        tokens.Verify(storage => storage.StoreAsync("second", refreshed, It.IsAny<CancellationToken>()), Times.Once);
+        context.Tokens.Verify(storage => storage.StoreAsync("first", It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        context.Tokens.Verify(storage => storage.StoreAsync("second", refreshed, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private sealed class RefreshContext
+    {
+        public Mock<ITokenStorageService> Tokens { get; } = new();
+        public Mock<ITokenService> TokenService { get; } = new();
+        public Mock<ITicketStorageService> Tickets { get; } = new();
+
+        public BackgroundTokenRefreshService CreateService(ISessionService? sessions = null,
+            ILogger<BackgroundTokenRefreshService>? logger = null) =>
+            new(Tokens.Object, sessions ?? new SessionService(Tokens.Object, Tickets.Object),
+                TokenService.Object, logger ?? NullLogger<BackgroundTokenRefreshService>.Instance,
+                TestLockProvider.CreateSessionLocks());
     }
 }
