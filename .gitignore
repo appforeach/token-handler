@@ -115,6 +115,8 @@ ipch/
 
 # Visual Studio Trace Files
 *.e2e
+# The lowercase e2e test project is source, not a Visual Studio trace.
+!/tests/AppForeach.TokenHandler.Tests.e2e/
 
 # TFS 2012 Local Workspace
 $tf/

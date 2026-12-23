@@ -9,6 +9,8 @@ This is a proof of concept application that demonstrates the integration of:
 
 New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOKEN-HANDLER-ONBOARDING.md).
 
+For browser acceptance tests against the real services, see [docs/E2E-TESTING.md](docs/E2E-TESTING.md).
+
 ## Usage in YAPP projects
 
 In Program.CS of your YAPP project, you can add the token handler as follows:

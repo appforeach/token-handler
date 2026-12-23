@@ -111,18 +111,18 @@ function App() {
   return (
     <div style={{ padding: 40 }}>
       <h2>POC Simple Frontend</h2>
-      <button onClick={handleLogin}>Login</button>
-      <button onClick={handleLogout} style={{ marginLeft: 10 }}>Logout</button>
+      <button id="login-button" onClick={handleLogin}>Login</button>
+      <button id="logout-button" onClick={handleLogout} style={{ marginLeft: 10 }}>Logout</button>
       <span style={{ marginLeft: 10 }}>{loginStatus}</span>
       <br /><br />
-      <button onClick={handleUserInfo} disabled={userInfoLoading}>
+      <button id="userinfo-button" onClick={handleUserInfo} disabled={userInfoLoading}>
         {userInfoLoading ? 'Loading user info…' : 'Get User Info'}
       </button>
-      <div style={{ marginTop: 20 }} aria-live="polite">
+      <div id="userinfo-result" style={{ marginTop: 20 }} aria-live="polite">
         {userInfo && <pre>{userInfo}</pre>}
       </div>
-      <button onClick={handleWeather}>BFF &#8594; API</button>
-      <div style={{ marginTop: 20 }}>
+      <button id="bff-api-button" onClick={handleWeather}>BFF &#8594; API</button>
+      <div id="bff-api-result" style={{ marginTop: 20 }}>
         {weather && (
           <pre>{typeof weather === 'string' ? weather : JSON.stringify(weather, null, 2)}</pre>
         )}
