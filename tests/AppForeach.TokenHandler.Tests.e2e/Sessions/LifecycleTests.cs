@@ -2,9 +2,9 @@ using System.Text.Json;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
 
-namespace AppForeach.TokenHandler.Tests.e2e;
+namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
-public sealed class SessionLifecycleTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
+public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
 {
     [Fact]
     public Task Login_ReturnsToFrontendWithSession() => RunAsync(nameof(Login_ReturnsToFrontendWithSession), async context =>
