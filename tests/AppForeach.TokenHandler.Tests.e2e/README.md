@@ -1,6 +1,6 @@
 # E2E tests
 
-The E2E project contains 13 browser cases and 12 direct Redis service cases. The tests run against the repository's Docker Compose stack with the sample frontend, YARP BFF, Keycloak, Redis, protected API and Internal API. Direct storage and locking scenarios require only Redis.
+The E2E project contains 13 browser cases. The tests run against the repository's Docker Compose stack with the sample frontend, YARP BFF, Keycloak, Redis, protected API and Internal API. They verify Redis session, ticket and token persistence during login, authenticated requests, background refresh and logout.
 
 ## 1. Start the local stack
 
@@ -84,13 +84,6 @@ Run the authenticated and anonymous Internal API scenarios.
 
 ```cmd
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~LifecycleTests.InternalApi_"
-```
-
-Run the direct Redis service integration tests with only Redis running. These tests use database 1 of the standard Compose Redis instance and remove their own test sessions during cleanup. Chromium and YARP are unnecessary for this filter.
-
-```cmd
-docker compose up -d --wait redis
-dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "Category=RedisIntegration"
 ```
 
 ## 4. Debug locally

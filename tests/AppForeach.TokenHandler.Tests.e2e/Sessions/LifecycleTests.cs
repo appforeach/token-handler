@@ -60,7 +60,7 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
     [Fact]
     public Task UserInfo_WithLogin_ReturnsProfile() => RunAsync(nameof(UserInfo_WithLogin_ReturnsProfile), async context =>
     {
-        await context.LoginAsync();
+        var sessionId = await context.LoginAsync();
 
         var response = await context.ClickForResponseAsync("#userinfo-button", "gateway/TokenHandler/userinfo");
 
@@ -78,6 +78,7 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
         displayed.RootElement.GetProperty("preferred_username").GetString().ShouldBe("test");
         displayed.RootElement.GetProperty("email").GetString().ShouldBe("test@example.com");
         JsonElement.DeepEquals(displayed.RootElement.GetProperty("roles"), profile.Value.GetProperty("roles")).ShouldBeTrue();
+        await AssertSessionPersistedAsync(context, sessionId);
     });
 
     [Fact]
@@ -98,7 +99,7 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
     [Fact]
     public Task BffApi_WithLogin_ReturnsWeather() => RunAsync(nameof(BffApi_WithLogin_ReturnsWeather), async context =>
     {
-        await context.LoginAsync();
+        var sessionId = await context.LoginAsync();
 
         var response = await context.ClickForResponseAsync("#bff-api-button", "gateway/weatherforecast");
 
@@ -117,6 +118,7 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
         var text = await context.WaitForResultAsync("#bff-api-result", value => value.StartsWith('['));
         using var displayed = JsonDocument.Parse(text);
         JsonElement.DeepEquals(displayed.RootElement, weather.Value).ShouldBeTrue();
+        await AssertSessionPersistedAsync(context, sessionId);
     });
 
     [Fact]
@@ -135,7 +137,7 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
     [Fact]
     public Task InternalApi_WithLogin_ReturnsInternalData() => RunAsync(nameof(InternalApi_WithLogin_ReturnsInternalData), async context =>
     {
-        await context.LoginAsync();
+        var sessionId = await context.LoginAsync();
         var response = await context.ClickForResponseAsync("#internal-api-button", "gateway/InternalDataProxy");
         response.Status.ShouldBe(200);
         var data = await response.JsonAsync();
@@ -152,6 +154,7 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
         var text = await context.WaitForResultAsync("#internal-api-result", value => value.StartsWith('['));
         using var displayed = JsonDocument.Parse(text);
         JsonElement.DeepEquals(displayed.RootElement, data.Value).ShouldBeTrue();
+        await AssertSessionPersistedAsync(context, sessionId);
     });
 
     [Fact]
@@ -206,6 +209,18 @@ public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper out
         var replayedApi = await context.ClickForResponseAsync("#bff-api-button", "gateway/weatherforecast");
         replayedApi.Status.ShouldBe(401);
     });
+
+    private static async Task AssertSessionPersistedAsync(BrowserScenario context, string sessionId)
+    {
+        (await context.Sessions.ReadSessionIdsAsync()).ShouldContain(sessionId);
+        var ticket = await context.Sessions.ReadTicketAsync(sessionId);
+        (ticket is { Length: > 0 }).ShouldBeTrue("The authenticated request must preserve the session ticket.");
+        var tokens = await context.Sessions.ReadTokenResponseAsync(sessionId);
+        tokens.ShouldNotBeNull();
+        new[] { tokens.AccessToken, tokens.RefreshToken, tokens.IdToken }
+            .All(value => !string.IsNullOrWhiteSpace(value))
+            .ShouldBeTrue("The authenticated request must preserve the complete token response.");
+    }
 
     private Task RunAsync(string name, Func<BrowserScenario, Task> test) => browser.RunAsync(name, output, async context =>
     {

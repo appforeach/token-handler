@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,8 +9,26 @@ namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
 internal sealed class RedisSessionReader : IAsyncDisposable
 {
-    private readonly ServiceProvider _services = RedisTestServices.Create(0);
+    private readonly ServiceProvider _services = CreateServices();
     private IDistributedCache Cache => _services.GetRequiredService<IDistributedCache>();
+
+    private static ServiceProvider CreateServices()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddExpiringTokensRefreshInfrastructure(options =>
+        {
+            options.CacheOptions.RedisConnectionString =
+                "localhost:6379,connectTimeout=3000,syncTimeout=3000,asyncTimeout=3000,connectRetry=0";
+            options.ConfigureOidcOptions = oidc =>
+            {
+                oidc.Authority = "http://localhost:8080/realms/poc";
+                oidc.ClientId = "bff";
+                oidc.ClientSecret = "your-client-secret-here";
+            };
+        });
+        return services.BuildServiceProvider();
+    }
 
     public async Task<HashSet<string>> ReadSessionIdsAsync(CancellationToken cancellationToken = default)
     {

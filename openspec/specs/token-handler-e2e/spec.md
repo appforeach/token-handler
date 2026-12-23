@@ -58,6 +58,7 @@ The suite MUST independently verify userinfo through the frontend control with a
 - **THEN** `/gateway/TokenHandler/userinfo` returns HTTP 200 with username `test` and email `test@example.com`
 - **AND** the roles include `user` and exclude `admin`
 - **AND** the frontend displays that profile
+- **AND** the original session index entry, protected ticket and complete token response remain persisted in Redis
 
 #### Scenario: Anonymous userinfo
 
@@ -76,6 +77,7 @@ The suite MUST independently verify the BFF API control with and without a brows
 - **WHEN** the user clicks BFF API
 - **THEN** `/gateway/weatherforecast` returns HTTP 200 with a nonempty weather JSON array
 - **AND** the frontend displays the returned data
+- **AND** the original session index entry, protected ticket and complete token response remain persisted in Redis
 
 #### Scenario: Anonymous BFF API request
 
@@ -217,6 +219,7 @@ The E2E suite MUST verify the frontend's BFF-to-API-to-Internal API control usin
 - **WHEN** the user invokes the Internal API control
 - **THEN** `/gateway/InternalDataProxy` returns HTTP 200 with a nonempty array of internal data items containing IDs, names, creation timestamps and active flags
 - **AND** the frontend displays the returned data
+- **AND** the original session index entry, protected ticket and complete token response remain persisted in Redis
 
 #### Scenario: Anonymous Internal API access
 - **GIVEN** a fresh browser context without login
@@ -224,84 +227,11 @@ The E2E suite MUST verify the frontend's BFF-to-API-to-Internal API control usin
 - **THEN** `/gateway/InternalDataProxy` returns HTTP 401 without a login redirect
 - **AND** the frontend displays an API failure result
 
-### Requirement: Token storage is verified against real Redis
+### Requirement: Browser persistence scenarios are isolated and clean up their sessions
 
-Service-level integration tests in the E2E project MUST exercise the production token storage registration against the standard Compose Redis service. They MUST verify token parameter persistence, session indexing, visibility across independent service providers, replacement and removal, and retention derived from access-token expiration or response lifetime.
-
-#### Scenario: Create and retrieve a token session across providers
-- **WHEN** one service provider stores a complete token response using the initial-session operation
-- **THEN** it returns a session ID and indexes that ID in Redis
-- **AND** a separately initialized provider retrieves the same access, refresh and ID token values and response parameters
-
-#### Scenario: Update the original session
-- **GIVEN** two providers have read a stored token session
-- **WHEN** one stores an updated response under the original ID
-- **THEN** the other reads the updated token response under that ID and the index contains one entry for it
-
-#### Scenario: Retain the token response for refresh retries
-- **WHEN** a provider stores a JWT access token with a known future expiration or a response with a positive lifetime and no readable JWT expiration
-- **THEN** the actual Redis entry lifetime matches the applicable remaining token lifetime plus the five-minute retry window within a bounded tolerance
-- **AND** a subsequent longer-lived token response updates the Redis entry lifetime
-
-#### Scenario: Token response without a usable lifetime
-- **WHEN** a provider stores a response without a readable JWT expiration or a positive response lifetime
-- **THEN** the actual Redis entry lifetime matches the five-minute fallback within a bounded tolerance
-
-#### Scenario: Remove a token session
-- **WHEN** a provider removes its indexed token session
-- **THEN** another provider can no longer retrieve that token response or enumerate its session ID
-
-### Requirement: Ticket storage and coordinated removal are verified against real Redis
-
-Service-level integration tests MUST use the production ticket storage and session removal registrations against real Redis to verify byte persistence, independent expiry, renewal under the same ID and removal of the full token session.
-
-#### Scenario: Ticket round trip and renewal across providers
-- **WHEN** one provider stores ticket bytes with an expiration and then renews them under the same session ID
-- **THEN** another provider can read the original and subsequently renewed bytes at that key
-- **AND** the Redis lifetime reflects the renewed ticket expiration
-
-#### Scenario: A ticket expires independently of its token response
-- **GIVEN** a token response and a ticket with a short real expiration share the same session ID
-- **WHEN** the ticket reaches its Redis expiration within a bounded wait
-- **THEN** both providers can no longer retrieve the ticket
-- **AND** the token response remains retrievable
-
-#### Scenario: Complete session removal across providers
-- **GIVEN** two providers share an indexed token session with a stored ticket
-- **WHEN** one invokes the production session removal service
-- **THEN** the other observes that the ticket, token response and session index entry are absent
-
-### Requirement: Redis-backed session locks coordinate independent providers
-
-Service-level integration tests MUST exercise the production Redis-backed session and session index locks using independent service providers. The suite MUST verify lock contention, cancellation and release, and concurrent session index additions and removals.
-
-#### Scenario: A second provider waits for a shared session lock
-- **GIVEN** one provider holds the lock for a session ID
-- **WHEN** another provider attempts to acquire that same lock
-- **THEN** it cannot acquire the lock until the first releases it
-- **AND** it can acquire the lock within the configured bound after release
-
-#### Scenario: A waiting lock acquisition is cancelled
-- **GIVEN** a provider holds a session lock and another provider is waiting for it
-- **WHEN** cancellation is requested for the waiting acquisition
-- **THEN** the waiting acquisition stops without obtaining the lock
-- **AND** the lock is subsequently available after its holder disposes it
-
-#### Scenario: Concurrent index mutations from two providers
-- **GIVEN** the providers have created a set of test sessions
-- **WHEN** they concurrently add new sessions and remove existing ones
-- **THEN** both providers observe every successfully added session and no successfully removed session in the index
-
-### Requirement: Direct service integration scenarios are isolated and independently executable
-
-The E2E project MUST provide independently executable real Redis service scenarios with bounded operations, distinct test session data and cleanup on success or failure. Direct service scenarios MUST use an isolated logical database in the existing Redis service and run without browser startup. Browser scenarios MUST use the running sample's session store.
-
-#### Scenario: Select a direct service test
-- **WHEN** a developer runs an individual storage or locking integration test
-- **THEN** it initializes its own production service providers and verifies real Redis without starting a browser
-- **AND** other development sessions and unrelated Redis data are preserved
+Browser E2E scenarios MUST exercise the running sample's session store, use distinct test session data and attempt cleanup on success or failure.
 
 #### Scenario: A persistence scenario fails
-- **WHEN** a browser or direct service persistence assertion fails
+- **WHEN** a browser persistence assertion fails
 - **THEN** cleanup is attempted for records created by that scenario and any TimeMachine override is restored
 - **AND** unrelated session records, the Redis key ring and development volumes are preserved

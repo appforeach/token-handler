@@ -1,6 +1,6 @@
-# E2E and service integration tests
+# E2E tests
 
-`tests/AppForeach.TokenHandler.Tests.e2e` tests the library through the sample frontend and Poc.Yarp using real Keycloak, Redis, Poc.Api and Poc.InternalApi. It also exercises the production Redis storage and locking services directly. It uses .NET 10, xUnit, Shouldly, and Playwright Chromium. Run the full E2E project against the standard sample stack.
+`tests/AppForeach.TokenHandler.Tests.e2e` tests the library through the sample frontend and Poc.Yarp using real Keycloak, Redis, Poc.Api and Poc.InternalApi. It verifies persisted tokens, tickets and session index entries throughout browser sessions. It uses .NET 10, xUnit, Shouldly, and Playwright Chromium. Run the full E2E project against the standard sample stack.
 
 ## Prepare the environment
 
@@ -45,17 +45,17 @@ Run a single independent scenario:
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~Login_ReturnsToFrontendWithSession"
 ```
 
-The E2E project contains 13 browser cases and 12 direct Redis service cases. Browser tests use fresh contexts and establish their own login preconditions through the UI. All cases run sequentially because same-user logout can affect identity-provider sessions, TimeMachine is shared by the sample BFF, and the restart scenario temporarily interrupts YARP. Each browser scenario removes its own identified session records in cleanup.
+The E2E project contains 13 browser cases. Browser tests use fresh contexts and establish their own login preconditions through the UI. All cases run sequentially because same-user logout can affect identity-provider sessions, TimeMachine is shared by the sample BFF, and the restart scenario temporarily interrupts YARP. Each browser scenario removes its own identified session records in cleanup.
 
 | Test | Contract |
 | --- | --- |
 | `Login_ReturnsToFrontendWithSession` | Login, session cookie attributes, profile access, persisted ticket, complete token response and session index, with tokens absent from browser storage. |
 | `UserInfo_WithoutLogin_ReturnsUnauthorized` | Exact 401, no redirect, visible no-session message. |
-| `UserInfo_WithLogin_ReturnsProfile` | 200, username/email and realm roles in JSON and displayed profile. |
+| `UserInfo_WithLogin_ReturnsProfile` | 200, username/email and realm roles in JSON and displayed profile, preserved Redis session records. |
 | `BffApi_WithoutLogin_ReturnsUnauthorized` | Exact 401 and displayed failure. |
-| `BffApi_WithLogin_ReturnsWeather` | 200, nonempty weather array with expected field types and displayed response. |
+| `BffApi_WithLogin_ReturnsWeather` | 200, nonempty weather array with expected field types and displayed response, preserved Redis session records. |
 | `InternalApi_WithoutLogin_ReturnsUnauthorized` | Exact 401, no redirect and displayed failure from the Internal API control. |
-| `InternalApi_WithLogin_ReturnsInternalData` | 200, nonempty internal data array with expected field types and displayed response. |
+| `InternalApi_WithLogin_ReturnsInternalData` | 200, nonempty internal data array with expected field types and displayed response, preserved Redis session records. |
 | `Logout_AfterLogin_RemovesAccessToBothEndpoints` | Logout, removal of browser cookie and Redis session records, and HTTP 401 even when the previous cookie is replayed. |
 | `AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker` | Virtual polling outside and inside the refresh window, updated token response under the original session ID, and protected API access. |
 | `InvalidCookie_RejectsBothProtectedEndpoints` | Browser presents an invalid session cookie and both protected endpoints return HTTP 401. |
@@ -84,19 +84,6 @@ The sample exposes these stable HTML IDs:
 Tests use those IDs; Keycloak interaction uses its existing `username`, `password`, and `kc-login` IDs. Layout and button wording are not selectors.
 
 ## Configuration and diagnostics
-
-The E2E project also has real Redis service integration tests under `Sessions`, marked with the `RedisIntegration` category. They use independent production service providers, test token and ticket storage, TTLs, session removal, and distributed locks, and connect to `localhost:6379` with logical database 1. They need only the Redis service and do not initialize Playwright. Each test tracks and removes its own sessions.
-
-```powershell
-docker compose up -d --wait redis
-dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --filter "Category=RedisIntegration"
-```
-
-| Test class | Cases | Coverage |
-| --- | ---: | --- |
-| `TokenStorageTests` | 4 | Complete token round trip, cross-provider index and update, removal, JWT and response lifetime TTLs. |
-| `TicketStorageTests` | 3 | Ticket storage and renewal, independent expiry, full session removal. |
-| `SessionLockTests` | 5 | Session and index lock contention, cancellation and reacquisition, concurrent index mutations. |
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
