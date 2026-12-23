@@ -12,7 +12,7 @@ public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOut
         await browser.RunAsync(nameof(AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker), output, async context =>
         {
             using var clock = new TimeMachineClient();
-            using var sessions = new RedisSessionReader();
+            var sessions = context.Sessions;
             var timeout = TimeSpan.FromMilliseconds(browser.TimeoutMs);
             var refreshWindow = TimeSpan.FromMinutes(5);
             Exception? failure = null;
@@ -25,14 +25,13 @@ public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOut
                 initial.IsOverridden.ShouldBeTrue();
                 initial.UtcNow.ShouldBe(reset.UtcNow);
                 var earlyPoll = await clock.WaitForDelayAsync(timeout);
-                var existingSessions = await sessions.ReadSessionIdsAsync();
-
-                await context.LoginAsync();
-
-                var newSessions = (await sessions.ReadSessionIdsAsync()).Except(existingSessions, StringComparer.Ordinal).ToArray();
-                newSessions.Length.ShouldBe(1, "Expected exactly one new session from the browser login. Avoid concurrent logins on the E2E stack.");
-                var sessionId = newSessions[0];
-                var originalToken = await sessions.ReadAccessTokenAsync(sessionId);
+                var sessionId = await context.LoginAsync();
+                var originalResponse = await sessions.ReadTokenResponseAsync(sessionId);
+                originalResponse.ShouldNotBeNull();
+                (await sessions.ReadTicketAsync(sessionId)).ShouldNotBeNull();
+                string.IsNullOrWhiteSpace(originalResponse.RefreshToken).ShouldBeFalse();
+                string.IsNullOrWhiteSpace(originalResponse.IdToken).ShouldBeFalse();
+                var originalToken = originalResponse.AccessToken;
                 string.IsNullOrWhiteSpace(originalToken).ShouldBeFalse("The new session must contain an access token.");
                 var expiration = ReadExpiration(originalToken!);
                 var threshold = expiration.Subtract(refreshWindow);
@@ -48,6 +47,14 @@ public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOut
                 await clock.SetAsync(refreshTime);
                 await sessions.WaitForChangedAccessTokenAsync(sessionId, originalToken!, timeout);
                 await clock.WaitForDelayAsync(timeout, nextPoll);
+                var refreshed = await sessions.ReadTokenResponseAsync(sessionId);
+                refreshed.ShouldNotBeNull();
+                string.IsNullOrWhiteSpace(refreshed.AccessToken).ShouldBeFalse();
+                string.Equals(refreshed.AccessToken, originalToken, StringComparison.Ordinal).ShouldBeFalse();
+                string.IsNullOrWhiteSpace(refreshed.RefreshToken).ShouldBeFalse();
+                string.IsNullOrWhiteSpace(refreshed.IdToken).ShouldBeFalse();
+                (await sessions.ReadSessionIdsAsync()).ShouldContain(sessionId);
+                (await sessions.ReadTicketAsync(sessionId)).ShouldNotBeNull();
 
                 var apiResponse = await context.ClickForResponseAsync("#bff-api-button", "gateway/weatherforecast");
                 apiResponse.Status.ShouldBe(200);

@@ -1,6 +1,6 @@
 # E2E tests
 
-These tests run against the sample frontend, YARP BFF, Keycloak, Redis and protected API in the repository's Docker Compose stack.
+The E2E project contains 13 browser cases. The tests run against the repository's Docker Compose stack with the sample frontend, YARP BFF, Keycloak, Redis, protected API and Internal API. They verify Redis session, ticket and token persistence during login, authenticated requests, background refresh and logout.
 
 ## 1. Start the local stack
 
@@ -25,6 +25,8 @@ docker compose ps
 Enabling TimeMachine before starting Compose lets the refresh test advance the BFF clock and trigger the background worker immediately. The standard sample polling interval and refresh window apply.
 
 The frontend is available at `https://localhost:3000/`. The seeded Keycloak credentials are `test@example.com` and `test123`.
+
+The role assertion expects the `bff` client to include realm roles in the ID token's `roles` claim. If using a persisted realm created before the mapper was added, see the [realm setup instructions](../../docs/E2E-TESTING.md#prepare-the-environment).
 
 To check that TimeMachine is enabled, query the BFF directly.
 
@@ -62,6 +64,26 @@ Run only the background token refresh test.
 
 ```powershell
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker"
+```
+
+Run the browser persistence checks, including invalid cookies, missing persisted session records and survival across a BFF restart.
+
+```cmd
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~SessionPersistenceTests"
+```
+
+The missing-record scenarios freeze the BFF clock so the background worker cannot remove the test session before the unauthorized requests are checked. They remove only their own ticket or token record and restore system time during cleanup.
+
+Run only the reload and restart scenario on the running repository Compose stack. It briefly interrupts YARP, waits for readiness, and uses the existing browser cookie to verify session persistence.
+
+```cmd
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~Session_SurvivesBrowserReloadAndBffRestart"
+```
+
+Run the authenticated and anonymous Internal API scenarios.
+
+```cmd
+dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~LifecycleTests.InternalApi_"
 ```
 
 ## 4. Debug locally

@@ -555,3 +555,19 @@ Poc.Yarp MUST configure OIDC to preserve raw claim names and use `preferred_user
 - **GIVEN** user `test` has no `admin` realm role
 - **WHEN** Poc.Yarp authenticates the user's session
 - **THEN** the principal's `IsInRole("admin")` check returns false and userinfo does not list `admin`
+
+### Requirement: Refresh decisions and polling use the replaceable time provider
+
+The token handler MUST use its registered `IDateTimeProvider` for refresh-time comparisons and for the hosted refresh scheduler's polling delays. The default provider MUST use system UTC time and elapsed real-time delays. Custom providers MUST implement both clock reads and cancellable delays.
+
+#### Scenario: Ordinary hosted refresh
+- **GIVEN** the default time provider and an enabled refresh worker with a positive polling interval
+- **WHEN** a refresh cycle finishes
+- **THEN** the scheduler waits for the configured interval before starting the next cycle
+- **AND** cancellation interrupts the wait and stops scheduling further cycles
+
+#### Scenario: Host replaces the time provider
+- **GIVEN** a BFF or standalone worker registers a custom provider with controllable delays
+- **WHEN** the worker performs a refresh cycle and the provider completes the following polling delay
+- **THEN** the worker starts the next cycle using that same provider for refresh-time comparisons
+- **AND** refresh cycles remain sequential

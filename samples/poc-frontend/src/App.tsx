@@ -128,8 +128,8 @@ function App() {
         )}
       </div>
 
-      <button onClick={handleInternalApi}>BFF &#8594; API &#8594; Internal API</button>
-      <div style={{ marginTop: 20 }}>
+      <button id="internal-api-button" onClick={handleInternalApi}>BFF &#8594; API &#8594; Internal API</button>
+      <div id="internal-api-result" style={{ marginTop: 20 }}>
         {internalData && (
           <pre>{typeof internalData === 'string' ? internalData : JSON.stringify(internalData, null, 2)}</pre>
         )}
