@@ -51,7 +51,10 @@ public sealed class TokenService(
 
     public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default)
     {
-        await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, cancellationToken);
+        await using var sessionLock = await sessionLocks.TryAcquireLockAsync(sessionId, cancellationToken);
+        if (sessionLock is null)
+            return null;
+
         var lockToken = sessionLock.CancellationToken;
         var tokenResponse = await tokenStorageService.GetAsync(sessionId, lockToken);
         lockToken.ThrowIfCancellationRequested();

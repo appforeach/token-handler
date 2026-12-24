@@ -68,7 +68,15 @@ internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptio
 
         var identity = context.Principal?.Identity as ClaimsIdentity
             ?? throw new InvalidOperationException("OIDC token validation did not provide a mutable claims identity.");
-        var sessionId = await storage.StoreAsync(context.TokenEndpointResponse, context.HttpContext.RequestAborted);
-        identity.AddClaim(new Claim(SessionIdClaimType, sessionId));
+        try
+        {
+            var sessionId = await storage.StoreAsync(context.TokenEndpointResponse, context.HttpContext.RequestAborted);
+            identity.AddClaim(new Claim(SessionIdClaimType, sessionId));
+        }
+        catch (SessionLockUnavailableException)
+        {
+            context.HandleResponse();
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        }
     }
 }

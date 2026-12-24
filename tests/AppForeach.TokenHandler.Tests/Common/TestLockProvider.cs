@@ -17,31 +17,30 @@ internal sealed class TestLockProvider : IDistributedLockProvider
         var semaphore = _semaphores.GetOrAdd(name, _ => new SemaphoreSlim(1, 1));
         var distributedLock = new Mock<IDistributedLock>();
         distributedLock.SetupGet(item => item.Name).Returns(name);
+        distributedLock.Setup(item => item.TryAcquireAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Returns(async (TimeSpan timeout, CancellationToken cancellationToken) =>
+                await semaphore.WaitAsync(timeout, cancellationToken) ? CreateHandle(semaphore) : null);
         distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
             .Returns(async (TimeSpan? timeout, CancellationToken cancellationToken) =>
             {
-                var acquired = timeout is { } wait
-                    ? await semaphore.WaitAsync(wait, cancellationToken)
-                    : await WaitIndefinitelyAsync(semaphore, cancellationToken);
-                if (!acquired)
-                    throw new TimeoutException("Timed out waiting for the in-process test lock.");
+                if (!await semaphore.WaitAsync(timeout ?? Timeout.InfiniteTimeSpan, cancellationToken))
+                    throw new TimeoutException("Timed out acquiring the in-process test lock.");
 
-                var handle = new Mock<IDistributedSynchronizationHandle>();
-                handle.SetupGet(item => item.HandleLostToken).Returns(CancellationToken.None);
-                var released = 0;
-                handle.Setup(item => item.DisposeAsync()).Callback(() =>
-                {
-                    if (Interlocked.Exchange(ref released, 1) == 0)
-                        semaphore.Release();
-                }).Returns(ValueTask.CompletedTask);
-                return handle.Object;
+                return CreateHandle(semaphore);
             });
         return distributedLock.Object;
     }
 
-    private static async Task<bool> WaitIndefinitelyAsync(SemaphoreSlim semaphore, CancellationToken cancellationToken)
+    private static IDistributedSynchronizationHandle CreateHandle(SemaphoreSlim semaphore)
     {
-        await semaphore.WaitAsync(cancellationToken);
-        return true;
+        var handle = new Mock<IDistributedSynchronizationHandle>();
+        handle.SetupGet(item => item.HandleLostToken).Returns(CancellationToken.None);
+        var released = 0;
+        handle.Setup(item => item.DisposeAsync()).Callback(() =>
+        {
+            if (Interlocked.Exchange(ref released, 1) == 0)
+                semaphore.Release();
+        }).Returns(ValueTask.CompletedTask);
+        return handle.Object;
     }
 }

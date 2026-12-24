@@ -52,7 +52,7 @@ public sealed class SessionStore(
             throw new InvalidOperationException("The renewed authentication ticket has a different token session ID.");
         }
 
-        return WriteTicketAsync(key, ticket);
+        return WriteTicketAsync(key, ticket, renewing: true);
     }
 
     public async Task RemoveAsync(string key)
@@ -63,10 +63,15 @@ public sealed class SessionStore(
         sessionLock.CancellationToken.ThrowIfCancellationRequested();
     }
 
-    private async Task WriteTicketAsync(string sessionId, AuthenticationTicket ticket)
+    private async Task WriteTicketAsync(string sessionId, AuthenticationTicket ticket, bool renewing = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId);
+        await using var sessionLock = renewing
+            ? await sessionLocks.TryAcquireLockAsync(sessionId)
+            : await sessionLocks.AcquireLockAsync(sessionId);
+        if (sessionLock is null)
+            return;
+
         var lockToken = sessionLock.CancellationToken;
         // Cookie sliding renewal may complete after a concurrent session expiration or logout.
         if (tokenStorage is not null && await tokenStorage.GetAsync(sessionId, lockToken) is null)

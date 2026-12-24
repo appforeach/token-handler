@@ -54,15 +54,16 @@ public class SessionLockServiceTests
     }
 
     [Fact]
-    public async Task AcquireLockAsync_ThrowsWhenAcquisitionTimesOut()
+    public async Task TryAcquireLockAsync_ReturnsNullWhenLockIsHeld()
     {
-        var distributedLock = new Mock<IDistributedLock>();
-        distributedLock.Setup(item => item.AcquireAsync(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new TimeoutException("timed out"));
+        var distributedLock = new Mock<IDistributedLock>(MockBehavior.Strict);
+        distributedLock.Setup(item => item.TryAcquireAsync(TimeSpan.Zero, CancellationToken.None))
+            .ReturnsAsync((IDistributedSynchronizationHandle?)null);
         var provider = new Mock<IDistributedLockProvider>();
         provider.Setup(item => item.CreateLock(It.IsAny<string>())).Returns(distributedLock.Object);
 
-        (await Should.ThrowAsync<TimeoutException>(() => new SessionLockService(provider.Object).AcquireLockAsync("session-1"))).ShouldBeOfType<TimeoutException>();
+        (await new SessionLockService(provider.Object).TryAcquireLockAsync("session-1")).ShouldBeNull();
+        distributedLock.Verify(item => item.TryAcquireAsync(TimeSpan.Zero, CancellationToken.None), Times.Once);
     }
 
     [Theory]

@@ -310,14 +310,17 @@ The Redis session payload format is a pre-production replacement. After upgradin
 
 `ICacheService` is the common typed and byte-oriented storage contract. Its default implementation uses the configured Redis-backed `IDistributedCache`; token responses are JSON values under `token-handler:token:<session-id>`, protected ticket bytes remain under `token-handler:ticket:<session-id>`, and the session index remains under `token-handler:sessions`. Custom caches must implement `SetUntilRemovedAsync` when absolute expiration is enabled.
 
-Use `ISessionLockService.AcquireLockAsync` to acquire a lock for a session ID and `AcquireIndexLockAsync` to serialize session index read-modify-write operations. Both the BFF and the worker register the default `SessionLockService`, which uses the Redis-backed `IDistributedLockProvider` and owns the lock names and five-second timeout. Direct construction of `TokenService`, `LogoutEndpoint`, `SessionStore` and `TokenStorageService` requires an `ISessionLockService` instance.
+The default Redis-backed `ISessionLockService` uses `AcquireLockAsync` and `AcquireIndexLockAsync` for operations that require the lock, including login and logout. Both wait up to five seconds and throw `SessionLockUnavailableException` if acquisition times out. The refresh worker uses `TryAcquireLockAsync` to skip busy sessions. Storage writes use the index lock with the same five-second timeout. Direct construction of `TokenService`, `LogoutEndpoint`, `SessionStore` and `TokenStorageService` requires an `ISessionLockService` instance.
 
-Both locking methods return an `ISessionLockHandle`. Dispose the handle with `await using`, pass its cancellation token to protected operations, and check cancellation before returning. The handle releases the lock on disposal and signals cancellation if the caller cancels or lock ownership is lost. Hosts can replace `ISessionLockService` when registering the token handler.
+Dispose an acquired `ISessionLockHandle` with `await using`, pass its cancellation token to protected operations, and check cancellation before returning. The handle releases the lock on disposal and signals cancellation if the caller cancels or lock ownership is lost. Hosts can replace `ISessionLockService` when registering the token handler.
 
 ```csharp
-await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, cancellationToken);
-var tokens = await tokenStorage.GetAsync(sessionId, sessionLock.CancellationToken);
-sessionLock.CancellationToken.ThrowIfCancellationRequested();
+await using var sessionLock = await sessionLocks.TryAcquireLockAsync(sessionId, cancellationToken);
+if (sessionLock is not null)
+{
+    var tokens = await tokenStorage.GetAsync(sessionId, sessionLock.CancellationToken);
+    sessionLock.CancellationToken.ThrowIfCancellationRequested();
+}
 ```
 
 The cross-provider storage tests use a shared in-process distributed-cache and lock test backend, so the suite does not require Redis or another external service:
