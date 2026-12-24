@@ -93,6 +93,24 @@ public class LogoutEndpointTests
     }
 
     [Fact]
+    public async Task Logout_WhenTheSessionIsLocked_WaitsBeforeReadingItsTokens()
+    {
+        const string sessionId = "session-123";
+        GivenSession(sessionId);
+        var locks = TestLockProvider.CreateSessionLocks();
+        Task<IResult> pendingLogout;
+        await using (await locks.AcquireLockAsync(sessionId))
+        {
+            pendingLogout = LogoutWithConfiguredAuthentication(locks);
+            pendingLogout.IsCompleted.ShouldBeFalse();
+            _tokenStorageServiceMock.Verify(storage => storage.GetAsync(sessionId, It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        (await pendingLogout).ShouldBeOfType<RedirectHttpResult>();
+        AssertSessionEnded(sessionId);
+    }
+
+    [Fact]
     public async Task Logout_WhenTheSessionHasNoRefreshToken_DoesNotRevoke()
     {
         GivenSession("session-123", refreshToken: null);
@@ -260,7 +278,7 @@ public class LogoutEndpointTests
     private Task<IResult> Logout() =>
         LogoutWithConfiguredAuthentication();
 
-    private Task<IResult> LogoutWithConfiguredAuthentication()
+    private Task<IResult> LogoutWithConfiguredAuthentication(ISessionLockService? locks = null)
     {
         var cookieName = _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>().Value.CookieOptions.Name;
         var sessionId = _httpContext.Request.Cookies[cookieName];
@@ -279,6 +297,6 @@ public class LogoutEndpointTests
             _tokenServiceMock.Object,
             NullLogger<LogoutEndpoint>.Instance,
             _httpContext.RequestServices.GetRequiredService<IOptions<TokenHandlerOptions>>(),
-            TestLockProvider.CreateSessionLocks()).LogoutAsync(_httpContext);
+            locks ?? TestLockProvider.CreateSessionLocks()).LogoutAsync(_httpContext);
     }
 }

@@ -136,27 +136,42 @@ public sealed class SharedSessionStorageTests
     }
 
     [Fact]
-    public async Task ConcurrentProvidersKeepSessionIndexAdditionsAndRemovals()
+    public async Task LoginTokenStorageWaitsForTheSessionIndex()
     {
         using var context = new SharedSessionContext();
         var firstTokens = context.First.GetRequiredService<ITokenStorageService>();
         var secondTokens = context.Second.GetRequiredService<ITokenStorageService>();
-        var existing = Enumerable.Range(0, 20).Select(_ => "old-" + Guid.NewGuid().ToString("N")).ToArray();
-        foreach (var id in existing)
+        var locks = context.First.GetRequiredService<ISessionLockService>();
+        await firstTokens.StoreAsync("old", new OpenIdConnectMessage { AccessToken = "old-access" });
+        var newToken = new OpenIdConnectMessage { AccessToken = "new-access" };
+
+        Task<string> pendingWrite;
+        await using (await locks.AcquireIndexLockAsync())
         {
-            await firstTokens.StoreAsync(id, new OpenIdConnectMessage { AccessToken = "old" });
+            pendingWrite = secondTokens.StoreAsync(newToken);
+            pendingWrite.IsCompleted.ShouldBeFalse();
+            (await firstTokens.GetSessionIdsAsync()).ShouldBe(["old"]);
         }
 
-        var added = Enumerable.Range(0, 20).Select(_ => "new-" + Guid.NewGuid().ToString("N")).ToArray();
-        await Task.WhenAll(
-            added.Select((id, index) => (index % 2 == 0 ? firstTokens : secondTokens)
-                .StoreAsync(id, new OpenIdConnectMessage { AccessToken = "new" }))
-                .Concat(existing.Select((id, index) => (index % 2 == 0 ? secondTokens : firstTokens).RemoveAsync(id))));
+        var newSessionId = await pendingWrite;
+        (await firstTokens.GetSessionIdsAsync()).ShouldContain(newSessionId);
+        (await firstTokens.GetAsync(newSessionId)).ShouldNotBeNull().AccessToken.ShouldBe("new-access");
+    }
 
-        var index = await firstTokens.GetSessionIdsAsync();
-        added.ShouldAllBe(id => index.Contains(id));
-        existing.ShouldAllBe(id => !index.Contains(id));
-        await Task.WhenAll(added.Select(id => firstTokens.RemoveAsync(id)));
+    [Fact]
+    public async Task SweepSkipsLockedSessionAndRefreshesTheAvailableSession()
+    {
+        using var context = new SharedSessionContext();
+        var lockedSession = await context.StoreSessionAsync(refreshToken: "locked");
+        var availableSession = await context.StoreSessionAsync(refreshToken: "available");
+        var locks = context.First.GetRequiredService<ISessionLockService>();
+
+        await using var sessionLock = await locks.AcquireLockAsync(lockedSession);
+        await context.SweepAsync();
+
+        context.Rotations.ShouldBe(1);
+        (await context.Tokens.GetAsync(lockedSession)).ShouldNotBeNull().RefreshToken.ShouldBe("locked");
+        (await context.Tokens.GetAsync(availableSession)).ShouldNotBeNull().RefreshToken.ShouldBe("rotation-1");
     }
 
     [Fact]
@@ -166,15 +181,20 @@ public sealed class SharedSessionStorageTests
         var firstLocks = context.First.GetRequiredService<ISessionLockService>();
         var secondLocks = context.Second.GetRequiredService<ISessionLockService>();
         var sessionId = "test-lock-" + Guid.NewGuid().ToString("N");
+        Task<ISessionLockHandle> pendingAcquisition;
         await using (var held = await firstLocks.AcquireLockAsync(sessionId))
         {
             await using var independentSession = await secondLocks.AcquireLockAsync("another-session");
-            await using var indexLock = await firstLocks.AcquireIndexLockAsync();
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-            await Should.ThrowAsync<OperationCanceledException>(() => secondLocks.AcquireLockAsync(sessionId, cancellation.Token));
-            using var indexCancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-            await Should.ThrowAsync<OperationCanceledException>(() => secondLocks.AcquireIndexLockAsync(indexCancellation.Token));
+            (await secondLocks.TryAcquireLockAsync(sessionId)).ShouldBeNull();
+            pendingAcquisition = secondLocks.AcquireLockAsync(sessionId);
+            pendingAcquisition.IsCompleted.ShouldBeFalse();
+
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+            await Should.ThrowAsync<OperationCanceledException>(() => secondLocks.TryAcquireLockAsync(sessionId, cancellation.Token));
         }
+        await using (var acquired = await pendingAcquisition)
+            acquired.CancellationToken.IsCancellationRequested.ShouldBeFalse();
 
         (await Should.ThrowAsync<InvalidOperationException>(async () =>
         {

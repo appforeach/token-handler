@@ -60,14 +60,21 @@ public class LogoutEndpoint(
         OpenIdConnectMessage? tokens = null;
         if (sessionId is not null)
         {
-            await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, httpContext.RequestAborted);
-            var lockToken = sessionLock.CancellationToken;
-            tokens = await tokenStorage.GetAsync(sessionId, lockToken);
-            if (!string.IsNullOrWhiteSpace(tokens?.RefreshToken))
-                await RevokeRefreshTokenAsync(tokens.RefreshToken, lockToken);
+            try
+            {
+                await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, httpContext.RequestAborted);
+                var lockToken = sessionLock.CancellationToken;
+                tokens = await tokenStorage.GetAsync(sessionId, lockToken);
+                if (!string.IsNullOrWhiteSpace(tokens?.RefreshToken))
+                    await RevokeRefreshTokenAsync(tokens.RefreshToken, lockToken);
 
-            await sessionService.RemoveAsync(sessionId, lockToken);
-            lockToken.ThrowIfCancellationRequested();
+                await sessionService.RemoveAsync(sessionId, lockToken);
+                lockToken.ThrowIfCancellationRequested();
+            }
+            catch (SessionLockUnavailableException)
+            {
+                return TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
         }
         if (hasSessionCookie)
         {

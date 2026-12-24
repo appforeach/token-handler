@@ -33,7 +33,10 @@ internal class BackgroundTokenRefreshService(
         {
             try
             {
-                await using var sessionLock = await sessionLocks.AcquireLockAsync(sessionId, cancellationToken);
+                await using var sessionLock = await sessionLocks.TryAcquireLockAsync(sessionId, cancellationToken);
+                if (sessionLock is null)
+                    continue;
+
                 await RefreshSessionAsync(sessionId, sessionLock.CancellationToken);
                 sessionLock.CancellationToken.ThrowIfCancellationRequested();
             }
