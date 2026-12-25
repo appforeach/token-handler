@@ -6,10 +6,9 @@
 
 Run commands from the repository root. Install Docker with Compose, the .NET SDK, and PowerShell (`pwsh`; Windows PowerShell also works for the generated Playwright script).
 
-Development and browser tests share `docker-compose.yml`. For the full suite, enable TimeMachine on Poc.Yarp. The refresh scenario uses the sample's five-minute refresh window and one-minute polling interval and advances virtual time to the relevant deadlines. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
+Development and browser tests share `docker-compose.yml`. Compose enables TimeMachine on Poc.Yarp by default. The refresh scenario uses the sample's five-minute refresh window and one-minute polling interval and advances virtual time to the relevant deadlines. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
 
 ```powershell
-$env:TimeMachine__Enabled = 'true'
 docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
@@ -134,7 +133,7 @@ The scenario freezes the BFF clock at its current UTC time, logs in, identifies 
 
 The sample's `IDateTimeProvider` controls token-handler time comparisons and the scheduler's delays. Keycloak token issuance, Redis TTLs, framework authentication clocks, downstream JWT validation, and browser cookies continue to follow real time. Clock commands use the direct BFF origin and require `TimeMachine__Enabled=true`. The clock is shared by all sessions in that BFF. For manual investigation, use `GET /TimeMachine/time` to read `utcNow`, `isOverridden` and `nextDelayDueUtc`, `PUT /TimeMachine/time` with a JSON datetime including the UTC offset, and `DELETE /TimeMachine/time` to reset. The repository's development TLS certificate applies to the direct BFF origin as well.
 
-To run the eight lifecycle scenarios on the default sample configuration, disable TimeMachine and recreate YARP:
+To run the eight lifecycle scenarios with TimeMachine disabled, recreate YARP:
 
 ```powershell
 $env:TimeMachine__Enabled = 'false'
