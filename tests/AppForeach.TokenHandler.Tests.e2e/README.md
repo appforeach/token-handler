@@ -6,23 +6,12 @@ The E2E project contains 13 browser cases. The tests run against the repository'
 
 Install Docker with Compose and the .NET 10 SDK. Run the following commands from the repository root using PowerShell or Windows Command Prompt (`cmd.exe`). Commands without environment variable assignments work in both shells.
 
-PowerShell
-
-```powershell
-$env:TimeMachine__Enabled = 'true'
+```shell
 docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
 
-Command Prompt
-
-```cmd
-set "TimeMachine__Enabled=true"
-docker compose up -d --build --wait --wait-timeout 180
-docker compose ps
-```
-
-Enabling TimeMachine before starting Compose lets the refresh test advance the BFF clock and trigger the background worker immediately. The standard sample polling interval and refresh window apply.
+Compose enables TimeMachine by default so the refresh test can advance the BFF clock and trigger the background worker immediately. The standard sample polling interval and refresh window apply.
 
 The frontend is available at `https://localhost:3000/`. The seeded Keycloak credentials are `test@example.com` and `test123`.
 
@@ -108,17 +97,7 @@ Open `AppForeach.TokenHandler.slnx` in your IDE, set breakpoints in the E2E proj
 
 After changing the token handler library, Poc.Yarp or Poc.TimeMachine, rebuild the BFF container before running the tests again.
 
-PowerShell
-
-```powershell
-$env:TimeMachine__Enabled = 'true'
-docker compose up -d --build --no-deps yarp
-```
-
-Command Prompt
-
-```cmd
-set "TimeMachine__Enabled=true"
+```shell
 docker compose up -d --build --no-deps yarp
 ```
 
@@ -132,7 +111,7 @@ The refresh test resets TimeMachine during cleanup. If you interrupt the debugge
 curl.exe -k -X DELETE https://localhost:5198/TimeMachine/time
 ```
 
-To return the running stack to its default clock configuration, recreate YARP with TimeMachine disabled.
+To disable TimeMachine, recreate YARP with the following setting.
 
 PowerShell
 

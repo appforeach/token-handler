@@ -290,7 +290,7 @@ Supply the Redis connection string, OIDC authority and client credentials from y
 
 #### Controlled time in the sample
 
-`samples/Poc.TimeMachine` provides a clock and polling delay override for Poc.Yarp. Enable it at startup with the environment variable `TimeMachine__Enabled=true`. It is disabled by default. In an enabled sample, the direct BFF origin (`https://localhost:5198` in Compose) accepts these requests:
+`samples/Poc.TimeMachine` provides a clock and polling delay override for Poc.Yarp. Docker Compose enables TimeMachine by default. Set `TimeMachine__Enabled=false` before starting Compose to disable it. When running Poc.Yarp directly, set `TimeMachine__Enabled=true` to enable it. In an enabled sample, the direct BFF origin (`https://localhost:5198` in Compose) accepts these requests:
 
 | Method | Path | Behavior |
 | --- | --- | --- |
