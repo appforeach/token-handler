@@ -79,7 +79,7 @@ internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptio
             identity.AddClaim(new Claim(SessionIdClaimType, sessionId));
             var user = context.Principal;
             logger.LogInformation(TokenHandlerEventIds.SessionCreated,
-                "Validated token and stored session {SessionId} for {GivenName} {Surname} (sub: {Sub}).",
+                "Validated token and stored token with session ID: {SessionId} for {GivenName} {Surname} (sub: {Sub}).",
                 sessionId, user.GetGivenName() ?? "unknown", user.GetSurname() ?? "unknown",
                 user.GetUserSubject()?.Value ?? "unknown");
         }
