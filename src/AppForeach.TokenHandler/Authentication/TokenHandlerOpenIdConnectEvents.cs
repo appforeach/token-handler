@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Logging;
 using AppForeach.TokenHandler.Authentication.Endpoints;
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
@@ -39,9 +40,13 @@ internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptio
     public override async Task RemoteFailure(RemoteFailureContext context)
     {
         if (context.Failure is not AuthenticationFailureException { Message: "Correlation failed." })
+        {
+            if (context.Failure is { } ex)
+                logger.LogError(TokenHandlerEventIds.LoginFailed, ex, "Remote login failed.");
             return;
+        }
 
-        logger.LogWarning("OIDC login failed correlation validation. The user must start a new login attempt.");
+        logger.LogError(TokenHandlerEventIds.LoginFailed, context.Failure, "Login failed because the correlation check failed.");
 
         context.HandleResponse();
         context.Response.Headers.CacheControl = "no-store";
@@ -72,9 +77,15 @@ internal sealed class TokenHandlerOpenIdConnectEvents(IOptions<TokenHandlerOptio
         {
             var sessionId = await storage.StoreAsync(context.TokenEndpointResponse, context.HttpContext.RequestAborted);
             identity.AddClaim(new Claim(SessionIdClaimType, sessionId));
+            var user = context.Principal;
+            logger.LogInformation(TokenHandlerEventIds.SessionCreated,
+                "Validated token and stored token with session ID: {SessionId} for {GivenName} {Surname} (sub: {Sub}).",
+                sessionId, user.GetGivenName() ?? "unknown", user.GetSurname() ?? "unknown",
+                user.GetUserSubject()?.Value ?? "unknown");
         }
-        catch (SessionLockUnavailableException)
+        catch (SessionLockUnavailableException ex)
         {
+            logger.LogError(TokenHandlerEventIds.LockFailed, ex, "Failed to lock the session.");
             context.HandleResponse();
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         }

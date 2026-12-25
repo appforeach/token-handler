@@ -1,3 +1,5 @@
+using AppForeach.TokenHandler.Logging;
+using Microsoft.Extensions.Logging;
 using AppForeach.TokenHandler.Sessions.Extensions;
 using AppForeach.TokenHandler.Tokens;
 using Microsoft.AspNetCore.Authentication;
@@ -7,7 +9,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace AppForeach.TokenHandler.Sessions;
 
-public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenService)
+public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenService, Microsoft.Extensions.Logging.ILogger<SessionTokenMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -19,8 +21,10 @@ public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenSer
 
         var authentication = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var sessionId = authentication.GetSessionId();
+        var user = authentication.Principal ?? context.User;
         if (sessionId is null)
         {
+            logger.LogInformation(TokenHandlerEventIds.RequestUnauthorized, "Unauthorized request for {Name} {Surname} (sub: {Sub}).", user.GetGivenName() ?? "unknown", user.GetSurname() ?? "unknown", user.GetUserSubject()?.Value ?? "unknown");
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
@@ -28,6 +32,7 @@ public class SessionTokenMiddleware(RequestDelegate next, ITokenService tokenSer
         var accessToken = await tokenService.GetAccessToken(sessionId, context.RequestAborted);
         if (string.IsNullOrWhiteSpace(accessToken))
         {
+            logger.LogInformation(TokenHandlerEventIds.RequestUnauthorized, "Unauthorized request for {Name} {Surname} (sub: {Sub}).", user.GetGivenName() ?? "unknown", user.GetSurname() ?? "unknown", user.GetUserSubject()?.Value ?? "unknown");
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }

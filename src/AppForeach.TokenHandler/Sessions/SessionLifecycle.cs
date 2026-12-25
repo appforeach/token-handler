@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Logging;
 using AppForeach.TokenHandler.Tokens;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -5,7 +6,7 @@ using System.Globalization;
 
 namespace AppForeach.TokenHandler.Sessions;
 
-internal static class SessionLifecycle
+public sealed class SessionLifecycle(ILogger<SessionLifecycle> logger)
 {
     internal const string ExpirationParameter = "token-handler:absolute-expiration";
     private static readonly TimeSpan RevocationTimeout = TimeSpan.FromSeconds(5);
@@ -27,8 +28,8 @@ internal static class SessionLifecycle
             refreshed.SetParameter(ExpirationParameter, expiration);
     }
 
-    internal static async Task ExpireAsync(string sessionId, OpenIdConnectMessage tokens, ITokenService tokenService,
-        ISessionService? sessionService, ITokenStorageService tokenStorage, ILogger? logger, CancellationToken cancellationToken)
+    internal async Task ExpireAsync(string sessionId, OpenIdConnectMessage tokens, ITokenService tokenService,
+        ISessionService sessionService, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(tokens.RefreshToken))
         {
@@ -36,21 +37,17 @@ internal static class SessionLifecycle
             timeout.CancelAfter(RevocationTimeout);
             try
             {
-                if (!await tokenService.RevokeRefreshTokenAsync(tokens.RefreshToken, timeout.Token))
-                    logger?.LogWarning("The identity provider did not revoke the expired session's refresh token.");
+                await tokenService.RevokeRefreshTokenAsync(tokens.RefreshToken, timeout.Token);
             }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                logger?.LogWarning(exception, "Revoking the expired session's refresh token failed.");
+                logger.LogError(TokenHandlerEventIds.RevocationFailed, ex, "Failed to revoke the refresh token during expiration of session {SessionId}.", sessionId);
             }
         }
 
-        if (sessionService is not null)
-            await sessionService.RemoveAsync(sessionId, cancellationToken);
-        else
-            await tokenStorage.RemoveAsync(sessionId, cancellationToken);
+        await sessionService.RemoveAsync(sessionId, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        logger?.LogInformation("Removed expired session {SessionId}.", sessionId);
+        logger.LogInformation(TokenHandlerEventIds.SessionExpired, "Expired session {SessionId}.", sessionId);
     }
 }

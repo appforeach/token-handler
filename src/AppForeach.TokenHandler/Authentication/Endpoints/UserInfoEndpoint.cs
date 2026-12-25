@@ -1,15 +1,16 @@
+using AppForeach.TokenHandler.Logging;
+using Microsoft.Extensions.Logging;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.AspNetCore.Http;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text.Json.Serialization;
 
 namespace AppForeach.TokenHandler.Authentication.Endpoints;
 
@@ -27,18 +28,21 @@ public class UserInfoEndpoint(ITokenStorageService tokenStorage, IOptionsMonitor
     {
         var authentication = await httpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var sessionId = authentication.GetSessionId();
+        var user = authentication.Principal ?? httpContext.User;
         if (sessionId is null)
         {
+            logger.LogInformation(TokenHandlerEventIds.RequestUnauthorized, "Unauthorized request for {Name} {Surname} (sub: {Sub}).", user.GetGivenName() ?? "unknown", user.GetSurname() ?? "unknown", user.GetUserSubject()?.Value ?? "unknown");
             return TypedResults.Unauthorized();
         }
 
         var tokens = await tokenStorage.GetAsync(sessionId, httpContext.RequestAborted);
         if (tokens is null)
         {
+            logger.LogInformation(TokenHandlerEventIds.RequestUnauthorized, "Unauthorized request for {Name} {Surname} (sub: {Sub}).", user.GetGivenName() ?? "unknown", user.GetSurname() ?? "unknown", user.GetUserSubject()?.Value ?? "unknown");
             return TypedResults.Unauthorized();
         }
 
-        var claims = ReadIdTokenClaims(tokens.IdToken, sessionId);
+        var claims = ReadIdTokenClaims(tokens.IdToken);
         string? FindClaim(string type) => claims.FirstOrDefault(claim => claim.Type == type)?.Value;
         var roleClaimType = oidcOptions.Get(TokenHandlerDefaults.OidcScheme).TokenValidationParameters.RoleClaimType;
         var emailVerified = bool.TryParse(FindClaim("email_verified"), out var verified)
@@ -58,7 +62,7 @@ public class UserInfoEndpoint(ITokenStorageService tokenStorage, IOptionsMonitor
         return TypedResults.Ok(response);
     }
 
-    private Claim[] ReadIdTokenClaims(string? idToken, string sessionId)
+    private Claim[] ReadIdTokenClaims(string? idToken)
     {
         if (string.IsNullOrEmpty(idToken))
         {
@@ -69,9 +73,9 @@ public class UserInfoEndpoint(ITokenStorageService tokenStorage, IOptionsMonitor
         {
             return JwtReader.ReadJwtToken(idToken).Claims.ToArray();
         }
-        catch (Exception exception) when (exception is ArgumentException or SecurityTokenException)
+        catch (Exception ex) when (ex is ArgumentException or SecurityTokenException)
         {
-            logger.LogWarning(exception, "The ID token stored for session {SessionId} can't be read; its claims are left out.", sessionId);
+            logger.LogError(TokenHandlerEventIds.UserInfoFailed, ex, "Failed to read the ID token.");
             return [];
         }
     }

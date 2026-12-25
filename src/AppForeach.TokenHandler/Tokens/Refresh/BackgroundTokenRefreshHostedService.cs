@@ -1,3 +1,5 @@
+using AppForeach.TokenHandler.Logging;
+using Microsoft.Extensions.Logging;
 using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -7,7 +9,8 @@ namespace AppForeach.TokenHandler.Tokens.Refresh;
 internal sealed class BackgroundTokenRefreshHostedService(
     IBackgroundTokenRefreshService backgroundTokenRefreshService,
     IOptions<TokenHandlerOptions> options,
-    IDateTimeProvider dateTimeProvider) : BackgroundService
+    IDateTimeProvider dateTimeProvider, 
+    ILogger<BackgroundTokenRefreshHostedService> logger) : BackgroundService
 {
     private TimeSpan PollingInterval => options.Value.BackgroundRefreshOptions.PollingIntervalInMinutes;
 
@@ -24,10 +27,19 @@ internal sealed class BackgroundTokenRefreshHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        logger.LogInformation(TokenHandlerEventIds.WorkerStarted, "Refresh worker started {PollingInterval}", PollingInterval);
+        try
         {
-            await backgroundTokenRefreshService.HandleAsync(stoppingToken);
-            await dateTimeProvider.DelayAsync(PollingInterval, stoppingToken);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await backgroundTokenRefreshService.HandleAsync(stoppingToken);
+                await dateTimeProvider.DelayAsync(PollingInterval, stoppingToken);
+            }
+        }
+        finally
+        {
+            if (stoppingToken.IsCancellationRequested)
+                logger.LogInformation(TokenHandlerEventIds.WorkerStopped, "Refresh worker stopped.");
         }
     }
 }

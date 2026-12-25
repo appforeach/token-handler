@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Logging;
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Sessions.Extensions;
@@ -38,7 +39,7 @@ public class LogoutEndpoint(
     /// Ends the session named by the configured cookie, in this order:
     /// <list type="number">
     /// <item>reads the session's tokens and revokes its refresh token at the identity provider (best effort: a failure
-    /// or a timeout is logged as a warning);</item>
+    /// or a timeout is logged as an error);</item>
     /// <item>removes the session and deletes the cookie;</item>
     /// <item>signs out of the auth cookie;</item>
     /// <item>sends the browser to the identity provider's end-session endpoint with the stored ID token as
@@ -57,6 +58,10 @@ public class LogoutEndpoint(
         var hasSessionCookie = !string.IsNullOrWhiteSpace(httpContext.Request.Cookies[cookieName]);
         var cookieAuthentication = await httpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var sessionId = cookieAuthentication.GetSessionId();
+        var user = cookieAuthentication.Principal;
+        var givenName = user.GetGivenName() ?? "unknown";
+        var surname = user.GetSurname() ?? "unknown";
+        var subject = user.GetUserSubject()?.Value ?? "unknown";
         OpenIdConnectMessage? tokens = null;
         if (sessionId is not null)
         {
@@ -71,8 +76,9 @@ public class LogoutEndpoint(
                 await sessionService.RemoveAsync(sessionId, lockToken);
                 lockToken.ThrowIfCancellationRequested();
             }
-            catch (SessionLockUnavailableException)
+            catch (SessionLockUnavailableException ex)
             {
+                logger.LogError(TokenHandlerEventIds.LockFailed, ex, "Failed to lock the session during logout.");
                 return TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }
@@ -82,6 +88,9 @@ public class LogoutEndpoint(
         }
 
         await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        if (sessionId is not null || hasSessionCookie)
+            logger.LogInformation(TokenHandlerEventIds.LogoutCompleted, "Logged out user {GivenName} {Surname} (sub: {Sub}).", givenName, surname, subject);
 
         if (tokens is null)
         {
@@ -101,10 +110,9 @@ public class LogoutEndpoint(
             // /signout-callback-oidc to RedirectUri.
             await httpContext.SignOutAsync(TokenHandlerDefaults.OidcScheme, properties);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(exception,
-                "Signing out at the identity provider failed; the local session was removed, the identity provider session may remain.");
+            logger.LogError(TokenHandlerEventIds.SignOutFailed, ex, "Failed to sign out user {GivenName} {Surname} (sub: {Sub}) at the identity provider.", givenName, surname, subject);
             return TypedResults.Redirect(postLogoutRedirectUri);
         }
 
@@ -121,14 +129,11 @@ public class LogoutEndpoint(
 
         try
         {
-            if (!await tokenService.RevokeRefreshTokenAsync(refreshToken, timeout.Token))
-            {
-                logger.LogWarning("The identity provider did not revoke the session's refresh token; logout continues.");
-            }
+            await tokenService.RevokeRefreshTokenAsync(refreshToken, timeout.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Revoking the session's refresh token timed out after {Timeout}; logout continues.", RevocationTimeout);
+            logger.LogError(TokenHandlerEventIds.RevocationFailed, ex, "Refresh token revocation timed out.");
         }
     }
 }

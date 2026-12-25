@@ -1129,10 +1129,10 @@ public class TokenHandlerPipelineTests
             Microsoft.Extensions.Options.IOptions<TokenHandlerOptions> options,
             Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
             AppForeach.TokenHandler.Tokens.IDateTimeProvider dateTimeProvider,
-            ISessionLockService sessionLocks)
+            ISessionLockService sessionLocks, ISessionService sessionService)
         {
             _storage = storage;
-            _lifecycleService = new TokenService(storage, httpClientFactory, options, oidcOptions, dateTimeProvider, sessionLocks);
+            _lifecycleService = new TokenService(storage, httpClientFactory, options, oidcOptions, dateTimeProvider, sessionLocks, new SessionLifecycle(Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionLifecycle>.Instance), Microsoft.Extensions.Logging.Abstractions.NullLogger<TokenService>.Instance, sessionService);
         }
 
         public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default) =>

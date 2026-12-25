@@ -92,7 +92,7 @@ public class TokenHandlerOpenIdConnectEventsTests
             (await Should.ThrowAsync<InvalidOperationException>(() => test.Events.TokenValidated(context))).ShouldBeOfType<InvalidOperationException>();
             context.Principal!.FindFirst(SessionIdClaimType).ShouldBeNull();
             (await Should.ThrowAsync<InvalidOperationException>(() =>
-                new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks())
+                new SessionStore(Mock.Of<ITicketStorageService>(), Mock.Of<ISessionService>(), new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionStore>.Instance, Mock.Of<ITokenStorageService>())
                     .StoreAsync(new AuthenticationTicket(context.Principal, "Cookies")))).ShouldBeOfType<InvalidOperationException>();
             return;
         }
@@ -251,6 +251,25 @@ public class TokenHandlerOpenIdConnectEventsTests
         await events.RedirectToIdentityProviderForSignOut(context);
 
         context.ProtocolMessage.IdTokenHint.ShouldBe("host-id-token");
+    }
+
+    [Fact]
+    public async Task BusyLoginReturnsServiceUnavailable()
+    {
+        var storage = new Mock<ITokenStorageService>();
+        storage.Setup(service => service.StoreAsync(It.IsAny<OpenIdConnectMessage>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SessionLockUnavailableException(new TimeoutException()));
+        using var test = new OidcEventsContext(configureServices: services => services.AddSingleton(storage.Object));
+        var context = new TokenValidatedContext(test.HttpContext, test.Scheme, test.Options,
+            new ClaimsPrincipal(new ClaimsIdentity()), new AuthenticationProperties())
+        {
+            TokenEndpointResponse = new OpenIdConnectMessage()
+        };
+
+        await test.Events.TokenValidated(context);
+
+        test.HttpContext.Response.StatusCode.ShouldBe(StatusCodes.Status503ServiceUnavailable);
+        context.Principal!.FindFirst(SessionIdClaimType).ShouldBeNull();
     }
 
     private sealed class OidcEventsContext : IDisposable

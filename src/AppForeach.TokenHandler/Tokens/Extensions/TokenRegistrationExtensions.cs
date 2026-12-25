@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Configuration;
+using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tokens.Refresh;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,6 +12,7 @@ internal static class TokenRegistrationExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.TryAddSingleton<SessionLifecycle>();
         services.TryAddSingleton<ITokenService, TokenService>();
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.AddHttpClient(TokenHandlerExtensions.TokenHandlerHttpClientName);

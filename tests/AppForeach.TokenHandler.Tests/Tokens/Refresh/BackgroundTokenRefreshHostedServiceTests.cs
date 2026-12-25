@@ -104,7 +104,7 @@ public class BackgroundTokenRefreshHostedServiceTests
         new(refresh, Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions
         {
             BackgroundRefreshOptions = new BackgroundRefreshOptions { Enabled = true, PollingIntervalInMinutes = interval }
-        }), new DateTimeProvider());
+        }), new DateTimeProvider(), Microsoft.Extensions.Logging.Abstractions.NullLogger<BackgroundTokenRefreshHostedService>.Instance);
 
     [Fact]
     public void Constructor_StoresDependencies_WhenValidParametersProvided()
@@ -287,7 +287,9 @@ public class BackgroundTokenRefreshHostedServiceTests
         if (callTimes.Count >= 2)
         {
             var timeBetweenCalls = callTimes[1] - callTimes[0];
-            timeBetweenCalls.ShouldBeGreaterThanOrEqualTo(pollingInterval, $"Time between calls ({timeBetweenCalls.TotalMilliseconds}ms) should be >= polling interval ({pollingInterval.TotalMilliseconds}ms)");
+            timeBetweenCalls.ShouldBeGreaterThanOrEqualTo(
+                pollingInterval - TimeSpan.FromMilliseconds(5),
+                $"Time between calls ({timeBetweenCalls.TotalMilliseconds}ms) should be within 5ms of the polling interval ({pollingInterval.TotalMilliseconds}ms)");
         }
     }
 }

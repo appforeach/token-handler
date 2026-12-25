@@ -23,7 +23,7 @@ public class SessionTokenMiddlewareTests
     {
         _middleware = new SessionTokenMiddleware(
             _nextMock.Object,
-            _tokenServiceMock.Object);
+            _tokenServiceMock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionTokenMiddleware>.Instance);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class SessionTokenMiddlewareTests
     {
         var middleware = new SessionTokenMiddleware(
             Mock.Of<RequestDelegate>(),
-            Mock.Of<ITokenService>());
+            Mock.Of<ITokenService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionTokenMiddleware>.Instance);
 
         middleware.ShouldNotBeNull();
     }
@@ -149,7 +149,7 @@ public class SessionTokenMiddlewareTests
     {
         const string sessionId = "custom-cookie-session";
         var context = CreateContext(sessionId);
-        var middleware = new SessionTokenMiddleware(_nextMock.Object, _tokenServiceMock.Object);
+        var middleware = new SessionTokenMiddleware(_nextMock.Object, _tokenServiceMock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionTokenMiddleware>.Instance);
         SetupToken(sessionId, new OpenIdConnectMessage { AccessToken = "custom-access-token" });
 
         await middleware.InvokeAsync(context);
@@ -201,6 +201,44 @@ public class SessionTokenMiddlewareTests
     private void SetupToken(string sessionId, OpenIdConnectMessage? token) =>
         _tokenServiceMock.Setup(service => service.GetAccessToken(sessionId, It.IsAny<CancellationToken>()))
             .Returns(Task.FromResult(token?.AccessToken));
+
+    [Fact]
+    public async Task DenialLogsUserDetailsWithoutTraceOrReason()
+    {
+        var logger = new LoggingTests.Recorder<SessionTokenMiddleware>();
+        var context = CreateContext("private-session");
+        _tokenServiceMock.Setup(service => service.GetAccessToken("private-session", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        var middleware = new SessionTokenMiddleware(_nextMock.Object, _tokenServiceMock.Object, logger);
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
+        var record = logger.Records.ShouldHaveSingleItem();
+        record.ShouldNotContain("Reason", Case.Sensitive);
+        record.ShouldNotContain("TraceId", Case.Sensitive);
+        record.ShouldNotContain("private-session", Case.Sensitive);
+    }
+
+    [Theory]
+    [InlineData("sub", "given_name", "family_name")]
+    [InlineData(ClaimTypes.NameIdentifier, ClaimTypes.GivenName, ClaimTypes.Surname)]
+    public async Task MissingSessionLogsUserDetails(string subject, string givenName, string surname)
+    {
+        var context = CreateContext();
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(subject, "user-42"), new Claim(givenName, "Ada"), new Claim(surname, "Lovelace")
+        ], "Cookies"));
+        var logger = new LoggingTests.Recorder<SessionTokenMiddleware>();
+        var middleware = new SessionTokenMiddleware(_nextMock.Object, _tokenServiceMock.Object, logger);
+
+        await middleware.InvokeAsync(context);
+
+        var record = logger.Records.ShouldHaveSingleItem();
+        record.ShouldContain("Ada Lovelace", Case.Sensitive);
+        record.ShouldContain("user-42", Case.Sensitive);
+        record.ShouldNotContain("Reason", Case.Sensitive);
+    }
 
     private static DefaultHttpContext CreateContext(string? sessionId = null)
     {

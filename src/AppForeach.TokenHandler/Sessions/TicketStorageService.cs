@@ -13,23 +13,23 @@ public sealed class TicketStorageService(ICacheService cache) : ITicketStorageSe
 {
     internal const string TicketCacheKeyPrefix = "token-handler:ticket:";
 
-    public Task StoreAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
+    public async Task StoreAsync(string sessionId, byte[] ticket, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(ticket);
-        return cache.SetBytesAsync(GetKey(sessionId), ticket, expiresAt, cancellationToken);
+        await cache.SetBytesAsync(GetKey(sessionId), ticket, expiresAt, cancellationToken);
     }
 
-    public Task<byte[]?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
+    public async Task<byte[]?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        return cache.GetBytesAsync(GetKey(sessionId), cancellationToken);
+        return await cache.GetBytesAsync(GetKey(sessionId), cancellationToken);
     }
 
-    public Task RemoveAsync(string sessionId, CancellationToken cancellationToken = default)
+    public async Task RemoveAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        return cache.RemoveBytesAsync(GetKey(sessionId), cancellationToken);
+        await cache.RemoveBytesAsync(GetKey(sessionId), cancellationToken);
     }
 
     private static string GetKey(string sessionId) => TicketCacheKeyPrefix + sessionId;
