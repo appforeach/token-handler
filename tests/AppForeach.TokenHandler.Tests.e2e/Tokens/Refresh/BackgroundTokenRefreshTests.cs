@@ -4,7 +4,8 @@ using Xunit.Abstractions;
 namespace AppForeach.TokenHandler.Tests.e2e.Tokens.Refresh;
 
 [Trait("Category", "E2E")]
-public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
+[Collection("E2E")]
+public sealed class BackgroundTokenRefreshTests(BrowserFixture browser, ITestOutputHelper output)
 {
     [Fact]
     public async Task AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker()

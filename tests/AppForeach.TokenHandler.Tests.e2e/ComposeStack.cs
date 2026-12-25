@@ -1,10 +1,45 @@
 using System.Diagnostics;
+using System.IO.Enumeration;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Xunit.Abstractions;
 
 namespace AppForeach.TokenHandler.Tests.e2e;
 
 internal static class ComposeStack
 {
+    public static ComposeContainer Create()
+    {
+        var root = FindComposeDirectory();
+        return new ComposeBuilder("docker:cli")
+            .WithComposeFile(Path.Combine(root, "docker-compose.yml"))
+            .WithCopyFilesInContainer(GetBuildFiles(root))
+            .WithProjectNamePrefix("token-handler-e2e")
+            .WithComposeUpOption("--build", "--wait", "--wait-timeout", "180")
+            .Build();
+    }
+
+    private static string[] GetBuildFiles(string root)
+    {
+        // Testcontainers copies files before Docker can apply .dockerignore.
+        string[] directories = ["src", "samples", ".keycloak/realms"];
+        var files = new List<string> { ".dockerignore", "Directory.Build.props", "Directory.Packages.props" };
+        foreach (var directory in directories)
+        {
+            var sources = new FileSystemEnumerable<string>(
+                Path.Combine(root, directory),
+                (ref FileSystemEntry entry) => Path.GetRelativePath(root, entry.ToFullPath()),
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
+                ShouldRecursePredicate = (ref FileSystemEntry entry) =>
+                    entry.FileName is not ("bin" or "obj" or "node_modules" or "build")
+            };
+            files.AddRange(sources);
+        }
+        return files.ToArray();
+    }
+
     public static async Task RestartYarpAsync(BrowserFixture browser, ITestOutputHelper output)
     {
         var startInfo = new ProcessStartInfo("docker")
@@ -16,6 +51,8 @@ internal static class ComposeStack
             CreateNoWindow = true
         };
         startInfo.ArgumentList.Add("compose");
+        startInfo.ArgumentList.Add("--project-name");
+        startInfo.ArgumentList.Add(browser.ProjectName);
         startInfo.ArgumentList.Add("restart");
         startInfo.ArgumentList.Add("yarp");
 
@@ -49,6 +86,6 @@ internal static class ComposeStack
                 return directory.FullName;
         }
 
-        throw new InvalidOperationException("The E2E restart scenario must run from a repository checkout containing docker-compose.yml.");
+        throw new InvalidOperationException("E2E tests must run from a repository checkout containing docker-compose.yml.");
     }
 }
