@@ -2,26 +2,13 @@
 
 The E2E project contains 13 browser cases. The tests run against the repository's Docker Compose stack with the sample frontend, YARP BFF, Keycloak, Redis, protected API and Internal API. They verify Redis session, ticket and token persistence during login, authenticated requests, background refresh and logout.
 
-## 1. Start the local stack
+## 1. Prepare the host
 
-Install Docker with Compose and the .NET 10 SDK. Run the following commands from the repository root using PowerShell or Windows Command Prompt (`cmd.exe`). Commands without environment variable assignments work in both shells.
+Install Docker with Compose and the .NET 10 SDK. Start Docker and leave the sample ports free (80, 3000, 5149, 5198, 6379, 7200 and 8080). Stop a running development stack with `docker compose stop` to preserve its data.
 
-```shell
-docker compose up -d --build --wait --wait-timeout 180
-docker compose ps
-```
+The shared xUnit fixture uses Testcontainers to build and start `docker-compose.yml` once per run, including filtered runs. Each run gets a unique project name and fresh Postgres and Redis volumes. Keycloak imports the seeded account `test@example.com` / `test123` and BFF role mapper. TimeMachine is enabled by default.
 
-Compose enables TimeMachine by default so the refresh test can advance the BFF clock and trigger the background worker immediately. The standard sample polling interval and refresh window apply.
-
-The frontend is available at `https://localhost:3000/`. The seeded Keycloak credentials are `test@example.com` and `test123`.
-
-The role assertion expects the `bff` client to include realm roles in the ID token's `roles` claim. If using a persisted realm created before the mapper was added, see the [realm setup instructions](../../docs/E2E-TESTING.md#prepare-the-environment).
-
-To check that TimeMachine is enabled, query the BFF directly.
-
-```powershell
-curl.exe -k https://localhost:5198/TimeMachine/time
-```
+The fixture waits for service readiness and removes the project and its volumes after the run. The restart test requires the host Docker Compose CLI and targets the fixture's project by name.
 
 ## 2. Build and install Chromium
 
@@ -63,7 +50,7 @@ dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQual
 
 The missing-record scenarios freeze the BFF clock so the background worker cannot remove the test session before the unauthorized requests are checked. They remove only their own ticket or token record and restore system time during cleanup.
 
-Run only the reload and restart scenario on the running repository Compose stack. It briefly interrupts YARP, waits for readiness, and uses the existing browser cookie to verify session persistence.
+Run only the reload and restart scenario in its own Compose project. It briefly interrupts YARP, waits for readiness, and uses the existing browser cookie to verify session persistence.
 
 ```cmd
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQualifiedName~Session_SurvivesBrowserReloadAndBffRestart"
@@ -77,7 +64,7 @@ dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Debug --filter "FullyQual
 
 ## 4. Debug locally
 
-Keep the Compose stack running. To watch Chromium during a test and allow additional time for debugging, set the following environment variables in the shell that launches the tests or your IDE.
+To watch Chromium during a test and allow additional time for debugging, set the following environment variables in the shell that launches the tests or your IDE.
 
 PowerShell
 
@@ -95,38 +82,6 @@ set "E2E_TIMEOUT_SECONDS=300"
 
 Open `AppForeach.TokenHandler.slnx` in your IDE, set breakpoints in the E2E project and debug the selected test from Test Explorer or the IDE's test runner. The browser and tests run locally while the sample services run in Docker.
 
-After changing the token handler library, Poc.Yarp or Poc.TimeMachine, rebuild the BFF container before running the tests again.
-
-```shell
-docker compose up -d --build --no-deps yarp
-```
-
-Failed tests save browser traces, screenshots and logs under the test output directory's `TestResults/e2e` folder. View the BFF logs with `docker compose logs -f yarp`.
-
-## 5. Finish debugging
-
-The refresh test resets TimeMachine during cleanup. If you interrupt the debugger before cleanup, restore system time manually.
-
-```powershell
-curl.exe -k -X DELETE https://localhost:5198/TimeMachine/time
-```
-
-To disable TimeMachine, recreate YARP with the following setting.
-
-PowerShell
-
-```powershell
-$env:TimeMachine__Enabled = 'false'
-docker compose up -d --no-deps yarp
-```
-
-Command Prompt
-
-```cmd
-set "TimeMachine__Enabled=false"
-docker compose up -d --no-deps yarp
-```
-
-Or stop the stack with `docker compose stop` to retain the development data.
+Each run rebuilds the sample services. Failed tests save browser traces, screenshots and logs under the test output directory’s `TestResults/e2e` folder.
 
 For detailed test scenarios, configuration and troubleshooting, see [E2E testing documentation](../../docs/E2E-TESTING.md).

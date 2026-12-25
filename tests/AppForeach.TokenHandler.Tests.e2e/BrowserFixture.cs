@@ -3,14 +3,20 @@ using System.Diagnostics;
 using AppForeach.TokenHandler.Tests.e2e.Sessions;
 using System.Net;
 using Microsoft.Playwright;
+using DotNet.Testcontainers.Containers;
 using Xunit.Abstractions;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace AppForeach.TokenHandler.Tests.e2e;
 
+[CollectionDefinition("E2E")]
+public sealed class BrowserCollection : ICollectionFixture<BrowserFixture>;
+
 public sealed class BrowserFixture : IAsyncLifetime
 {
+    private readonly ComposeContainer _stack = ComposeStack.Create();
+    internal string ProjectName => _stack.ProjectName;
     private IPlaywright? _playwright;
     private IBrowser? _browser;
 
@@ -20,9 +26,11 @@ public sealed class BrowserFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await WaitForServicesAsync();
         try
         {
+            using var startup = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            await _stack.StartAsync(startup.Token);
+            await WaitForServicesAsync();
             _playwright = await Playwright.CreateAsync();
             _browser = await _playwright.Chromium.LaunchAsync(new()
             {
@@ -32,7 +40,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
         catch
         {
-            _playwright?.Dispose();
+            await DisposeAsync();
             throw;
         }
     }
@@ -47,6 +55,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         finally
         {
             _playwright?.Dispose();
+            await _stack.DisposeAsync();
         }
     }
 

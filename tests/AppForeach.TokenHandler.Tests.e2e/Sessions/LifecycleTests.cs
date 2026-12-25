@@ -6,7 +6,8 @@ using Xunit.Abstractions;
 namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
 [Trait("Category", "E2E")]
-public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
+[Collection("E2E")]
+public sealed class LifecycleTests(BrowserFixture browser, ITestOutputHelper output)
 {
     [Fact]
     public Task Login_ReturnsToFrontendWithSession() => RunAsync(nameof(Login_ReturnsToFrontendWithSession), async context =>

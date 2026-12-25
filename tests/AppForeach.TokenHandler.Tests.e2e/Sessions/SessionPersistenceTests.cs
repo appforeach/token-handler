@@ -5,7 +5,8 @@ using Xunit.Abstractions;
 namespace AppForeach.TokenHandler.Tests.e2e.Sessions;
 
 [Trait("Category", "E2E")]
-public sealed class SessionPersistenceTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
+[Collection("E2E")]
+public sealed class SessionPersistenceTests(BrowserFixture browser, ITestOutputHelper output)
 {
     [Fact]
     public Task Session_SurvivesBrowserReloadAndBffRestart() =>

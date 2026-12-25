@@ -6,16 +6,11 @@
 
 Run commands from the repository root. Install Docker with Compose, the .NET SDK, and PowerShell (`pwsh`; Windows PowerShell also works for the generated Playwright script).
 
-Development and browser tests share `docker-compose.yml`. Compose enables TimeMachine on Poc.Yarp by default. The refresh scenario uses the sample's five-minute refresh window and one-minute polling interval and advances virtual time to the relevant deadlines. Build and start the standard stack from the repository root so the frontend and library reflect the current source:
+Start Docker and leave the sample ports free (80, 3000, 5149, 5198, 6379, 7200 and 8080). Stop a running development stack with `docker compose stop` to preserve its data.
 
-```powershell
-docker compose up -d --build --wait --wait-timeout 180
-docker compose ps
-```
+The shared xUnit fixture uses Testcontainers to build and start `docker-compose.yml` once per run, including filtered runs. Each run gets a unique project name and fresh Postgres and Redis volumes. Keycloak imports the seeded account `test@example.com` / `test123` and BFF role mapper. TimeMachine is enabled by default.
 
-The realm is imported from `.keycloak/realms` when Postgres is fresh. Its seeded credentials are `test@example.com` / `test123` (username `test`). Browser tests share the development realm and Redis data, and use fresh browser contexts. Keep the seeded account available and avoid using it in concurrent manual sessions.
-
-The role assertion requires the seeded user's `user` realm role and the BFF's `realm-roles-mapper` from `poc-realm.json`. For an existing realm imported before this mapper was added, use the Keycloak admin console under Clients > bff > Client scopes > bff-dedicated > Mappers. Add a User Realm Role mapper named `realm-roles-mapper` with claim name `roles`, multivalued String, and ID token inclusion enabled. Then retry with a fresh login.
+The fixture waits for service readiness and removes the project and its volumes after the run. The restart test requires the host Docker Compose CLI and targets the fixture's project by name.
 
 The browser reaches `https://localhost:3000/`, then nginx forwards `/gateway` through `https://host.docker.internal:5198`. The standard Compose file uses bridge networking, host-published ports and the `host-gateway` mapping. Keycloak advertises `http://localhost:8080/realms/poc`; backchannels use service addresses. The login and logout callbacks remain `/gateway/signin-oidc` and `/gateway/signout-callback-oidc`. Browser contexts accept the repository's development TLS certificate.
 
@@ -61,7 +56,7 @@ The E2E project contains 13 browser cases. Browser tests use fresh contexts and 
 | `MissingSessionRecord_RejectsBothProtectedEndpoints` | Two cases remove either the authenticated session's Redis ticket or token response and verify both protected endpoints return HTTP 401. |
 | `Session_SurvivesBrowserReloadAndBffRestart` | Browser reload and a restart of YARP preserve the original session and its access to userinfo and the protected API. |
 
-The restart scenario runs `docker compose restart yarp` from the repository checkout and waits for service readiness. It briefly interrupts the BFF while Keycloak and Redis continue running. Execute this scenario on the dedicated local development stack. Select it with `--filter "FullyQualifiedName~Session_SurvivesBrowserReloadAndBffRestart"`.
+The restart scenario runs `docker compose --project-name <project> restart yarp` from the repository checkout and waits for service readiness. It briefly interrupts the BFF while Keycloak and Redis continue running. Select it with `--filter "FullyQualifiedName~Session_SurvivesBrowserReloadAndBffRestart"`.
 
 Each interaction registers its HTTP response wait before clicking. UI results are polled within the configured timeout. The refresh scenario derives its virtual time from the actual access token expiration and verifies token replacement without logging token values. Userinfo is `/gateway/TokenHandler/userinfo`, the weather API route is `/gateway/weatherforecast`, and the Internal API chain uses `/gateway/InternalDataProxy`.
 
@@ -101,19 +96,11 @@ Failed browser scenarios save a test-specific directory containing `failure.txt`
 
 ```powershell
 pwsh tests/AppForeach.TokenHandler.Tests.e2e/bin/Release/net10.0/playwright.ps1 show-trace <path-to-trace.zip>
-docker compose logs --no-color
-docker compose ps
+docker compose ls
+docker compose --project-name <project> logs --no-color
 ```
 
-For readiness failures, check service status, host-gateway reachability, and Keycloak startup logs. If a browser cannot locate the frontend IDs, rebuild and recreate the frontend with `docker compose up -d --build --force-recreate --no-deps frontend`.
-
-## Teardown and ordinary tests
-
-Keep the standard stack running for development or stop it while preserving its persistent data:
-
-```powershell
-docker compose stop
-```
+## Ordinary tests
 
 To run only the ordinary library tests without Docker or Playwright:
 
@@ -123,20 +110,12 @@ dotnet test tests/AppForeach.TokenHandler.Tests -c Release
 
 ## Controlled-time refresh test
 
-Run the refresh scenario individually against the enabled stack prepared above:
+Run the refresh scenario individually with the default settings:
 
 ```powershell
 dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~AccessToken_EnteringRefreshWindow_IsRefreshedByHostedWorker"
 ```
 
-The scenario freezes the BFF clock at its current UTC time, logs in, identifies the newly indexed session in Redis, and reads the access token expiration. It advances the clock to an early polling deadline and confirms the existing token is retained. It then advances into the proactive refresh window, waits for the actual hosted scheduler to persist a different access token, and verifies that the protected API responds with HTTP 200. The test restores system time in cleanup, including after a failed assertion. Keep this development stack free of concurrent manual sessions or other refresh workers during the controlled-time scenario.
+The scenario freezes the BFF clock at its current UTC time, logs in, identifies the newly indexed session in Redis, and reads the access token expiration. It advances the clock to an early polling deadline and confirms the existing token is retained. It then advances into the proactive refresh window, waits for the actual hosted scheduler to persist a different access token, and verifies that the protected API responds with HTTP 200. The test restores system time in cleanup, including after a failed assertion.
 
 The sample's `IDateTimeProvider` controls token-handler time comparisons and the scheduler's delays. Keycloak token issuance, Redis TTLs, framework authentication clocks, downstream JWT validation, and browser cookies continue to follow real time. Clock commands use the direct BFF origin and require `TimeMachine__Enabled=true`. The clock is shared by all sessions in that BFF. For manual investigation, use `GET /TimeMachine/time` to read `utcNow`, `isOverridden` and `nextDelayDueUtc`, `PUT /TimeMachine/time` with a JSON datetime including the UTC offset, and `DELETE /TimeMachine/time` to reset. The repository's development TLS certificate applies to the direct BFF origin as well.
-
-To run the eight lifecycle scenarios with TimeMachine disabled, recreate YARP:
-
-```powershell
-$env:TimeMachine__Enabled = 'false'
-docker compose up -d --build --wait --wait-timeout 180
-dotnet test tests/AppForeach.TokenHandler.Tests.e2e -c Release --no-build --filter "FullyQualifiedName~LifecycleTests"
-```
