@@ -66,6 +66,17 @@ public class CacheServiceTests
         (await Should.ThrowAsync<IOException>(() => CreateCache(distributed).RemoveBytesAsync("key"))).ShouldBeOfType<IOException>();
     }
 
+    [Fact]
+    public async Task InvalidJsonPropagatesToCaller()
+    {
+        var distributed = new RecordingDistributedCache();
+        distributed.Set("secret", "secret"u8.ToArray(), new DistributedCacheEntryOptions());
+        var cache = new CacheService(distributed);
+
+        await Should.ThrowAsync<System.Text.Json.JsonException>(async () =>
+            await cache.GetOrDefaultAsync<string>("secret"));
+    }
+
     private static ICacheService CreateCache(IDistributedCache distributed) => new CacheService(distributed);
 
     private sealed record Payload(string Name);

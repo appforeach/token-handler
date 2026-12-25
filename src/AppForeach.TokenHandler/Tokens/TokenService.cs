@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Logging;
 using AppForeach.TokenHandler.Authentication;
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
@@ -34,20 +35,14 @@ public interface ITokenService
 public sealed class TokenService(
     ITokenStorageService tokenStorageService,
     IHttpClientFactory httpClientFactory,
-    IOptions<TokenHandlerOptions> options,
+    IOptions<TokenHandlerOptions> tokenHandlerOptions,
     IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
     IDateTimeProvider dateTimeProvider,
     ISessionLockService sessionLocks,
-    ISessionService? sessionService = null,
-    ILogger<TokenService>? logger = null) : ITokenService
+    SessionLifecycle sessionLifecycle,
+    ILogger<TokenService> logger,
+    ISessionService sessionService) : ITokenService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
-    private readonly TokenHandlerOptions _tokenHandlerOptions = options.Value;
-    private readonly JwtSecurityTokenHandler _tokenHandler = new();
 
     public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default)
     {
@@ -58,7 +53,9 @@ public sealed class TokenService(
         var lockToken = sessionLock.CancellationToken;
         var tokenResponse = await tokenStorageService.GetAsync(sessionId, lockToken);
         lockToken.ThrowIfCancellationRequested();
-        if (tokenResponse is null || await ExpireIfNeededAsync(sessionId, tokenResponse, lockToken))
+        if (tokenResponse is null)
+            return null;
+        if (await ExpireIfNeededAsync(sessionId, tokenResponse, lockToken))
             return null;
 
         lockToken.ThrowIfCancellationRequested();
@@ -67,10 +64,10 @@ public sealed class TokenService(
 
     private async Task<bool> ExpireIfNeededAsync(string sessionId, OpenIdConnectMessage tokens, CancellationToken cancellationToken)
     {
-        if (!SessionLifecycle.IsExpired(tokens, _tokenHandlerOptions.RefreshTokenOptions.AbsoluteExpirationInMinutes, dateTimeProvider.GetUtcNow()))
+        if (!SessionLifecycle.IsExpired(tokens, tokenHandlerOptions.Value.RefreshTokenOptions.AbsoluteExpirationInMinutes, dateTimeProvider.GetUtcNow()))
             return false;
 
-        await SessionLifecycle.ExpireAsync(sessionId, tokens, this, sessionService, tokenStorageService, logger, cancellationToken);
+        await sessionLifecycle.ExpireAsync(sessionId, tokens, this, sessionService, cancellationToken);
         return true;
     }
 
@@ -83,9 +80,9 @@ public sealed class TokenService(
             return false;
         }
 
-        var jwt = _tokenHandler.ReadJwtToken(tokenResponse.AccessToken);
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(tokenResponse.AccessToken);
         return jwt.ValidTo <= dateTimeProvider.GetUtcNow()
-            .Add(_tokenHandlerOptions.AccessTokenOptions.RefreshBeforeExpirationInMinutes).UtcDateTime;
+            .Add(tokenHandlerOptions.Value.AccessTokenOptions.RefreshBeforeExpirationInMinutes).UtcDateTime;
     }
 
     public async Task<OpenIdConnectMessage?> RefreshAsync(OpenIdConnectMessage tokenResponse, CancellationToken cancellationToken = default)
@@ -94,6 +91,7 @@ public sealed class TokenService(
 
         if (string.IsNullOrWhiteSpace(tokenResponse.RefreshToken))
         {
+            logger.LogError(TokenHandlerEventIds.TokenRefreshFailed, "Cannot refresh the access token without a refresh token.");
             return null;
         }
 
@@ -115,17 +113,25 @@ public sealed class TokenService(
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            logger.LogError(TokenHandlerEventIds.TokenRefreshFailed, "The provider rejected the refresh request with HTTP {StatusCode}.", (int)response.StatusCode);
             return null;
         }
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var refreshedToken = JsonSerializer.Deserialize<OAuthTokenResponse>(json, SerializerOptions);
+        var refreshedToken = JsonSerializer.Deserialize<OAuthTokenResponse>(json, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        });
         if (refreshedToken is null || string.IsNullOrWhiteSpace(refreshedToken.AccessToken))
         {
+            logger.LogError(TokenHandlerEventIds.TokenRefreshFailed, "The refresh response omitted the access token. HTTP status: {StatusCode}.", (int)response.StatusCode);
             return null;
         }
 
         refreshedToken.ExpiresAt = dateTimeProvider.GetUtcNow().AddSeconds(refreshedToken.ExpiresIn);
+
+        if (string.IsNullOrWhiteSpace(refreshedToken.RefreshToken) || string.IsNullOrWhiteSpace(refreshedToken.IdToken))
+            logger.LogDebug(TokenHandlerEventIds.RefreshDecision, "Retained credentials omitted by provider.");
 
         var result = new OpenIdConnectMessage
         {
@@ -164,10 +170,13 @@ public sealed class TokenService(
         {
             var httpClient = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
             using var response = await httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                logger.LogError(TokenHandlerEventIds.RevocationFailed, "The provider rejected token revocation with HTTP {StatusCode}.", (int)response.StatusCode);
             return response.IsSuccessStatusCode;
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException ex)
         {
+            logger.LogError(TokenHandlerEventIds.RevocationFailed, ex, "Revocation request failed. HTTP status: {StatusCode}", (int?)ex.StatusCode);
             return false;
         }
     }

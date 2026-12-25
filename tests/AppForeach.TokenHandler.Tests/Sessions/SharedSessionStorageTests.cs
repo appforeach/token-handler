@@ -31,16 +31,16 @@ public sealed class SharedSessionStorageTests
         deadline.ShouldNotBeNull();
 
         context.Clock.Advance(TimeSpan.FromHours(3));
-        await context.SweepAsync();
+        await context.RefreshAsync();
         (await context.TokenService.GetAccessToken(sessionId)).ShouldNotBeNull();
         context.Clock.Advance(TimeSpan.FromHours(4));
-        await context.SweepAsync();
+        await context.RefreshAsync();
         context.Rotations.ShouldBe(2);
         (await context.Tokens.GetAsync(sessionId))!.GetParameter(SessionLifecycle.ExpirationParameter).ShouldBe(deadline);
         context.Revoked.ShouldBeEmpty();
 
         context.Clock.Advance(TimeSpan.FromHours(1));
-        await context.SweepAsync();
+        await context.RefreshAsync();
 
         context.Rotations.ShouldBe(2);
         context.Revoked.ShouldHaveSingleItem().ShouldContain("token=rotation-2", Case.Sensitive);
@@ -53,7 +53,7 @@ public sealed class SharedSessionStorageTests
             new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionExtensions.SessionIdClaimType, sessionId)], "Cookies")),
             new AuthenticationProperties(), "Cookies");
         var sessionStore = new SessionStore(context.Tickets, context.First.GetRequiredService<ISessionService>(),
-            new EphemeralDataProtectionProvider(), context.First.GetRequiredService<ISessionLockService>(), context.Tokens);
+            new EphemeralDataProtectionProvider(), context.First.GetRequiredService<ISessionLockService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionStore>.Instance, context.Tokens);
         await sessionStore.RenewAsync(sessionId, lateRenewal);
         (await context.Tickets.GetAsync(sessionId)).ShouldBeNull();
     }
@@ -76,14 +76,14 @@ public sealed class SharedSessionStorageTests
         var sessionId = await context.StoreSessionAsync();
         context.Clock.Advance(TimeSpan.FromHours(7));
 
-        var sweep = context.SweepAsync();
+        var refreshTask = context.RefreshAsync();
         await refreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         context.Clock.Advance(TimeSpan.FromHours(1));
         var request = context.TokenService.GetAccessToken(sessionId);
         finishRefresh.TrySetResult();
 
         (await request).ShouldBeNull();
-        await sweep;
+        await refreshTask;
         context.Revoked.ShouldHaveSingleItem().ShouldContain("token=latest", Case.Sensitive);
         (await context.Tokens.GetAsync(sessionId)).ShouldBeNull();
         (await context.Tickets.GetAsync(sessionId)).ShouldBeNull();
@@ -159,7 +159,7 @@ public sealed class SharedSessionStorageTests
     }
 
     [Fact]
-    public async Task SweepSkipsLockedSessionAndRefreshesTheAvailableSession()
+    public async Task RefreshSkipsLockedSessionAndRefreshesTheAvailableSession()
     {
         using var context = new SharedSessionContext();
         var lockedSession = await context.StoreSessionAsync(refreshToken: "locked");
@@ -167,7 +167,7 @@ public sealed class SharedSessionStorageTests
         var locks = context.First.GetRequiredService<ISessionLockService>();
 
         await using var sessionLock = await locks.AcquireLockAsync(lockedSession);
-        await context.SweepAsync();
+        await context.RefreshAsync();
 
         context.Rotations.ShouldBe(1);
         (await context.Tokens.GetAsync(lockedSession)).ShouldNotBeNull().RefreshToken.ShouldBe("locked");
@@ -276,7 +276,7 @@ public sealed class SharedSessionStorageTests
             return sessionId;
         }
 
-        public Task SweepAsync() =>
+        public Task RefreshAsync() =>
             Second.GetRequiredService<IBackgroundTokenRefreshService>().HandleAsync(CancellationToken.None);
 
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

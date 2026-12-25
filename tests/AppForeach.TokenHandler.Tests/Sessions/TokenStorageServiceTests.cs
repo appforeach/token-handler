@@ -165,7 +165,10 @@ public class TokenStorageServiceTests
             new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionExtensions.SessionIdClaimType, sessionId)], "Cookies")),
             new AuthenticationProperties { ExpiresUtc = expiry }, "Cookies");
         var cache = CreateCache(distributed);
-        var store = new SessionStore(new TicketStorageService(cache), Mock.Of<ISessionService>(), protection, TestLockProvider.CreateSessionLocks());
+        var tokenStorage = new Mock<ITokenStorageService>();
+        tokenStorage.Setup(storage => storage.GetAsync(sessionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new OpenIdConnectMessage { AccessToken = "access-token" });
+        var store = new SessionStore(new TicketStorageService(cache), Mock.Of<ISessionService>(), protection, TestLockProvider.CreateSessionLocks(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionStore>.Instance, tokenStorage.Object);
 
         await store.StoreAsync(ticket);
         ((await store.RetrieveAsync(sessionId))?.Principal.FindFirst(SessionExtensions.SessionIdClaimType)?.Value).ShouldBe(sessionId);
@@ -177,7 +180,10 @@ public class TokenStorageServiceTests
         IDateTimeProvider? clock = null)
     {
         var cache = CreateCache(distributed);
-        return new TokenStorageService(cache, TestLockProvider.CreateSessionLocks(), options, clock);
+        return new TokenStorageService(cache, TestLockProvider.CreateSessionLocks(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TokenStorageService>.Instance,
+            options ?? Microsoft.Extensions.Options.Options.Create(new TokenHandlerOptions()),
+            clock ?? new DateTimeProvider());
     }
 
     private static ICacheService CreateCache(IDistributedCache distributed) => new CacheService(distributed);

@@ -1,3 +1,4 @@
+using AppForeach.TokenHandler.Logging;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Configuration;
 using Microsoft.Extensions.Logging;
@@ -17,17 +18,17 @@ internal class BackgroundTokenRefreshService(
     ITokenService tokenService,
     ILogger<BackgroundTokenRefreshService> logger,
     ISessionLockService sessionLocks,
-    IOptions<TokenHandlerOptions>? options = null,
-    IDateTimeProvider? clock = null) : IBackgroundTokenRefreshService
+    SessionLifecycle lifecycle,
+    IOptions<TokenHandlerOptions> options,
+    IDateTimeProvider clock) : IBackgroundTokenRefreshService
 {
-    private readonly TimeSpan _absoluteLifetime = options?.Value.RefreshTokenOptions.AbsoluteExpirationInMinutes ?? TimeSpan.Zero;
-    private readonly IDateTimeProvider _clock = clock ?? new DateTimeProvider();
+    private readonly TimeSpan _absoluteLifetime = options.Value.RefreshTokenOptions.AbsoluteExpirationInMinutes;
 
     public async Task HandleAsync(CancellationToken cancellationToken)
     {
         var sessionIds = await tokenStorageService.GetSessionIdsAsync(cancellationToken);
-        logger.LogInformation("Checking {SessionCount} sessions for proactive token refresh.", sessionIds.Count);
-        logger.LogDebug("Session IDs to check for token refresh: {SessionIds}.", string.Join(",", sessionIds));
+        logger.LogInformation(TokenHandlerEventIds.RefreshCheckStarted, "Checking {SessionCount} sessions for proactive token refresh.", sessionIds.Count);
+        logger.LogDebug(TokenHandlerEventIds.RefreshSessionIds, "Session IDs to check for token refresh: {SessionIds}.", string.Join(",", sessionIds));
 
         foreach (var sessionId in sessionIds)
         {
@@ -42,7 +43,7 @@ internal class BackgroundTokenRefreshService(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Token refresh failed for session {SessionId}.", sessionId);
+                logger.LogError(TokenHandlerEventIds.TokenRefreshFailed, ex, "Token refresh failed for session {SessionId}.", sessionId);
             }
         }
     }
@@ -53,7 +54,7 @@ internal class BackgroundTokenRefreshService(
         if (tokenResponse is null)
         {
             await sessionService.RemoveAsync(sessionId, cancellationToken);
-            logger.LogInformation("Removed a stale session whose cached token response was missing.");
+            logger.LogInformation(TokenHandlerEventIds.SessionRemoved, "Removed session {SessionId} because its cached token response was missing.", sessionId);
             return;
         }
 
@@ -62,14 +63,14 @@ internal class BackgroundTokenRefreshService(
 
         if (!tokenService.ShouldRefresh(tokenResponse))
         {
-            logger.LogDebug("Token for session {SessionId} does not need refresh.", sessionId);
+            logger.LogDebug(TokenHandlerEventIds.RefreshDecision, "Token for session {SessionId} does not need refresh.", sessionId);
             return;
         }
 
         var refreshedToken = await tokenService.RefreshAsync(tokenResponse, cancellationToken);
         if (refreshedToken is null)
         {
-            logger.LogWarning("Token refresh failed for session {SessionId}.", sessionId);
+            logger.LogWarning(TokenHandlerEventIds.TokenRefreshFailed, "Token refresh failed for session {SessionId}.", sessionId);
             await ExpireIfNeededAsync(sessionId, tokenResponse, cancellationToken);
             return;
         }
@@ -80,15 +81,15 @@ internal class BackgroundTokenRefreshService(
 
         cancellationToken.ThrowIfCancellationRequested();
         await tokenStorageService.StoreAsync(sessionId, refreshedToken, cancellationToken);
-        logger.LogInformation("Refreshed token for session {SessionId}.", sessionId);
+        logger.LogInformation(TokenHandlerEventIds.TokenRefreshSucceeded, "Refreshed token for session {SessionId}.", sessionId);
     }
 
     private async Task<bool> ExpireIfNeededAsync(string sessionId, OpenIdConnectMessage tokens, CancellationToken cancellationToken)
     {
-        if (!SessionLifecycle.IsExpired(tokens, _absoluteLifetime, _clock.GetUtcNow()))
+        if (!SessionLifecycle.IsExpired(tokens, _absoluteLifetime, clock.GetUtcNow()))
             return false;
 
-        await SessionLifecycle.ExpireAsync(sessionId, tokens, tokenService, sessionService, tokenStorageService, logger, cancellationToken);
+        await lifecycle.ExpireAsync(sessionId, tokens, tokenService, sessionService, cancellationToken);
         return true;
     }
 }

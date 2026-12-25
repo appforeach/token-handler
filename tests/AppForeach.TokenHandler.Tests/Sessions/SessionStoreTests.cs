@@ -2,6 +2,7 @@ using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Moq;
 using System.Security.Claims;
 
@@ -15,6 +16,7 @@ public class SessionStoreTests
     public async Task StoreAsync_UsesSessionIdClaimAsTicketKey()
     {
         var context = new SessionStoreContext();
+        context.UseCachedTickets();
         var ticket = CreateTicket("session-1");
         var store = context.CreateStore();
 
@@ -45,6 +47,7 @@ public class SessionStoreTests
     {
         var ticket = CreateTicket("session-1");
         var context = new SessionStoreContext();
+        context.UseCachedTickets();
         var store = context.CreateStore();
 
         await store.RenewAsync("session-1", ticket);
@@ -58,7 +61,9 @@ public class SessionStoreTests
         var context = new SessionStoreContext();
         var store = context.CreateStore();
 
-        (await Should.ThrowAsync<InvalidOperationException>(() => store.RenewAsync("session-1", CreateTicket("session-2")))).ShouldBeOfType<InvalidOperationException>();
+        var exception = (await Should.ThrowAsync<InvalidOperationException>(() => store.RenewAsync("session-1", CreateTicket("session-2")))).ShouldBeOfType<InvalidOperationException>();
+        exception.Message.ShouldContain("session-2", Case.Sensitive);
+        exception.Message.ShouldContain("session-1", Case.Sensitive);
     }
 
     [Fact]
@@ -109,17 +114,34 @@ public class SessionStoreTests
         (await reader.RetrieveAsync(sessionId)).ShouldBeNull();
     }
 
+    [Fact]
+    public async Task BusyRenewalSkipsTicketPersistence()
+    {
+        var context = new SessionStoreContext();
+        var store = new SessionStore(context.Tickets.Object, context.Sessions.Object,
+            new EphemeralDataProtectionProvider(), Mock.Of<ISessionLockService>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionStore>.Instance,
+            context.TokenStorage.Object);
+
+        await store.RenewAsync("session-1", CreateTicket("session-1"));
+
+        context.Tickets.VerifyNoOtherCalls();
+    }
+
     private sealed class SessionStoreContext
     {
         public Mock<ITicketStorageService> Tickets { get; } = new();
         public Mock<ISessionService> Sessions { get; } = new();
+        public Mock<ITokenStorageService> TokenStorage { get; } = new();
         public Dictionary<string, byte[]> Cache { get; } = new();
 
         public SessionStore CreateStore() =>
-            new(Tickets.Object, Sessions.Object, new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks());
+            new(Tickets.Object, Sessions.Object, new EphemeralDataProtectionProvider(), TestLockProvider.CreateSessionLocks(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionStore>.Instance, TokenStorage.Object);
 
         public void UseCachedTickets()
         {
+            TokenStorage.Setup(service => service.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new OpenIdConnectMessage { AccessToken = "access-token" });
             Tickets.Setup(service => service.StoreAsync(
                     It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
                 .Callback((string key, byte[] bytes, DateTimeOffset? _, CancellationToken _) => Cache[key] = bytes)

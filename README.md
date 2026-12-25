@@ -253,9 +253,9 @@ options.BackgroundRefreshOptions.PollingIntervalInMinutes = TimeSpan.FromMinutes
 
 The flag defaults to false. The BFF and its hosted worker share the same Redis, OIDC, refresh window and absolute expiration settings.
 
-Set `options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8)` to limit a session to eight hours from login, including any token refreshes. The default `TimeSpan.Zero` disables the limit. The deadline is recorded at login and survives refresh token rotation. At or after that deadline, a request returns 401 and the first request or background sweep removes the token, ticket and session index entry and attempts to revoke the latest refresh token. Revocation is best effort, and its failure does not prevent local removal. When the option is enabled, existing sessions without a deadline are expired on their first request or sweep and require a new login.
+Set `options.RefreshTokenOptions.AbsoluteExpirationInMinutes = TimeSpan.FromHours(8)` to limit a session to eight hours from login, including any token refreshes. The default `TimeSpan.Zero` disables the limit. The deadline is recorded at login and survives refresh token rotation. At or after that deadline, a request returns 401 and the first request or background refresh check removes the token, ticket and session index entry and attempts to revoke the latest refresh token. Revocation is best effort, and its failure does not prevent local removal. When the option is enabled, existing sessions without a deadline are expired on their first request or refresh check and require a new login.
 
-With absolute expiration disabled, cached token responses are retained through access-token expiration plus five minutes for refresh retries. Each successful refresh resets that cache lifetime. Sessions with a deadline retain their token response until cleanup so the refresh token is still available for revocation. Keep a proactive scheduler running if idle sessions must be cleaned up promptly. The refresh service logs the session count for each sweep at Information level, including empty sweeps.
+With absolute expiration disabled, cached token responses are retained through access-token expiration plus five minutes for refresh retries. Each successful refresh resets that cache lifetime. Sessions with a deadline retain their token response until cleanup so the refresh token is still available for revocation. Keep a proactive scheduler running if idle sessions must be cleaned up promptly.
 
 To run refresh in a separate process, reference the token handler library from your own .NET host and register the same extension:
 
@@ -286,7 +286,7 @@ builder.Services.AddExpiringTokensRefreshWorker(options =>
 await builder.Build().RunAsync();
 ```
 
-Supply the Redis connection string, OIDC authority and client credentials from your host's chosen settings source. The worker extension accepts the same options callback as `AddTokenHandler` and registers its own refresh infrastructure. Its polling interval defaults to one minute and refresh window defaults to five minutes. Set the absolute expiration duration to the same value as the BFF so both expire legacy sessions. Stored deadlines are enforced by both deployments. Set `ExpiringTokensRefreshWorker__Enabled=false` on YARP when using a separate scheduler with the same session store to avoid redundant sweeps. Enable flags apply at startup.
+Supply the Redis connection string, OIDC authority and client credentials from your host's chosen settings source. The worker extension accepts the same options callback as `AddTokenHandler` and registers its own refresh infrastructure. Its polling interval defaults to one minute and refresh window defaults to five minutes. Set the absolute expiration duration to the same value as the BFF so both expire legacy sessions. Stored deadlines are enforced by both deployments. Set `ExpiringTokensRefreshWorker__Enabled=false` on YARP when using a separate scheduler with the same session store to avoid redundant refresh runs. Enable flags apply at startup.
 
 #### Controlled time in the sample
 
@@ -392,3 +392,21 @@ sequenceDiagram
     Worker->>Cache: 26. Update cached tokens
 
 ```
+
+## Token handler logging
+
+Filter categories under `AppForeach.TokenHandler` at Information for normal operation. Use event names or numeric IDs in dashboards. RequestUnauthorized (1000) includes Reason and personal data at Information level. Sub, Name and Surname come from the request principal and default to unknown when unavailable. SessionCreated (1001), LogoutCompleted (1002) and SessionExpired (1003) record local outcomes. TokenRefreshSucceeded (1004) follows persistence. TokenRefreshFailed (1005) records failures. WorkerStarted and WorkerStopped (1006–1007) surround normal operation. Enable Debug for login and storage fallback decisions. Move failure alerts from Warning to Error.
+
+Unauthorized events include the activity trace ID or the request identifier as a fallback. Keep framework and HTTP client logs under separate filters because their providers can include request details.
+
+### Constructor migration
+
+Both registration paths resolve the singleton SessionLifecycle and typed loggers automatically. Direct callers supply an ILogger for the concrete class. For example, with an ILoggerFactory named loggerFactory and the existing TokenService dependencies:
+
+```csharp
+var lifecycle = new SessionLifecycle(loggerFactory.CreateLogger<SessionLifecycle>());
+var service = new TokenService(tokenStorage, httpClientFactory, options, oidcOptions,
+    dateTimeProvider, sessionLocks, lifecycle, loggerFactory.CreateLogger<TokenService>(), sessionService);
+```
+
+Pass the typed logger after the lock service in SessionStore and TokenStorageService, before optional parameters. SessionTokenMiddleware takes its typed logger last. Tests can pass `NullLogger<T>.Instance` from Microsoft.Extensions.Logging.Abstractions.

@@ -245,9 +245,35 @@ public class TokenServiceTests
         result.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("secret")]
+    [InlineData("{}")]
+    [InlineData(null)]
+    public async Task RefreshLogsMissingAccessTokenAndLeavesExceptionsToCaller(string? payload)
+    {
+        var logger = new LoggingTests.Recorder<TokenService>();
+        var service = CreateService(sendAsync: (_, _) => payload is null
+            ? throw new HttpRequestException("secret")
+            : Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload) }),
+            logger: logger);
+        var tokens = new OpenIdConnectMessage { RefreshToken = "secret" };
+
+        if (payload is null)
+            await Should.ThrowAsync<HttpRequestException>(() => service.RefreshAsync(tokens));
+        else if (payload == "{}")
+            (await service.RefreshAsync(tokens)).ShouldBeNull();
+        else
+            await Should.ThrowAsync<System.Text.Json.JsonException>(() => service.RefreshAsync(tokens));
+
+        if (payload == "{}")
+            logger.Records.ShouldHaveSingleItem().ShouldNotContain("secret", Case.Sensitive);
+        else
+            logger.Records.ShouldBeEmpty();
+    }
+
     private static TokenService CreateService(
         ITokenStorageService? storage = null,
-        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? sendAsync = null)
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? sendAsync = null, Microsoft.Extensions.Logging.ILogger<TokenService>? logger = null)
     {
         var handler = new DelegateHandler(sendAsync ?? ((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError))));
         var httpClientFactory = new Mock<IHttpClientFactory>();
@@ -268,7 +294,7 @@ public class TokenServiceTests
         });
 
         return new TokenService(storage ?? Mock.Of<ITokenStorageService>(), httpClientFactory.Object, options, oidcOptions.Object,
-            dateTimeProvider, TestLockProvider.CreateSessionLocks());
+            dateTimeProvider, TestLockProvider.CreateSessionLocks(), new SessionLifecycle(Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionLifecycle>.Instance), logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<TokenService>.Instance, Mock.Of<ISessionService>());
     }
 
     private static string CreateJwtToken(DateTimeOffset expiration)

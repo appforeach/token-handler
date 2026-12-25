@@ -1,3 +1,5 @@
+using AppForeach.TokenHandler.Logging;
+using Microsoft.Extensions.Logging;
 using AppForeach.TokenHandler.Sessions.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -12,7 +14,8 @@ public sealed class SessionStore(
     ISessionService sessionService,
     IDataProtectionProvider dataProtectionProvider,
     ISessionLockService sessionLocks,
-    ITokenStorageService? tokenStorage = null) : ITicketStore
+    ILogger<SessionStore> logger,
+    ITokenStorageService tokenStorage) : ITicketStore
 {
     private readonly IDataProtector _ticketProtector = dataProtectionProvider.CreateProtector("AppForeach.TokenHandler.SessionStore.v1");
 
@@ -34,10 +37,14 @@ public sealed class SessionStore(
         try
         {
             var serializedTicket = _ticketProtector.CreateProtector(key).Unprotect(storedTicket);
-            return TicketSerializer.Default.Deserialize(serializedTicket);
+            var ticket = TicketSerializer.Default.Deserialize(serializedTicket);
+            if (ticket is null)
+                logger.LogError(TokenHandlerEventIds.TicketFailed, "Invalid ticket for session {SessionId}.", key);
+            return ticket;
         }
-        catch (Exception exception) when (exception is CryptographicException or IOException or ArgumentException or FormatException)
+        catch (Exception ex) when (ex is CryptographicException or IOException or ArgumentException or FormatException)
         {
+            logger.LogError(TokenHandlerEventIds.TicketFailed, ex, "Failed to read the authentication ticket for session {SessionId}.", key);
             return null;
         }
     }
@@ -49,7 +56,7 @@ public sealed class SessionStore(
         var sessionId = ticket.GetSessionId();
         if (!string.Equals(sessionId, key, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The renewed authentication ticket has a different token session ID.");
+            throw new InvalidOperationException($"The renewed authentication ticket session ID '{sessionId}' does not match key '{key}'.");
         }
 
         return WriteTicketAsync(key, ticket, renewing: true);
@@ -70,16 +77,27 @@ public sealed class SessionStore(
             ? await sessionLocks.TryAcquireLockAsync(sessionId)
             : await sessionLocks.AcquireLockAsync(sessionId);
         if (sessionLock is null)
+        {
+            logger.LogDebug(TokenHandlerEventIds.RenewalSkipped, "Skipped renewal for session key {Key}: {Reason}.", sessionId, "SessionBusy");
             return;
+        }
 
         var lockToken = sessionLock.CancellationToken;
         // Cookie sliding renewal may complete after a concurrent session expiration or logout.
-        if (tokenStorage is not null && await tokenStorage.GetAsync(sessionId, lockToken) is null)
+        if (await tokenStorage.GetAsync(sessionId, lockToken) is null)
+        {
+            logger.LogDebug(TokenHandlerEventIds.RenewalSkipped, "Skipped ticket write for session key {Key}: {Reason}.", sessionId, "MissingTokens");
             return;
+        }
 
         var serializedTicket = TicketSerializer.Default.Serialize(ticket);
         var protectedTicket = _ticketProtector.CreateProtector(sessionId).Protect(serializedTicket);
         await ticketStorage.StoreAsync(sessionId, protectedTicket, ticket.Properties.ExpiresUtc, lockToken);
         lockToken.ThrowIfCancellationRequested();
+        if (!renewing)
+            logger.LogInformation(TokenHandlerEventIds.SessionCreated,
+                "Created session {SessionId} for user {GivenName} {Surname} (sub: {Sub}).",
+                sessionId, ticket.Principal.GetGivenName() ?? "unknown", ticket.Principal.GetSurname() ?? "unknown",
+                ticket.Principal.GetUserSubject()?.Value ?? "unknown");
     }
 }
