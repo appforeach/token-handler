@@ -72,6 +72,7 @@ The library is organized by capability. Existing consumers must update their C# 
 | `IUserInfoEndpoint`, `UserInfoEndpoint`, `UserInfoResponse` | `AppForeach.TokenHandler.Authentication.Endpoints` |
 | Session, ticket and token storage services and middleware | `AppForeach.TokenHandler.Sessions` |
 | `HttpContextExtensions` | `AppForeach.TokenHandler.Sessions.Extensions` |
+| `IKeycloakClient` | `AppForeach.TokenHandler.Keycloak` |
 | `ITokenService`, `TokenService`, `OAuthTokenResponse`, time provider | `AppForeach.TokenHandler.Tokens` |
 | `AccessTokenOptions`, `RefreshTokenOptions` | `AppForeach.TokenHandler.Tokens.Options` |
 | Background refresh services | `AppForeach.TokenHandler.Tokens.Refresh` |
@@ -405,7 +406,8 @@ Both registration paths resolve the singleton SessionLifecycle and typed loggers
 
 ```csharp
 var lifecycle = new SessionLifecycle(loggerFactory.CreateLogger<SessionLifecycle>());
-var service = new TokenService(tokenStorage, httpClientFactory, options, oidcOptions,
+var keycloak = serviceProvider.GetRequiredService<IKeycloakClient>();
+var service = new TokenService(tokenStorage, keycloak, options,
     dateTimeProvider, sessionLocks, lifecycle, loggerFactory.CreateLogger<TokenService>(), sessionService);
 ```
 
