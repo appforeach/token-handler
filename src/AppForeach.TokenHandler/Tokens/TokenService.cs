@@ -1,14 +1,12 @@
 using AppForeach.TokenHandler.Logging;
-using AppForeach.TokenHandler.Authentication;
+using AppForeach.TokenHandler.Keycloak;
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
-using System.Text.Json;
 
 namespace AppForeach.TokenHandler.Tokens;
 
@@ -34,9 +32,8 @@ public interface ITokenService
 
 public sealed class TokenService(
     ITokenStorageService tokenStorageService,
-    IHttpClientFactory httpClientFactory,
+    IKeycloakClient keycloakClient,
     IOptions<TokenHandlerOptions> tokenHandlerOptions,
-    IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
     IDateTimeProvider dateTimeProvider,
     ISessionLockService sessionLocks,
     SessionLifecycle sessionLifecycle,
@@ -95,38 +92,9 @@ public sealed class TokenService(
             return null;
         }
 
-        var oidc = oidcOptions.Get(TokenHandlerDefaults.OidcScheme);
-        var tokenEndpoint = $"{oidc.Authority!.TrimEnd('/')}/protocol/openid-connect/token";
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
-        {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = "refresh_token",
-                ["refresh_token"] = tokenResponse.RefreshToken,
-                ["client_id"] = oidc.ClientId!,
-                ["client_secret"] = oidc.ClientSecret!
-            })
-        };
-
-        var httpClient = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            logger.LogError(TokenHandlerEventIds.TokenRefreshFailed, "The provider rejected the refresh request with HTTP {StatusCode}.", (int)response.StatusCode);
+        var refreshedToken = await keycloakClient.RefreshAsync(tokenResponse.RefreshToken, cancellationToken);
+        if (refreshedToken is null)
             return null;
-        }
-
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var refreshedToken = JsonSerializer.Deserialize<OAuthTokenResponse>(json, new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true
-        });
-        if (refreshedToken is null || string.IsNullOrWhiteSpace(refreshedToken.AccessToken))
-        {
-            logger.LogError(TokenHandlerEventIds.TokenRefreshFailed, "The refresh response omitted the access token. HTTP status: {StatusCode}.", (int)response.StatusCode);
-            return null;
-        }
 
         refreshedToken.ExpiresAt = dateTimeProvider.GetUtcNow().AddSeconds(refreshedToken.ExpiresIn);
 
@@ -152,33 +120,7 @@ public sealed class TokenService(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(refreshToken);
 
-        var oidc = oidcOptions.Get(TokenHandlerDefaults.OidcScheme);
-        var revocationEndpoint = $"{oidc.Authority!.TrimEnd('/')}/protocol/openid-connect/revoke";
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, revocationEndpoint)
-        {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["token"] = refreshToken,
-                ["token_type_hint"] = "refresh_token",
-                ["client_id"] = oidc.ClientId!,
-                ["client_secret"] = oidc.ClientSecret!
-            })
-        };
-
-        try
-        {
-            var httpClient = httpClientFactory.CreateClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-                logger.LogError(TokenHandlerEventIds.RevocationFailed, "The provider rejected token revocation with HTTP {StatusCode}.", (int)response.StatusCode);
-            return response.IsSuccessStatusCode;
-        }
-        catch (HttpRequestException ex)
-        {
-            logger.LogError(TokenHandlerEventIds.RevocationFailed, ex, "Revocation request failed. HTTP status: {StatusCode}", (int?)ex.StatusCode);
-            return false;
-        }
+        return await keycloakClient.RevokeRefreshTokenAsync(refreshToken, cancellationToken);
     }
 }
 

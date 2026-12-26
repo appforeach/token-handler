@@ -3,6 +3,7 @@ using AppForeach.TokenHandler.Caching;
 using AppForeach.TokenHandler.Configuration;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
+using AppForeach.TokenHandler.Keycloak;
 using AppForeach.TokenHandler.Tokens;
 using AppForeach.TokenHandler.Tokens.Refresh;
 using Microsoft.AspNetCore.Authentication;
@@ -353,7 +354,9 @@ public class TokenHandlerExtensionsTests
 
         RegisterTokenHandler(services);
 
-        services.BuildServiceProvider().GetService<ITokenService>().ShouldBeOfType<TokenService>();
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<IKeycloakClient>().ShouldBeOfType<KeycloakClient>();
+        provider.GetRequiredService<ITokenService>().ShouldBeOfType<TokenService>();
     }
 
     [Fact]
@@ -374,6 +377,7 @@ public class TokenHandlerExtensionsTests
         });
 
         using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<IKeycloakClient>().ShouldBeOfType<KeycloakClient>();
         provider.GetService<ITokenService>().ShouldBeOfType<TokenService>();
         provider.GetService<AppForeach.TokenHandler.Tokens.Refresh.IBackgroundTokenRefreshService>().ShouldNotBeNull();
     }

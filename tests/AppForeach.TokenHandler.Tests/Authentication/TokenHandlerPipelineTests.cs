@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Configuration;
+using AppForeach.TokenHandler.Keycloak;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tests.Common;
 using AppForeach.TokenHandler.Tokens;
@@ -1121,18 +1122,12 @@ public class TokenHandlerPipelineTests
     private sealed class StorageBackedTokenService : ITokenService
     {
         private readonly ITokenStorageService _storage;
-        private readonly TokenService _lifecycleService;
+        private readonly IKeycloakClient _keycloakClient;
 
-        public StorageBackedTokenService(
-            ITokenStorageService storage,
-            IHttpClientFactory httpClientFactory,
-            Microsoft.Extensions.Options.IOptions<TokenHandlerOptions> options,
-            Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
-            AppForeach.TokenHandler.Tokens.IDateTimeProvider dateTimeProvider,
-            ISessionLockService sessionLocks, ISessionService sessionService)
+        public StorageBackedTokenService(ITokenStorageService storage, IKeycloakClient keycloakClient)
         {
             _storage = storage;
-            _lifecycleService = new TokenService(storage, httpClientFactory, options, oidcOptions, dateTimeProvider, sessionLocks, new SessionLifecycle(Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionLifecycle>.Instance), Microsoft.Extensions.Logging.Abstractions.NullLogger<TokenService>.Instance, sessionService);
+            _keycloakClient = keycloakClient;
         }
 
         public async Task<string?> GetAccessToken(string sessionId, CancellationToken cancellationToken = default) =>
@@ -1144,7 +1139,7 @@ public class TokenHandlerPipelineTests
             Task.FromResult<OpenIdConnectMessage?>(null);
 
         public Task<bool> RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) =>
-            _lifecycleService.RevokeRefreshTokenAsync(refreshToken, cancellationToken);
+            _keycloakClient.RevokeRefreshTokenAsync(refreshToken, cancellationToken);
     }
 
     private sealed class InMemoryTicketStorage : ITicketStorageService

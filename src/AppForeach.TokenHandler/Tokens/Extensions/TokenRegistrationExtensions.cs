@@ -1,4 +1,5 @@
 using AppForeach.TokenHandler.Configuration;
+using AppForeach.TokenHandler.Keycloak;
 using AppForeach.TokenHandler.Sessions;
 using AppForeach.TokenHandler.Tokens.Refresh;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ internal static class TokenRegistrationExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<SessionLifecycle>();
+        services.TryAddSingleton<IKeycloakClient, KeycloakClient>();
         services.TryAddSingleton<ITokenService, TokenService>();
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.AddHttpClient(TokenHandlerExtensions.TokenHandlerHttpClientName);
