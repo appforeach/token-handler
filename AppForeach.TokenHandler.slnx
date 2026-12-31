@@ -31,6 +31,10 @@
     <File Path="docs/GLOSSARY.md" />
     <File Path="docs/TOKEN-HANDLER-ONBOARDING.md" />
   </Folder>
+  <Folder Name="/docs/security/">
+    <File Path="docs/security/AUDIT-PLAN.md" />
+    <File Path="docs/security/AUDIT-TEMPLATE.md" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Poc.Api/Poc.Api.csproj" />
     <Project Path="samples/Poc.BackgroundWorker/Poc.BackgroundWorker.csproj" />
