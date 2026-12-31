@@ -11,6 +11,14 @@ New to the token handler? Start with [docs/TOKEN-HANDLER-ONBOARDING.md](docs/TOK
 
 For browser acceptance tests against the real services, see the [E2E test README](tests/AppForeach.TokenHandler.Tests.e2e/README.md).
 
+Use the [Token Handler security audit plan](docs/security/AUDIT-PLAN.md) to review a release. Copy the [security audit worksheet](docs/security/AUDIT-TEMPLATE.md) for other projects.
+
+To run an assisted review, give your agent the [security-audit skill](.agents/skills/security-audit/SKILL.md) and this request.
+
+> Follow `.agents/skills/security-audit/SKILL.md` to audit the current revision using the project plan. Return the dated report here and identify any checks that need deployment evidence.
+
+To reuse the skill elsewhere, copy the `security-audit` directory into the other project's skills directory. The skill includes fallback checks and a report format for projects without audit documents.
+
 ## Usage in YAPP projects
 
 In Program.CS of your YAPP project, you can add the token handler as follows:
